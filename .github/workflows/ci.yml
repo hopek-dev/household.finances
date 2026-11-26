@@ -1,0 +1,40 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    env:
+      VITE_SUPABASE_URL: http://127.0.0.1:58321
+      VITE_SUPABASE_ANON_KEY: ci-placeholder-not-a-secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+
+  database:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.54.11
+      - run: supabase start -x studio,imgproxy,edge-runtime,vector,logflare,realtime,storage-api,mailpit
+      - run: supabase db lint --level warning
+      - run: supabase test db
+      - name: Generated types are up to date
+        run: |
+          supabase gen types typescript --local > /tmp/database.ts
+          diff <(tr -d '\r' < /tmp/database.ts) <(tr -d '\r' < src/types/database.ts)

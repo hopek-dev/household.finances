@@ -1,0 +1,56 @@
+import { useState } from 'react'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
+import { supabase } from '@/lib/supabase/client'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Card } from '@/components/ui/card'
+
+const schema = z.object({ email: z.string().email('Enter a valid email address') })
+type Form = z.infer<typeof schema>
+
+export function Login() {
+  const [status, setStatus] = useState<'idle' | 'sent' | 'error'>('idle')
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<Form>({ resolver: zodResolver(schema) })
+
+  async function onSubmit({ email }: Form) {
+    // Signups are disabled server-side and shouldCreateUser is false: only the two invited users can sign in.
+    const { error } = await supabase.auth.signInWithOtp({
+      email,
+      options: { shouldCreateUser: false, emailRedirectTo: window.location.origin },
+    })
+    setStatus(error ? 'error' : 'sent')
+  }
+
+  return (
+    <main className="mx-auto flex min-h-screen max-w-sm items-center px-4">
+      <Card className="w-full space-y-4">
+        <h1 className="text-xl font-semibold">Household Finances</h1>
+        {status === 'sent' ? (
+          <p role="status">Check your inbox for a sign-in link.</p>
+        ) : (
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-3" noValidate>
+            <label htmlFor="email" className="block text-sm font-medium">
+              Email
+            </label>
+            <Input id="email" type="email" autoComplete="email" {...register('email')} />
+            {errors.email && <p className="text-sm text-red-600">{errors.email.message}</p>}
+            {status === 'error' && (
+              <p role="alert" className="text-sm text-red-600">
+                Could not send a sign-in link. Check the address is one of the two household accounts.
+              </p>
+            )}
+            <Button type="submit" disabled={isSubmitting} className="w-full">
+              Send magic link
+            </Button>
+          </form>
+        )}
+      </Card>
+    </main>
+  )
+}

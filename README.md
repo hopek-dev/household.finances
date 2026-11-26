@@ -1,0 +1,53 @@
+# Household Finances
+
+Private React + Supabase app for two users (Hope and Vanessa) replacing the 18-tab Excel workbook. Base currency GBP, UK tax year, UK English.
+
+Status: **Phase 1** (scaffold, auth, schema + RLS + seed, CI). See [docs/plan.md](docs/plan.md) for the phases and [docs/workbook-logic.md](docs/workbook-logic.md) for every calculation being ported.
+
+## Setup
+
+Requirements: Node 22+, Docker, [Supabase CLI](https://supabase.com/docs/guides/cli).
+
+```bash
+npm ci
+supabase start                       # local stack; ports are 58xxx so it can sit beside other Supabase projects
+cp .env.example .env.local           # then paste the anon key: supabase status -o env | grep ANON_KEY
+npm run dev
+```
+
+### Create the two users and seed reference data
+
+Signups are disabled in Supabase Auth; only users created here can sign in with a magic link. Run once (and again whenever you change the emails):
+
+```bash
+SUPABASE_URL=http://127.0.0.1:58321 \
+SUPABASE_SERVICE_ROLE_KEY=<supabase status -o env | grep SERVICE_ROLE_KEY> \
+HOPE_EMAIL=you@example.com VANESSA_EMAIL=them@example.com \
+node scripts/bootstrap.ts
+```
+
+The service-role key never goes in `.env.local` or the browser bundle. Local magic-link emails appear in Mailpit at http://127.0.0.1:58324.
+
+For a hosted project: create it in the Supabase dashboard, `supabase link --project-ref <ref>`, `supabase db push`, then run the bootstrap script with the hosted URL and key. In Auth settings, turn **off** "Allow new users to sign up" and set the site URL and redirect URLs.
+
+### Commands
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Vite dev server |
+| `npm test` | Vitest unit tests (finance maths in `src/lib/finance`) |
+| `npm run e2e` | Playwright smoke test |
+| `npm run typecheck` / `npm run lint` | Strict TypeScript / ESLint |
+| `supabase test db` | pgTAP: RLS isolation, anon lock-out, audit trigger |
+| `npm run db:types` | Regenerate `src/types/database.ts` after a migration (CI fails if stale) |
+
+## Security model
+
+- Every table has `household_id` and RLS (`is_member(household_id)`); a migration guard fails if any public table lacks RLS. `anon` has no privileges.
+- `audit_log`, `sync_runs`, `households` and `household_members` are read-only to clients; they are written by triggers or Edge Functions using the service role.
+- Third-party secrets (Trading 212, Monzo) will live encrypted in Supabase Vault and be read only by Edge Functions (phases 4-5). Nothing secret is ever prefixed `VITE_`.
+- `.env.example` only; real env files are git-ignored.
+
+## Money
+
+Stored as `numeric(18,4)` with a currency column; FX rates `numeric(18,8)`. Arithmetic uses `decimal.js` (`src/lib/money.ts`). Supabase's JS client returns `numeric` as JS numbers, so convert with `money()` immediately on read and never sum raw values.
