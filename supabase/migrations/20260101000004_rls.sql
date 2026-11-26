@@ -8,8 +8,7 @@ declare
     'income_sources', 'tax_years', 'categories', 'budget_plans', 'monthly_actual_overrides',
     'planned_investments', 'transactions', 'category_rules',
     'pension_pots', 'loans', 'loan_transactions',
-    'venues', 'venue_quote_items', 'venue_discounts', 'venue_payment_schedule', 'wedding',
-    'wedding_budget_items', 'guests', 'fx_curve_inputs', 'zero_rates', 'planned_asset_sales', 'scenarios'
+    'fx_curve_inputs', 'zero_rates', 'planned_asset_sales', 'scenarios'
   ];
 begin
   foreach t in array household_tables loop

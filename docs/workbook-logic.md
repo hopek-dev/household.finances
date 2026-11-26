@@ -241,7 +241,10 @@ Inputs: spot 1.35 (`B4`), valuation date 14 Jun 2026 (`B5`), stream: direction G
 - Summary: total paid 60,000; received **79,517.5036**; average effective rate (= received ÷ paid, or paid ÷ received for USD→GBP) **1.325292**; at spot 81,000; Δ −1,482.496 (−1.8302%). Month 60 forward 1.291242.
 - Note: the *Student Loan* "Spot GBPUSD (today)" = this sheet's 1.35 (and the sheet's note text mentions 1.3387), while the FX tab says USD = 0.7416 (1.3484). See §6 D5.
 
-### 3.10 Wedding (calc 10)
+### 3.10 Wedding (calc 10): OUT OF SCOPE
+
+> Excluded from the app by decision. Retained below only as a record of the workbook; do not port, test or import.
+
 
 **Venue quote (`Solton Manor`):** guests `C24` = active day guests (60, typed; **the quote tab does not link to the Guest List**). Per item row: `unit_price = IF(guests ≥ 70, price_70plus, price_30_69)` for per-head rows; for fixed rows `unit = IF(selected, price_70plus_or_fixed, 0)`; `line_total = IF(selected>0, qty×unit, 0)` (per-head qty = guests, fixed qty = 1); "Price on application" rows have no price and contribute 0. `selected` is a 1/0 flag.
 - `gross = SUM(line totals)` = **17,140.50** (= catering 4,093.50 + venue and accommodation 11,180 + other 1,867); `discounts = SUM(-1,880, -250, -1,000, -3,114)` = **−6,244**; `net = gross + discounts` = **10,896.50**.

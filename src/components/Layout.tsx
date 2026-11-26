@@ -14,7 +14,6 @@ export const navItems = [
   ['/wealth', 'Wealth Model'],
   ['/student-loans', 'Student Loans'],
   ['/fx', 'FX'],
-  ['/wedding', 'Wedding'],
   ['/settings', 'Settings'],
 ] as const
 

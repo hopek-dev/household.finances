@@ -1,4 +1,4 @@
--- Pensions, loans, wedding, FX curve, planned asset sales.
+-- Pensions, loans, FX curve, planned asset sales, scenarios.
 
 -- ------------------------------------------------------------------ pensions
 create table public.pension_pots (
@@ -44,102 +44,6 @@ create table public.loan_transactions (
   unique (loan_id, date, description, principal, interest, fees)
 );
 create index on public.loan_transactions (loan_id, date);
-
--- -------------------------------------------------------------------- wedding
-create table public.venues (
-  id           uuid primary key default gen_random_uuid(),
-  household_id uuid not null default public.current_household_id() references public.households (id) on delete cascade,
-  name         text not null,
-  location     text,
-  quote_date   date,
-  guests_day   integer,                            -- guests driving per-head costs (30-69 vs 70+ tier switch)
-  discounts    numeric(18,4) not null default 0,   -- stored negative, as in the quote
-  venue_hire   numeric(18,4) not null default 0,
-  notes        text,
-  unique (household_id, name)
-);
-
-create table public.venue_quote_items (
-  id                    uuid primary key default gen_random_uuid(),
-  household_id          uuid not null default public.current_household_id() references public.households (id) on delete cascade,
-  venue_id              uuid not null references public.venues (id) on delete cascade,
-  category              text not null,             -- Catering | Drinks | Venue | Accommodation | Extras | Next Day
-  item                  text not null,
-  price_30_69pp         numeric(18,4),
-  price_70plus_or_fixed numeric(18,4),
-  is_fixed              boolean not null default false,
-  guests                integer,                   -- null = use the venue's guest count
-  selected              boolean not null default false,
-  notes                 text,
-  sort_order            integer not null default 0
-);
-
-create table public.venue_discounts (
-  id           uuid primary key default gen_random_uuid(),
-  household_id uuid not null default public.current_household_id() references public.households (id) on delete cascade,
-  venue_id     uuid not null references public.venues (id) on delete cascade,
-  description  text not null,
-  amount       numeric(18,4) not null check (amount <= 0),
-  condition    text
-);
-
-create table public.venue_payment_schedule (
-  id           uuid primary key default gen_random_uuid(),
-  household_id uuid not null default public.current_household_id() references public.households (id) on delete cascade,
-  venue_id     uuid not null references public.venues (id) on delete cascade,
-  kind         text not null check (kind in ('retainer', 'halfway', 'final', 'damages_deposit')),
-  amount       numeric(18,4) not null,
-  due_date     date,
-  is_paid      boolean not null default false,
-  payee        text,
-  refundable   boolean not null default false
-);
-
-create table public.wedding (
-  id               uuid primary key default gen_random_uuid(),
-  household_id     uuid not null unique default public.current_household_id() references public.households (id) on delete cascade,
-  wedding_date     date not null default '2027-04-22',
-  active_venue_id  uuid references public.venues (id) on delete set null,
-  savings_source_category_id uuid references public.categories (id) on delete set null,  -- budget line that funds the wedding
-  contingency_pct  numeric(9,6) not null default 0.10
-);
-
-create table public.wedding_budget_items (
-  id           uuid primary key default gen_random_uuid(),
-  household_id uuid not null default public.current_household_id() references public.households (id) on delete cascade,
-  category     text not null,
-  item         text not null,
-  budget       numeric(18,4) not null default 0,
-  actual       numeric(18,4) not null default 0,
-  due          date,
-  paid         boolean not null default false,
-  deposit      numeric(18,4) not null default 0,
-  notes        text,
-  sort_order   integer not null default 0
-);
-
-create type public.guest_side_t as enum ('Hope', 'Vanessa');
-create table public.guests (
-  id               uuid primary key default gen_random_uuid(),
-  household_id     uuid not null default public.current_household_id() references public.households (id) on delete cascade,
-  side             public.guest_side_t not null,
-  first_name       text not null,
-  last_name        text,
-  plus_one_name    text,
-  plus_one_rsvp    text check (plus_one_rsvp in ('Confirmed', 'Declined', 'Awaiting', 'N/A')),
-  group_name       text,
-  day_or_evening   text check (day_or_evening in ('Day', 'Day & Evening', 'Evening', 'Children')),
-  invite_sent      boolean not null default false,
-  rsvp             text check (rsvp in ('Confirmed', 'Declined', 'Awaiting', 'N/A')) default 'Awaiting',
-  dietary          text,
-  meal             text,
-  table_name       text,
-  contact          text,
-  gift_received    text,
-  thank_you_sent   boolean not null default false,
-  notes            text
-);
-create index on public.guests (household_id, side);
 
 -- ----------------------------------------------------------------- other FX
 create table public.fx_curve_inputs (
@@ -187,5 +91,4 @@ create table public.scenarios (
 
 create trigger audit_loans    after insert or update or delete on public.loans              for each row execute function public.audit_row_change();
 create trigger audit_pensions after insert or update or delete on public.pension_pots       for each row execute function public.audit_row_change();
-create trigger audit_wbudget  after insert or update or delete on public.wedding_budget_items for each row execute function public.audit_row_change();
 create trigger audit_sales    after insert or update or delete on public.planned_asset_sales for each row execute function public.audit_row_change();

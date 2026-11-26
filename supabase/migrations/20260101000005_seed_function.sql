@@ -38,7 +38,6 @@ begin
     ('Charity',                        'expense', 'required',      'Lifestyle',       290),
     ('Pension Contributions',          'expense', 'required',      null,              300),
     ('Childcare',                      'expense', 'required',      null,              310),
-    ('Wedding Expenses',               'expense', 'required',      null,              320),
     ('Credit Card Payment',            'expense', 'required',      null,              330),
     ('Dining Out/Takeaway',            'expense', 'discretionary', 'Food & Dining',   410),
     ('Travel & Holidays',              'expense', 'discretionary', null,              420),
@@ -97,7 +96,6 @@ begin
   ) as v(key, vt, num, txt, note)
   on conflict (household_id, key, effective_from) do nothing;
 
-  insert into public.wedding (household_id) values (hid) on conflict (household_id) do nothing;
   insert into public.fx_curve_inputs (household_id) values (hid) on conflict (household_id) do nothing;
 end;
 $$;

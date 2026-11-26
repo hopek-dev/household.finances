@@ -19,7 +19,6 @@ const phases: Record<string, number> = {
   '/wealth': 6,
   '/student-loans': 6,
   '/fx': 3,
-  '/wedding': 7,
   '/settings': 3,
 }
 
