@@ -76,6 +76,21 @@ Student loans > Upload loan statements takes one or several CSV files at once.
 - If the statement shows a balance, enter it: the app prints the ledger balance at the statement's end date and says whether they match. A mismatch usually means a missing line or a wrong sign, so check before relying on the loan figures.
 - Unsupported: statements with only a single amount column, and PDFs. If your UAS Connect download looks different from the above, send me its header row and I will adapt the mapping.
 
+### Loan history from a workbook
+
+`scripts/import_loan_history.ts` loads the UAS loans and their whole ledger from any version of the household workbook (it needs the `Loan Transactions` and `Loan Actuals` tabs). It is for the history; for new monthly statements use the upload above.
+
+```bash
+python scripts/extract_loan_history.py "C:\Users\hopet\OneDrive\Documents\Budgeting\Haughton-Tettey_household_finances.xlsx" reference/loan-history.json
+SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... node scripts/import_loan_history.ts reference/loan-history.json --dry-run   # report only
+SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... node scripts/import_loan_history.ts reference/loan-history.json             # write
+```
+
+- It creates the two loans if they are missing (and refuses if a loan of that name exists with a different open date or opening balance), then adds only the ledger lines not already stored, so re-running, overlapping files and older or newer workbooks are all safe.
+- **It checks itself:** after adding the lines it computes each loan's balance at the workbook's own snapshot date and compares it with the balance the workbook states. If they differ it writes nothing and exits with an error (`--force` overrides). Stored lines that are not in the file (later statements) are kept and reported.
+- Each file is logged once per loan in the import history, with the balances it was checked against.
+- Findings for your two workbooks: `Haughton-Tettey_household_finances.xlsx` (466 lines, 25 Aug 2021 to 31 Jul 2026, snapshot $66,396.88 and $68,219.48) is wholly contained in `household-finances-v2.xlsx` (485 lines to 30 Sep 2026, snapshot $64,936.19 and $66,708.86). Importing the older file and then v2 gives 466 + 19 lines and both snapshots reconcile to the cent; the main workbook import loads the same 485.
+
 ### Credit card and Wise statements (CSV upload)
 
 Statements page: add each card or Wise balance once (a card is tracked as a liability, the amount owed; Wise keeps one balance per currency, so add one entry per currency), then upload as many CSV files as you like in one go.
