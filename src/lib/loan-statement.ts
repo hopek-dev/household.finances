@@ -1,4 +1,5 @@
 import Decimal from 'decimal.js'
+import { numberOccurrences } from './loan-ledger'
 import { parseAmount } from './loan-csv'
 import { guessDateFormat, parseStatementDate, type DateFormat, type ReadStatement } from './statement-csv'
 
@@ -173,13 +174,7 @@ export interface LoanLineWithOccurrence extends LoanLine {
  * identical charges on one day are both kept, and an overlapping statement numbers the same lines the same way.
  */
 export function withOccurrence(rows: LoanLine[]): LoanLineWithOccurrence[] {
-  const seen = new Map<string, number>()
-  return rows.map((r) => {
-    const key = loanLineKey(r)
-    const n = (seen.get(key) ?? 0) + 1
-    seen.set(key, n)
-    return { ...r, occurrence: n }
-  })
+  return numberOccurrences(rows)
 }
 
 export const loanLineKey = (r: Pick<LoanLine, 'loan_id' | 'date' | 'description' | 'principal' | 'interest' | 'fees'>) =>

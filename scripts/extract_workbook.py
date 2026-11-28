@@ -84,6 +84,25 @@ def extract_budget(src: str, wb_values) -> dict:
     return {"budget_year": start_year, "lines": lines, "plan_fixes": fixes}
 
 
+def extract_loans(wb) -> tuple[list, list]:
+    """The two UAS loans (name, open date, opening balance) and every line of the Loan Transactions tab."""
+    loans = []
+    la = wb["Loan Actuals"]
+    for loan_id, name_cell, open_cell, bal_cell in (("Loan 1", "B4", "B6", "B5"), ("Loan 2", "B7", "B9", "B8")):
+        loans.append({"loan_id": loan_id, "name": la[name_cell].value, "open_date": la[open_cell].value.strftime("%Y-%m-%d"),
+                      "opening_balance": float(la[bal_cell].value or 0)})
+    lt = wb["Loan Transactions"]
+    txns = []
+    for r in range(2, lt.max_row + 1):
+        d = lt.cell(r, 1).value
+        if not d:
+            continue
+        txns.append({"date": d.strftime("%Y-%m-%d"), "loan_id": lt.cell(r, 2).value, "description": lt.cell(r, 3).value,
+                     "principal": round(float(lt.cell(r, 4).value or 0), 4), "interest": round(float(lt.cell(r, 5).value or 0), 4),
+                     "fees": round(float(lt.cell(r, 6).value or 0), 4)})
+    return loans, txns
+
+
 def extract_planning(wb) -> dict:
     """Income, pensions, loans (with the full UAS ledger), GBPUSD curve inputs, asset sales, planned investments."""
     tax = wb["Tax Calculator"]
@@ -114,20 +133,7 @@ def extract_planning(wb) -> dict:
             "years_to_retirement": int(years[owner]),
         })
 
-    loans = []
-    la = wb["Loan Actuals"]
-    for loan_id, name_cell, open_cell, bal_cell in (("Loan 1", "B4", "B6", "B5"), ("Loan 2", "B7", "B9", "B8")):
-        loans.append({"loan_id": loan_id, "name": la[name_cell].value, "open_date": la[open_cell].value.strftime("%Y-%m-%d"),
-                      "opening_balance": float(la[bal_cell].value or 0)})
-    lt = wb["Loan Transactions"]
-    txns = []
-    for r in range(2, lt.max_row + 1):
-        d = lt.cell(r, 1).value
-        if not d:
-            continue
-        txns.append({"date": d.strftime("%Y-%m-%d"), "loan_id": lt.cell(r, 2).value, "description": lt.cell(r, 3).value,
-                     "principal": round(float(lt.cell(r, 4).value or 0), 4), "interest": round(float(lt.cell(r, 5).value or 0), 4),
-                     "fees": round(float(lt.cell(r, 6).value or 0), 4)})
+    loans, txns = extract_loans(wb)
 
     g = wb["GBPUSD Curve"]
     curve = {"spot": float(g["B4"].value), "valuation_date": g["B5"].value.strftime("%Y-%m-%d"),
