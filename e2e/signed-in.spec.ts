@@ -135,7 +135,7 @@ test('pensions: projects each pot to retirement', async ({ page }) => {
   await expect(page.getByLabel(/employer percentage of base salary/)).toHaveValue('12.5')
 })
 
-test('student loans: schedules, ledger rate and a CSV import that rejects bad rows and skips duplicates', async ({ page }) => {
+test('student loans: schedules, ledger rate and statement upload that rejects bad rows, skips duplicates and keeps repeats', async ({ page }) => {
   await signIn(page)
   await page.getByRole('link', { name: 'Student loans' }).click()
   await expect(page.getByRole('heading', { name: 'Student loans' })).toBeVisible()
@@ -143,25 +143,33 @@ test('student loans: schedules, ledger rate and a CSV import that rejects bad ro
   await expect(page.getByText('Balance over time')).toBeVisible()
   await expect(page.getByRole('cell', { name: 'A. Monthly only' })).toBeVisible()
 
-  // A file with one bad row is reported line by line and nothing is imported from it.
-  await page.getByLabel('Loan transactions CSV file').setInputFiles({
-    name: 'bad.csv',
-    mimeType: 'text/csv',
-    buffer: Buffer.from('Date,LoanID,Description,Principal,Interest,Fees\nnot-a-date,Loan 9,Oops,x,0,0\n'),
-  })
-  await expect(page.getByText(/0 valid rows, 1 problem/)).toBeVisible()
+  // A file with one bad row is reported line by line and nothing can be imported from it.
+  const header = 'Date,LoanID,Description,Principal,Interest,Fees'
+  const csv = (...lines: string[]) => [header, ...lines].join('\n')
+  const upload = (name: string, body: string) =>
+    page.getByLabel('Loan statement files').setInputFiles({ name, mimeType: 'text/csv', buffer: Buffer.from(body) })
+  await upload('bad.csv', csv('not-a-date,Loan 9,Oops,x,0,0'))
   await expect(page.getByText(/Line 2: date "not-a-date"/)).toBeVisible()
-  await expect(page.getByRole('button', { name: /Import 0 rows/ })).toBeDisabled()
+  await expect(page.getByRole('button', { name: /^Import \d+ line/ })).toHaveCount(0)
 
-  // A row that is already in the ledger imports as a no-op, so the balance is unchanged.
-  await page.getByLabel('Loan transactions CSV file').setInputFiles({
-    name: 'dup.csv',
-    mimeType: 'text/csv',
-    buffer: Buffer.from('Date,LoanID,Description,Principal,Interest,Fees\n2022-08-31,Loan 1,Interest Accrual,0,5.79,0\n'),
-  })
-  await expect(page.getByText(/1 valid row, 0 problems/)).toBeVisible()
-  await page.getByRole('button', { name: 'Import 1 row' }).click()
-  await expect(page.getByText(/Imported\. Balances and rates/)).toBeVisible()
+  // A line already in the ledger is recognised: nothing new, so nothing to import.
+  await upload('dup.csv', csv('2022-08-31,Loan 1,Interest Accrual,0,5.79,0'))
+  await expect(page.getByText(/0 new, 1 already stored/)).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Import 0 lines/ })).toBeDisabled()
+
+  // A statement with a charge and its reversal on an old date: imports once, nets to zero (so the workbook balances
+  // stay reconciled), reports the ledger balance, and a second upload finds everything already stored.
+  const stmt = csv('2021-08-25,Loan 2,Interest Accrual,0,10.00,0', '2021-08-25,Loan 2,Reversal: Interest Accrual,0,-10.00,0')
+  await upload('uas-statement.csv', stmt)
+  await expect(page.getByText(/Ledger balance at 2021-08-25 after this import/)).toBeVisible()
+  const importButton = page.getByRole('button', { name: /^Import 2 lines/ })
+  if (await importButton.isEnabled()) {
+    await importButton.click()
+    await expect(page.getByText(/Imported: 2 new, 0 already stored/)).toBeVisible()
+  }
+  await upload('uas-statement-again.csv', stmt)
+  await expect(page.getByText(/This exact file was imported before/).first()).toBeVisible()
+  await expect(page.getByText(/0 new, 2 already stored/).first()).toBeVisible()
 })
 
 test('wealth model: projects, takes what-ifs and saves a scenario', async ({ page }) => {

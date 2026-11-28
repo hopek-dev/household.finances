@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import { supabase } from '@/lib/supabase/client'
 import type { Database, Json } from '@/types/database'
+import { storedKey } from '@/lib/loan-statement'
 import { categorise, currentRates, type AccountRow, type RateRow, type RuleRow, type SnapshotRow } from '@/lib/finance'
 
 type Tables = Database['public']['Tables']
@@ -339,19 +340,74 @@ export const useLoanTransactions = () =>
     },
   })
 
-/** Adds loan transactions, skipping any already stored (same loan, date, description and amounts). Returns the rows offered. */
-export const useImportLoanTransactions = () =>
-  useInvalidating<{ loan_id: string; date: string; description: string; principal: number; interest: number; fees: number }[]>(['loan-transactions'], async (rows) => {
-    for (let i = 0; i < rows.length; i += 500) {
-      unwrap(
+export const useLoanImports = () =>
+  useQuery({ queryKey: ['loan-imports'], queryFn: async () => unwrap(await supabase.from('loan_imports').select('*').order('imported_at', { ascending: false }).limit(30)) })
+
+/** Keys (loan, date, description, amounts, occurrence) of ledger lines already stored for a loan in a date range. */
+export async function existingLoanKeys(loanId: string, from: string, to: string): Promise<Set<string>> {
+  const keys = new Set<string>()
+  for (let offset = 0; ; offset += 1000) {
+    const page = unwrap(
+      await supabase
+        .from('loan_transactions')
+        .select('loan_id, date, description, principal, interest, fees, occurrence')
+        .eq('loan_id', loanId)
+        .gte('date', from)
+        .lte('date', to)
+        .order('date')
+        .order('id')
+        .range(offset, offset + 999),
+    )
+    for (const r of page) keys.add(storedKey(r))
+    if (page.length < 1000) break
+  }
+  return keys
+}
+
+export interface LoanImportInput {
+  loanId: string
+  fileName: string
+  fileHash: string
+  rows: { date: string; description: string; principal: number; interest: number; fees: number; occurrence: number }[]
+  totalRows: number
+  periodStart: string | null
+  periodEnd: string | null
+  statementBalance: number | null
+  ledgerBalance: number | null
+  mapping: NonNullable<Json>
+}
+
+/** Adds the lines not yet stored, logs the import and saves the mapping for next time. */
+export const useImportLoanStatement = () => {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (i: LoanImportInput) => {
+      for (let n = 0; n < i.rows.length; n += 500) {
+        unwrap(await supabase.from('loan_transactions').insert(i.rows.slice(n, n + 500).map((r) => ({ ...r, loan_id: i.loanId }))).select('id'))
+      }
+      unwrap(await supabase.from('loans').update({ statement_mapping: i.mapping }).eq('id', i.loanId).select('id').single())
+      return unwrap(
         await supabase
-          .from('loan_transactions')
-          .upsert(rows.slice(i, i + 500), { onConflict: 'loan_id,date,description,principal,interest,fees', ignoreDuplicates: true })
-          .select('id'),
+          .from('loan_imports')
+          .insert({
+            loan_id: i.loanId,
+            file_name: i.fileName,
+            file_hash: i.fileHash,
+            row_count: i.totalRows,
+            inserted_count: i.rows.length,
+            skipped_count: i.totalRows - i.rows.length,
+            period_start: i.periodStart,
+            period_end: i.periodEnd,
+            statement_balance: i.statementBalance,
+            ledger_balance: i.ledgerBalance,
+          })
+          .select()
+          .single(),
       )
-    }
-    return rows.length
+    },
+    onSuccess: () => Promise.all(['loan-transactions', 'loan-imports', 'loans'].map((k) => qc.invalidateQueries({ queryKey: [k] }))),
   })
+}
 
 export const usePlannedSales = () => useQuery({ queryKey: ['planned-sales'], queryFn: async () => unwrap(await supabase.from('planned_asset_sales').select('*').order('sale_month')) })
 

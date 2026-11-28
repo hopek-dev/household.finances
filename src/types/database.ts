@@ -321,16 +321,42 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"loan_transactions": {
+                },"loan_imports": {
                   Row: {
-                    "date": string,"description": string,"fees": number,"household_id": string,"id": string,"interest": number,"loan_id": string,"principal": number,"total": number | null
+                    "file_hash": string,"file_name": string,"household_id": string,"id": string,"imported_at": string,"inserted_count": number,"ledger_balance": number | null,"loan_id": string,"period_end": string | null,"period_start": string | null,"row_count": number,"skipped_count": number,"statement_balance": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "date": string,"description": string,"fees"?: number,"household_id"?: string,"id"?: string,"interest"?: number,"loan_id": string,"principal"?: number,"total"?: never
+                    "file_hash": string,"file_name": string,"household_id"?: string,"id"?: string,"imported_at"?: string,"inserted_count"?: number,"ledger_balance"?: number | null,"loan_id": string,"period_end"?: string | null,"period_start"?: string | null,"row_count"?: number,"skipped_count"?: number,"statement_balance"?: number | null
                   }
                   Update: {
-                    "date"?: string,"description"?: string,"fees"?: number,"household_id"?: string,"id"?: string,"interest"?: number,"loan_id"?: string,"principal"?: number,"total"?: never
+                    "file_hash"?: string,"file_name"?: string,"household_id"?: string,"id"?: string,"imported_at"?: string,"inserted_count"?: number,"ledger_balance"?: number | null,"loan_id"?: string,"period_end"?: string | null,"period_start"?: string | null,"row_count"?: number,"skipped_count"?: number,"statement_balance"?: number | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "loan_imports_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "households"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "loan_imports_loan_id_fkey"
+      columns: ["loan_id"]
+isOneToOne: false
+      referencedRelation: "loans"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"loan_transactions": {
+                  Row: {
+                    "date": string,"description": string,"fees": number,"household_id": string,"id": string,"interest": number,"loan_id": string,"occurrence": number,"principal": number,"total": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "date": string,"description": string,"fees"?: number,"household_id"?: string,"id"?: string,"interest"?: number,"loan_id": string,"occurrence"?: number,"principal"?: number,"total"?: never
+                  }
+                  Update: {
+                    "date"?: string,"description"?: string,"fees"?: number,"household_id"?: string,"id"?: string,"interest"?: number,"loan_id"?: string,"occurrence"?: number,"principal"?: number,"total"?: never
                   }
                   Relationships: [
                     {
@@ -349,14 +375,14 @@ isOneToOne: false
                   ]
                 },"loans": {
                   Row: {
-                    "account_id": string | null,"currency": string,"household_id": string,"id": string,"name": string,"open_date": string,"opening_balance": number,"owner": Database["public"]['Enums']["member_name_t"],"rate_source": string
+                    "account_id": string | null,"currency": string,"household_id": string,"id": string,"name": string,"open_date": string,"opening_balance": number,"owner": Database["public"]['Enums']["member_name_t"],"rate_source": string,"statement_mapping": Json | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "account_id"?: string | null,"currency": string,"household_id"?: string,"id"?: string,"name": string,"open_date": string,"opening_balance"?: number,"owner": Database["public"]['Enums']["member_name_t"],"rate_source"?: string
+                    "account_id"?: string | null,"currency": string,"household_id"?: string,"id"?: string,"name": string,"open_date": string,"opening_balance"?: number,"owner": Database["public"]['Enums']["member_name_t"],"rate_source"?: string,"statement_mapping"?: Json | null
                   }
                   Update: {
-                    "account_id"?: string | null,"currency"?: string,"household_id"?: string,"id"?: string,"name"?: string,"open_date"?: string,"opening_balance"?: number,"owner"?: Database["public"]['Enums']["member_name_t"],"rate_source"?: string
+                    "account_id"?: string | null,"currency"?: string,"household_id"?: string,"id"?: string,"name"?: string,"open_date"?: string,"opening_balance"?: number,"owner"?: Database["public"]['Enums']["member_name_t"],"rate_source"?: string,"statement_mapping"?: Json | null
                   }
                   Relationships: [
                     {

@@ -12,6 +12,7 @@ interface Extract {
   accounts: { name: string; owner: string; type: string; currency: string; native: number; source: string; notes: string | null }[]
   fx: { currency: string; rate_to_gbp: number; as_of: string | null; source: string | null }[]
   planning?: {
+    baseline_scenario?: Record<string, number>
     income_sources: { person: string; source: string; type: string; gross_annual: number; salary_sacrifice_monthly: number; bonus_sacrifice_annual: number; pay_month: number | null }[]
     pensions: { account: string; owner: string; provider: string | null; your_monthly: number; employer_monthly: number; employer_pct_of_base: number | null; years_to_retirement: number }[]
     loans: { loan_id: string; name: string; open_date: string; opening_balance: number }[]
@@ -147,10 +148,23 @@ try {
       { onConflict: 'household_id,name' }).select('id, name')
     fail('loans', loanRes.error)
     const loanOf = new Map(pl.loans.map((l) => [l.loan_id, loanRes.data!.find((x) => x.name === l.name)!.id]))
-    for (let i = 0; i < pl.loan_transactions.length; i += 500) {
-      await run('loan_transactions', admin.from('loan_transactions').upsert(
-        pl.loan_transactions.slice(i, i + 500).map((t) => ({ household_id, loan_id: loanOf.get(t.loan_id)!, date: t.date, description: t.description, principal: t.principal, interest: t.interest, fees: t.fees })),
-        { onConflict: 'loan_id,date,description,principal,interest,fees', ignoreDuplicates: true }))
+    // Identical lines on one day are separate transactions: number them 1, 2, ... in file order.
+    const seen = new Map<string, number>()
+    const ledger = pl.loan_transactions.map((t) => {
+      const key = [t.loan_id, t.date, t.description, t.principal, t.interest, t.fees].join('|')
+      const occurrence = (seen.get(key) ?? 0) + 1
+      seen.set(key, occurrence)
+      return { household_id, loan_id: loanOf.get(t.loan_id)!, date: t.date, description: t.description, principal: t.principal, interest: t.interest, fees: t.fees, occurrence }
+    })
+    for (let i = 0; i < ledger.length; i += 500) {
+      await run('loan_transactions', admin.from('loan_transactions').upsert(ledger.slice(i, i + 500), { onConflict: 'loan_id,date,description,principal,interest,fees,occurrence', ignoreDuplicates: true }))
+    }
+
+    // The workbook's pasted baseline net-worth row becomes a saved scenario to compare against (workbook-logic.md D11).
+    if (pl.baseline_scenario && Object.keys(pl.baseline_scenario).length > 0) {
+      await run('scenarios', admin.from('scenarios').upsert(
+        { household_id, name: 'Workbook baseline (pasted)', assumptions: { note: 'Net worth row pasted into the workbook Dashboard (B36:I36), before this app' }, results: { netWorth: pl.baseline_scenario } },
+        { onConflict: 'household_id,name' }))
     }
 
     await run('fx_curve_inputs', admin.from('fx_curve_inputs').update({ ...pl.fx_curve }).eq('household_id', household_id))

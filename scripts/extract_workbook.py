@@ -146,7 +146,12 @@ def extract_planning(wb) -> dict:
     start_year = budget.cell(5, 6).value.year
     planned = [{"month": f"{start_year + (4 + i) // 12}-{((4 + i) % 12) + 1:02d}-01", "amount": round(float(budget.cell(63, 6 + i).value or 0), 4)}
                for i in range(12)]
-    return {"income_sources": income, "pensions": pensions, "loans": loans, "loan_transactions": txns, "fx_curve": curve,
+    # The workbook's pasted baseline (Dashboard!B36:I36), under the same year columns as the live net-worth row 34:
+    # Current, Y2, Y3, Y5, Y10, Y20, Y25, Y30 (workbook-logic.md section 3.6, "Dashboard picks").
+    dash = wb["Dashboard"]
+    years = [0, 2, 3, 5, 10, 20, 25, 30]
+    baseline = {str(y): round(float(dash.cell(36, 2 + i).value), 2) for i, y in enumerate(years) if isinstance(dash.cell(36, 2 + i).value, (int, float))}
+    return {"baseline_scenario": baseline, "income_sources": income, "pensions": pensions, "loans": loans, "loan_transactions": txns, "fx_curve": curve,
             "zero_rates": zero, "asset_sales": sales, "planned_investments": planned}
 
 

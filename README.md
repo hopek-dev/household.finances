@@ -65,9 +65,16 @@ E2E_LOCAL_STACK=1 LOCAL_SUPABASE_PUBLISHABLE_KEY=<supabase status -o env | grep 
 
 They use their own dev server on port 5174 pointed at the local stack, so a dev server on 5173 (for example one using a hosted project) is left alone. Sign-in reads the magic link from Mailpit.
 
-### Loan transactions (CSV)
+### Student loan statements (CSV upload)
 
-Student loans > Import loan transactions takes a CSV with the workbook's columns: `Date, LoanID, Description, Principal, Interest, Fees` (`Total` optional). Dates are `YYYY-MM-DD` or `DD/MM/YYYY`; repayments are negative principal; `LoanID` is `Loan 1` / `Loan 2` or the full loan name. Bad lines are listed with their line numbers and nothing is guessed. Rows already stored (same loan, date, description and amounts) are skipped, so overlapping exports are safe. I have not seen a raw UAS Connect export, only the workbook's own table, so if your downloads use other headers, send me one and I will add a mapping.
+Student loans > Upload loan statements takes one or several CSV files at once.
+
+- The ledger needs **separate principal, interest and fees** amounts per line, as in the workbook's Loan Transactions tab. A payment is often split between interest and principal (in your ledger: both in 68 of 83 payments, interest only in 9, principal only in 6), so it cannot be worked out from a single amount column and is never guessed.
+- Pick the loan for each file (or map a loan column, as the workbook's `LoanID` column does). The heading row, columns and date format are detected, shown for you to check, and saved per loan for next month.
+- Repayments must end up negative and disbursements, interest and fees positive. If the statement shows them unsigned, use "Flip" on a column, or "negate every line whose description contains" (for example `payment, reversal`).
+- The preview says how many lines are new and how many are already stored. Statements may overlap. Two genuinely identical lines on one day (same description and amounts) are both kept; the same line seen again in an overlapping file is skipped. The exact same file twice is flagged.
+- If the statement shows a balance, enter it: the app prints the ledger balance at the statement's end date and says whether they match. A mismatch usually means a missing line or a wrong sign, so check before relying on the loan figures.
+- Unsupported: statements with only a single amount column, and PDFs. If your UAS Connect download looks different from the above, send me its header row and I will adapt the mapping.
 
 ### Credit card and Wise statements (CSV upload)
 
@@ -133,6 +140,25 @@ Monzo's developer API is meant for your own account and a few people you allow, 
 After the first live sync, archive the workbook's placeholder cash accounts (the Accounts page tells you) or cash is counted twice. Pot transfers: how Monzo shows them in the transaction list is not stated in its docs, so add a rule that marks them as **Transfer (excluded)** once you see what they look like.
 
 **Try it without a real client** (what the signed-in e2e test uses): `node scripts/mock_monzo.ts &`, copy `supabase/functions/.env.example` to `supabase/functions/.env`, uncomment the Monzo block (mock client `mock-client` / `mock-secret`, `APP_URL=http://localhost:5174`), `supabase functions serve --env-file supabase/functions/.env &`, then run `E2E_LOCAL_STACK=1 E2E_MONZO_MOCK=1 ... npm run e2e`.
+
+## Hosted setup checklist (including moving the workbook across)
+
+Do these in order against the hosted project (the one `VITE_SUPABASE_URL` in `.env.local` points at). Steps 1 and 2 are in the Supabase dashboard, the rest from this folder.
+
+1. **Database:** apply `supabase/migrations/*.sql` in filename order. Either paste each missing file into the SQL editor (006 needs the `pg_cron` and `pg_net` extensions; enable them under Database > Extensions if asked), or `npx supabase@3.4.0 link --project-ref <ref>` then `npx supabase@3.4.0 db push --linked` (if you applied some files by hand first, run `migration repair --status applied` for those versions before pushing).
+2. **Auth:** Authentication > Sign In / Providers: turn **on** "Allow new users to sign up" (the `allowed_emails` table is the gate). URL Configuration: set the Site URL and add `http://localhost:5173` (and your deployed URL) as redirect URLs.
+3. **Allow yourself** (SQL editor): `insert into public.allowed_emails (email, display_name) values ('you@example.com', 'Hope');` This also creates and seeds the household.
+4. **Sign in once** in the app so your user exists and is attached to the household.
+5. **Move the workbook across** (accounts and balances, FX, the budget plan and its typed monthly actuals, income, pensions, both UAS loans with their full ledger, the GBPUSD inputs, planned asset sales and investments, and the pasted baseline as a saved scenario). Needs Python with `openpyxl` and the hosted project's secret key (Dashboard > Settings > API Keys; it stays on your machine):
+
+   ```bash
+   python scripts/extract_workbook.py reference/household-finances-v2.xlsx reference/workbook-extract.json
+   SUPABASE_URL=https://<ref>.supabase.co SUPABASE_SERVICE_ROLE_KEY=<secret key>      node scripts/import_workbook.ts reference/workbook-extract.json 2026-11-26
+   SUPABASE_URL=https://<ref>.supabase.co SUPABASE_SERVICE_ROLE_KEY=<secret key> npm run reconcile
+   ```
+
+   The date is the day the balances are as at (use the date of the workbook). The import is safe to re-run. `reconcile` must pass before you trust the numbers: it compares net worth, the by-owner split, the budget plan, the loan balances and planned investments with the workbook's own cached results.
+6. **Then** connect Monzo and Trading 212 (sections above), and archive the workbook's placeholder cash and ISA accounts once the live ones sync.
 
 ## Security model
 

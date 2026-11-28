@@ -1,13 +1,12 @@
-import { useState, type ChangeEvent } from 'react'
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Button } from '@/components/ui/button'
+import { LoanStatements } from '@/components/LoanStatements'
 import { Card } from '@/components/ui/card'
 import { ErrorNote } from '@/components/ui/field'
 import {
   today,
   useAccounts,
   useAssumptionRows,
-  useImportLoanTransactions,
   useLoans,
   useLoanTransactions,
   usePlannedSales,
@@ -26,55 +25,9 @@ import {
   loanPlan,
   valueAccounts,
 } from '@/lib/finance'
-import { parseLoanCsv, type LoanCsvResult } from '@/lib/loan-csv'
 import { formatGBP, formatMoney, money } from '@/lib/money'
 
 const pct = (d: { times: (n: number) => { toFixed: (n: number) => string } } | null) => (d ? `${d.times(100).toFixed(3)}%` : '—')
-
-function CsvImport({ loans }: { loans: { id: string; name: string }[] }) {
-  const [result, setResult] = useState<LoanCsvResult | null>(null)
-  const [fileName, setFileName] = useState('')
-  const importRows = useImportLoanTransactions()
-
-  const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    setFileName(file.name)
-    importRows.reset()
-    setResult(parseLoanCsv(await file.text(), loans))
-  }
-
-  return (
-    <Card>
-      <h2 className="mb-1 font-semibold">Import loan transactions (CSV)</h2>
-      <p className="mb-3 text-sm text-slate-600">
-        Columns: Date, LoanID, Description, Principal, Interest, Fees (Total optional), the same layout as the workbook&apos;s Loan Transactions tab. Dates as YYYY-MM-DD or DD/MM/YYYY.
-        Repayments are negative principal. Rows already stored are skipped, so overlapping exports are safe.
-      </p>
-      <input type="file" accept=".csv,text/csv" aria-label="Loan transactions CSV file" onChange={onFile} className="text-sm" />
-      {result && (
-        <div className="mt-3 text-sm" role="status">
-          <p>
-            <strong>{fileName}</strong>: {result.rows.length} valid row{result.rows.length === 1 ? '' : 's'}, {result.errors.length} problem{result.errors.length === 1 ? '' : 's'}.
-          </p>
-          {result.errors.length > 0 && (
-            <ul className="mt-1 list-disc pl-5 text-red-800">
-              {result.errors.slice(0, 10).map((m) => (
-                <li key={m}>{m}</li>
-              ))}
-              {result.errors.length > 10 && <li>…and {result.errors.length - 10} more</li>}
-            </ul>
-          )}
-          <Button className="mt-3" disabled={result.rows.length === 0 || importRows.isPending} onClick={() => importRows.mutate(result.rows)}>
-            Import {result.rows.length} row{result.rows.length === 1 ? '' : 's'}
-          </Button>
-          {importRows.isSuccess && <p className="mt-2 text-green-800">Imported. Balances and rates below now include these rows.</p>}
-          <ErrorNote error={importRows.error} />
-        </div>
-      )}
-    </Card>
-  )
-}
 
 interface LoanInputs {
   loanList: { id: string; name: string; open_date: string; opening_balance: number }[]
@@ -167,7 +120,7 @@ export function StudentLoans() {
     )
   }
 
-  const csv = <CsvImport loans={loanList.map((l) => ({ id: l.id, name: l.name }))} />
+  const csv = <LoanStatements loans={loanList.map((l) => ({ id: l.id, name: l.name, currency: l.currency, opening_balance: l.opening_balance, statement_mapping: l.statement_mapping }))} ledger={allTxns} />
   let view: ReturnType<typeof computeLoanView> | null = null
   let failure: unknown = null
   try {

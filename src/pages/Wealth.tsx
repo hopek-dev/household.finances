@@ -386,5 +386,5 @@ function summarise(a: unknown): string {
     o.inflation && `inflation ${(Number(o.inflation) * 100).toFixed(1)}%`,
     o.cash_buffer_months && `buffer ${o.cash_buffer_months}m`,
   ].filter(Boolean)
-  return parts.join(', ')
+  return parts.length > 0 ? parts.join(', ') : (o.note ?? '')
 }

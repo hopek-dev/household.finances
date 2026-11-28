@@ -33,36 +33,6 @@ export function parseCsv(text: string): string[][] {
   return rows
 }
 
-export interface LoanRef {
-  id: string
-  name: string
-}
-
-export interface ParsedLoanRow {
-  loan_id: string
-  date: string
-  description: string
-  principal: number
-  interest: number
-  fees: number
-}
-
-export interface LoanCsvResult {
-  rows: ParsedLoanRow[]
-  /** One message per rejected line, with its line number in the file. */
-  errors: string[]
-}
-
-const HEADERS: Record<string, string[]> = {
-  date: ['date'],
-  loan: ['loanid', 'loan id', 'loan'],
-  description: ['description'],
-  principal: ['principal'],
-  interest: ['interest'],
-  fees: ['fees', 'fee'],
-  total: ['total'],
-}
-
 /** Accepts YYYY-MM-DD or DD/MM/YYYY (UK order). Anything else is rejected rather than guessed. */
 export function parseDate(raw: string): string | null {
   const s = raw.trim()
@@ -86,48 +56,4 @@ export function parseAmount(raw: string): number | null {
   if (!/^\d+(\.\d+)?$/.test(digits)) return null
   const v = new Decimal(digits)
   return (negative ? v.negated() : v).toDecimalPlaces(4).toNumber()
-}
-
-export function parseLoanCsv(text: string, loans: LoanRef[]): LoanCsvResult {
-  const table = parseCsv(text)
-  const header = table[0]?.map((h) => h.trim().toLowerCase()) ?? []
-  const col: Record<string, number> = {}
-  for (const [key, names] of Object.entries(HEADERS)) col[key] = header.findIndex((h) => names.includes(h))
-  const missing = ['date', 'loan', 'description', 'principal', 'interest'].filter((k) => col[k]! < 0)
-  if (missing.length > 0) {
-    return { rows: [], errors: [`Missing column(s): ${missing.join(', ')}. Expected headers: Date, LoanID, Description, Principal, Interest, Fees (Total optional).`] }
-  }
-
-  const loanFor = (label: string) => {
-    const l = label.trim().toLowerCase()
-    return loans.find((x) => x.name.toLowerCase() === l) ?? loans.find((x) => x.name.toLowerCase().endsWith(l) && l !== '')
-  }
-
-  const rows: ParsedLoanRow[] = []
-  const errors: string[] = []
-  table.slice(1).forEach((cells, i) => {
-    const line = i + 2
-    const get = (k: string) => (col[k]! >= 0 ? (cells[col[k]!] ?? '') : '')
-    const date = parseDate(get('date'))
-    const loan = loanFor(get('loan'))
-    const principal = parseAmount(get('principal'))
-    const interest = parseAmount(get('interest'))
-    const fees = parseAmount(get('fees'))
-    const problems: string[] = []
-    if (!date) problems.push(`date "${get('date')}" (use YYYY-MM-DD or DD/MM/YYYY)`)
-    if (!loan) problems.push(`loan "${get('loan')}" is not one of: ${loans.map((l) => l.name).join(', ')}`)
-    if (principal === null) problems.push(`principal "${get('principal')}"`)
-    if (interest === null) problems.push(`interest "${get('interest')}"`)
-    if (fees === null) problems.push(`fees "${get('fees')}"`)
-    if (get('description').trim() === '') problems.push('description is empty')
-    if (problems.length === 0 && col.total! >= 0 && get('total').trim() !== '') {
-      const total = parseAmount(get('total'))
-      if (total === null || new Decimal(principal!).plus(interest!).plus(fees!).minus(total).abs().gt(0.01)) {
-        problems.push(`total ${get('total')} does not equal principal + interest + fees`)
-      }
-    }
-    if (problems.length > 0) errors.push(`Line ${line}: ${problems.join('; ')}`)
-    else rows.push({ loan_id: loan!.id, date: date!, description: get('description').trim(), principal: principal!, interest: interest!, fees: fees! })
-  })
-  return { rows, errors }
 }

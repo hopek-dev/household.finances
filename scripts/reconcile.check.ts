@@ -83,12 +83,24 @@ describe.skipIf(!url || !key)('workbook reconciliation', async () => {
     if (error) throw new Error(error.message)
     const txns = await admin.from('loan_transactions').select('loan_id, total')
     if (txns.error) throw new Error(txns.error.message)
-    expect(txns.data!.length).toBe(extract.planning.loan_transactions.length)
+    // At least the workbook's lines: statements uploaded afterwards add more, and the balances below still match
+    // as long as those additions net to zero, which is the case until you upload a real statement.
+    expect(txns.data!.length).toBeGreaterThanOrEqual(extract.planning.loan_transactions.length)
     for (const l of extract.planning.loans) {
       const id = loans!.find((x) => x.name === l.name)!.id
       const balance = txns.data!.filter((t) => t.loan_id === id).reduce((a, t) => a + Number(t.total), 0)
       near(balance, extract.golden.loan_balances_usd[l.loan_id]!)
     }
+  })
+
+  it('has the workbook baseline as a saved scenario', async () => {
+    const base = (extract.planning as { baseline_scenario?: Record<string, number> } | undefined)?.baseline_scenario
+    if (!base) return
+    const { data, error } = await admin.from('scenarios').select('results').eq('name', 'Workbook baseline (pasted)').single()
+    if (error) throw new Error(error.message)
+    const nw = (data.results as { netWorth: Record<string, number> }).netWorth
+    expect(Object.keys(nw).sort()).toEqual(Object.keys(base).sort())
+    for (const [year, v] of Object.entries(base)) near(nw[year]!, v)
   })
 
   it('has the workbook planned investments (Budget!B63)', async () => {
