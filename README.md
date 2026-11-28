@@ -15,20 +15,21 @@ cp .env.example .env.local           # then paste the publishable key: supabase 
 npm run dev
 ```
 
-### Create the two users and seed reference data
+### Who can sign in: the `allowed_emails` table
 
-Signups are disabled in Supabase Auth; only users created here can sign in with a magic link. Run once (and again whenever you change the emails):
+Sign-ups are on in Supabase Auth, but a trigger on `auth.users` refuses any email that is not in `public.allowed_emails`: no account is created and no email is sent for anyone else. When an allowed person first signs in with a magic link they are added to the household as the member named in their row. The first row you add also creates and seeds the household.
 
-```bash
-SUPABASE_URL=http://127.0.0.1:58321 \
-SUPABASE_SERVICE_ROLE_KEY=<supabase status -o env | grep SERVICE_ROLE_KEY> \
-HOPE_EMAIL=you@example.com VANESSA_EMAIL=them@example.com \
-node scripts/bootstrap.ts
+Locally, `supabase/seed.sql` allows `hope@example.test` and `vanessa@example.test` on every `supabase db reset`; their links arrive in Mailpit at http://127.0.0.1:58324.
+
+To allow someone (SQL editor or Table editor in the Supabase dashboard; no secret key needed):
+
+```sql
+insert into public.allowed_emails (email, display_name) values ('you@example.com', 'Hope');   -- or 'Vanessa'
 ```
 
-Either email can be left out and added in a later run. The service-role key never goes in `.env.local` or the browser bundle. Local magic-link emails appear in Mailpit at http://127.0.0.1:58324.
+Emails are matched exactly, case-insensitively (so `you+tag@example.com` is a different address). Deleting a row revokes that person's household access straight away; delete their user under Auth > Users too if you want the login gone. The app shows the list read-only; it cannot edit it.
 
-For a hosted project: create it in the Supabase dashboard, `supabase link --project-ref <ref>`, `supabase db push`, then run the bootstrap script with the hosted URL and key. In Auth settings, turn **off** "Allow new users to sign up" and set the site URL and redirect URLs.
+For a hosted project: create it in the dashboard, `supabase link --project-ref <ref>`, `supabase db push`, then in Auth settings turn **on** "Allow new users to sign up" (the table is the gate), set the site URL and redirect URLs, and insert your allowed emails.
 
 ### Commands
 

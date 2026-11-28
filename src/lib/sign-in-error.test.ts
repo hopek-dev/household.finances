@@ -2,8 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { describeSignInError } from './sign-in-error'
 
 describe('describeSignInError', () => {
-  it('explains an unknown user (signups are disabled)', () => {
-    expect(describeSignInError({ code: 'otp_disabled', status: 422 })).toMatch(/not one of the two household accounts/)
+  it('explains an email that is not on the allow-list', () => {
+    expect(describeSignInError({ code: 'P0001', status: 500, message: 'email_not_allowed' })).toMatch(/not on the allowed list/)
+    expect(describeSignInError({ status: 500, message: 'Database error: email_not_allowed' })).toMatch(/not on the allowed list/)
+  })
+  it('explains when sign-ups are switched off on the project', () => {
+    expect(describeSignInError({ code: 'otp_disabled', status: 422 })).toMatch(/Allow new users to sign up/)
+    expect(describeSignInError({ code: 'signup_disabled', status: 422 })).toMatch(/Allow new users to sign up/)
   })
   it('explains rate limits', () => {
     expect(describeSignInError({ code: 'over_email_send_rate_limit', status: 429 })).toMatch(/Wait a minute/)

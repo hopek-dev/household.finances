@@ -21,10 +21,11 @@ export function Login() {
   } = useForm<Form>({ resolver: zodResolver(schema) })
 
   async function onSubmit({ email }: Form) {
-    // Signups are disabled server-side and shouldCreateUser is false: only the two invited users can sign in.
+    // Sign-ups are on, but a database trigger refuses any email that is not in allowed_emails, so only the
+    // household members can ever get an account (or an email).
     const { error } = await supabase.auth.signInWithOtp({
       email,
-      options: { shouldCreateUser: false, emailRedirectTo: window.location.origin },
+      options: { shouldCreateUser: true, emailRedirectTo: window.location.origin },
     })
     setErrorMessage(error ? describeSignInError(error) : '')
     setStatus(error ? 'error' : 'sent')

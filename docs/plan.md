@@ -17,7 +17,7 @@ See [workbook-logic.md §6](workbook-logic.md) for the findings.
 | D9 | Owner "Both" maps to Joint; `other_property` added as an account type. |
 | D10-11 | Seed only live assumptions; replace the pasted baseline row with saved scenarios. |
 
-Phase 1 consequences: `accounts.type` includes `other_property`; `tax_years` has rate columns; `scenarios` table exists; the seeded "Other" income category is named **Other Income** to avoid clashing with the expense "Other".
+Phase 1 consequences (the bootstrap script described in phase 1 has since been replaced by the `allowed_emails` table, see below): `accounts.type` includes `other_property`; `tax_years` has rate columns; `scenarios` table exists; the seeded "Other" income category is named **Other Income** to avoid clashing with the expense "Other".
 
 Wedding is excluded: no wedding tables, screens or import. The budget category "Wedding Expenses" (plan 0, no actuals) is also dropped.
 
@@ -59,3 +59,7 @@ Wedding is excluded: no wedding tables, screens or import. The budget category "
 - Positions are replaced per sync; the schedule is every six hours via `pg_cron` + `pg_net`, configured by `scripts/configure_sync.ts` (URL and shared secret in Vault).
 - Tested against a local mock that follows the documented shapes (and records every request: only GETs arrive). Not yet run against the real API.
 - Tooling: the global Supabase CLI here is 2.54.11 but `config.toml` needs 3.x (`local_smtp`); `db:types` pins 3.4.0.
+
+## Access control change (after phase 4)
+- Replaced `scripts/bootstrap.ts` with an `allowed_emails` table. Sign-ups are on, a `before insert` trigger on `auth.users` refuses any email not listed (so no account and no email for strangers), and an `after insert` trigger adds the listed person to the household. Deleting a row revokes household access. Edited from the dashboard; read-only in the app.
+- Trade-off accepted: sign-ups are switched on, so the trigger is the only gate. pgTAP covers unknown, plus-address, case-variant and email-less users, membership creation and revocation, and that clients cannot edit the list.

@@ -1,17 +1,38 @@
 -- pgTAP: RLS isolates households, blocks anon, and every public table has RLS on.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(15);
+select plan(23);
 
--- two households, one user each
+-- two households; each has one allowed email, and signing up adds the member automatically
+insert into public.households (id, name) values
+  ('10000000-0000-0000-0000-00000000000a', 'A'), ('10000000-0000-0000-0000-00000000000b', 'B');
+insert into public.allowed_emails (household_id, email, display_name) values
+  ('10000000-0000-0000-0000-00000000000a', 'a@example.com', 'Hope'),
+  ('10000000-0000-0000-0000-00000000000b', 'b@example.com', 'Hope'),
+  ('10000000-0000-0000-0000-00000000000a', 'C@Example.COM', 'Vanessa');
 insert into auth.users (id, instance_id, aud, role, email) values
   ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'a@example.com'),
   ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'b@example.com');
-insert into public.households (id, name) values
-  ('10000000-0000-0000-0000-00000000000a', 'A'), ('10000000-0000-0000-0000-00000000000b', 'B');
-insert into public.household_members (user_id, household_id, display_name) values
-  ('00000000-0000-0000-0000-0000000000a1', '10000000-0000-0000-0000-00000000000a', 'Hope'),
-  ('00000000-0000-0000-0000-0000000000b1', '10000000-0000-0000-0000-00000000000b', 'Hope');
+
+-- allow-list gate on auth.users
+select is((select count(*)::int from public.household_members where user_id in ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000b1')), 2,
+  'signing up an allowed email adds the household member');
+select throws_ok(
+  $$insert into auth.users (id, instance_id, aud, role, email) values ('00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'stranger@example.com')$$,
+  'P0001', 'email_not_allowed', 'an email that is not on the list cannot create an account');
+select throws_ok(
+  $$insert into auth.users (id, instance_id, aud, role, email) values ('00000000-0000-0000-0000-0000000000d2', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'a+x@example.com')$$,
+  'P0001', 'email_not_allowed', 'plus-address variants are not accepted');
+select throws_ok(
+  $$insert into auth.users (id, instance_id, aud, role) values ('00000000-0000-0000-0000-0000000000d3', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated')$$,
+  'P0001', 'email_not_allowed', 'a user without an email (phone or anonymous) is refused');
+insert into auth.users (id, instance_id, aud, role, email) values
+  ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'c@example.com');
+select is((select display_name::text from public.household_members where user_id = '00000000-0000-0000-0000-0000000000c1'), 'Vanessa',
+  'email matching is case-insensitive and picks up the listed member');
+delete from public.allowed_emails where email = 'c@example.com';
+select is((select count(*)::int from public.household_members where user_id = '00000000-0000-0000-0000-0000000000c1'), 0,
+  'removing an email from the list revokes household access');
 insert into public.accounts (household_id, name, owner, type) values
   ('10000000-0000-0000-0000-00000000000a', 'A cash', 'Hope', 'cash'),
   ('10000000-0000-0000-0000-00000000000b', 'B cash', 'Hope', 'cash');
@@ -30,6 +51,10 @@ select is(
 -- user A
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}', true);
+
+select is((select count(*)::int from public.allowed_emails), 1, 'A sees only their household allow-list');
+select throws_ok($$insert into public.allowed_emails (email, display_name) values ('x@example.com', 'Vanessa')$$, '42501', null,
+  'clients cannot edit the allow-list');
 
 select is((select count(*)::int from public.accounts), 1, 'A sees only their household accounts');
 select is((select name from public.accounts), 'A cash', 'and it is theirs');

@@ -43,6 +43,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"allowed_emails": {
+                  Row: {
+                    "created_at": string,"display_name": Database["public"]['Enums']["member_name_t"],"email": string,"household_id": string,"id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"display_name": Database["public"]['Enums']["member_name_t"],"email": string,"household_id": string,"id"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"display_name"?: Database["public"]['Enums']["member_name_t"],"email"?: string,"household_id"?: string,"id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "allowed_emails_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "households"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"assumptions": {
                   Row: {
                     "created_at": string,"effective_from": string,"household_id": string,"id": string,"key": string,"notes": string | null,"value_numeric": number | null,"value_text": string | null,"value_type": string

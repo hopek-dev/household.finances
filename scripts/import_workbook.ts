@@ -33,7 +33,7 @@ const admin = createClient(need('SUPABASE_URL'), need('SUPABASE_SERVICE_ROLE_KEY
 
 const { data: households, error: hErr } = await admin.from('households').select('id')
 fail('households', hErr)
-if (households?.length !== 1) throw new Error(`Expected exactly one household, found ${households?.length}. Run scripts/bootstrap.ts first.`)
+if (households?.length !== 1) throw new Error(`Expected exactly one household, found ${households?.length}. Add an allowed email first (README: "Who can sign in").`)
 const household_id = households[0]!.id
 
 const { data: run, error: runErr } = await admin
