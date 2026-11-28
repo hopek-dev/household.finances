@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { supabase } from '@/lib/supabase/client'
+import { describeSignInError } from '@/lib/sign-in-error'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card } from '@/components/ui/card'
@@ -12,6 +13,7 @@ type Form = z.infer<typeof schema>
 
 export function Login() {
   const [status, setStatus] = useState<'idle' | 'sent' | 'error'>('idle')
+  const [errorMessage, setErrorMessage] = useState('')
   const {
     register,
     handleSubmit,
@@ -24,6 +26,7 @@ export function Login() {
       email,
       options: { shouldCreateUser: false, emailRedirectTo: window.location.origin },
     })
+    setErrorMessage(error ? describeSignInError(error) : '')
     setStatus(error ? 'error' : 'sent')
   }
 
@@ -42,7 +45,7 @@ export function Login() {
             {errors.email && <p className="text-sm text-red-600">{errors.email.message}</p>}
             {status === 'error' && (
               <p role="alert" className="text-sm text-red-600">
-                Could not send a sign-in link. Check the address is one of the two household accounts.
+                {errorMessage}
               </p>
             )}
             <Button type="submit" disabled={isSubmitting} className="w-full">
