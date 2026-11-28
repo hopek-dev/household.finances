@@ -184,9 +184,10 @@ test('student loans: schedules, ledger rate and statement upload that rejects ba
   const stmt = csv('2021-08-25,Loan 2,Interest Accrual,0,10.00,0', '2021-08-25,Loan 2,Reversal: Interest Accrual,0,-10.00,0')
   await upload('uas-statement.csv', stmt)
   await expect(page.getByText(/Ledger balance at 2021-08-25 after this import/)).toBeVisible()
-  const importButton = page.getByRole('button', { name: /^Import 2 lines/ })
-  if (await importButton.isEnabled()) {
-    await importButton.click()
+  // Re-runnable: the first run stores the lines, later runs find them already there.
+  await expect(page.getByText(/[02] new, [02] already stored\./).first()).toBeVisible()
+  if ((await page.getByText('2 new, 0 already stored.').count()) > 0) {
+    await page.getByRole('button', { name: /^Import 2 lines/ }).click()
     await expect(page.getByText(/Imported: 2 new, 0 already stored/)).toBeVisible()
   }
   await upload('uas-statement-again.csv', stmt)
