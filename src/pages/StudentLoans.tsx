@@ -1,6 +1,7 @@
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Button } from '@/components/ui/button'
 import { LoanStatements } from '@/components/LoanStatements'
+import { LoanTables } from '@/components/LoanTables'
 import { Card } from '@/components/ui/card'
 import { ErrorNote } from '@/components/ui/field'
 import {
@@ -266,6 +267,14 @@ export function StudentLoans() {
           <strong>{formatGBP(scenarios.extraCash.extraPerYear)}</strong> ({formatGBP(scenarios.extraCash.extraPerMonth)} a month) more than today&apos;s {formatGBP(scenarios.extraCash.currentOutlay)}.
         </p>
       </Card>
+
+      <LoanTables
+        loans={loanList.map((l) => ({ id: l.id, name: l.name, currency: l.currency, open_date: l.open_date, opening_balance: l.opening_balance }))}
+        txns={allTxns}
+        hope={hope}
+        vanessa={vanessa}
+        start={start}
+      />
 
       {csv}
     </div>

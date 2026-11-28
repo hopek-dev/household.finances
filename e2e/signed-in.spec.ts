@@ -143,6 +143,28 @@ test('student loans: schedules, ledger rate and statement upload that rejects ba
   await expect(page.getByText('Balance over time')).toBeVisible()
   await expect(page.getByRole('cell', { name: 'A. Monthly only' })).toBeVisible()
 
+  // Table views of the loan cash flows. Expected values are the workbook's own: Loan 1 ends at $64,936.19.
+  await expect(page.getByRole('tab', { name: 'Ledger' })).toHaveAttribute('aria-selected', 'true')
+  const panel = page.getByRole('tabpanel')
+  await page.getByLabel('Ledger loan').selectOption({ label: 'UAS Loan 1' })
+  await expect(page.getByText(/222 lines\./)).toBeVisible()
+  await expect(panel.getByRole('row').nth(1)).toContainText('2026-09-30') // newest line first
+  await expect(panel.getByRole('row').nth(1)).toContainText('$64,936.19') // running balance after it
+  await page.getByLabel('Ledger search').fill('Payment')
+  await expect(panel.getByRole('row').nth(1)).toContainText('Payment Received')
+  await page.getByLabel('Ledger search').fill('')
+
+  await page.getByRole('tab', { name: 'Monthly summary' }).click()
+  await page.getByLabel('Monthly loan').selectOption({ label: 'UAS Loan 1' })
+  await expect(panel.getByRole('row').nth(1)).toContainText('2026-09')
+  await expect(panel.getByRole('row').nth(1)).toContainText('$64,936.19') // closing balance for the month
+
+  await page.getByRole('tab', { name: 'Repayment schedule' }).click()
+  await expect(page.getByText(/months to clear, starting/)).toBeVisible()
+  await expect(panel.getByRole('row').nth(1)).toContainText('1') // first scheduled month
+  await page.getByLabel('Projection for').selectOption('vanessa')
+  await expect(page.getByRole('columnheader', { name: 'Principal repaid' })).toBeVisible()
+
   // A file with one bad row is reported line by line and nothing can be imported from it.
   const header = 'Date,LoanID,Description,Principal,Interest,Fees'
   const csv = (...lines: string[]) => [header, ...lines].join('\n')
