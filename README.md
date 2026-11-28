@@ -26,7 +26,7 @@ HOPE_EMAIL=you@example.com VANESSA_EMAIL=them@example.com \
 node scripts/bootstrap.ts
 ```
 
-The service-role key never goes in `.env.local` or the browser bundle. Local magic-link emails appear in Mailpit at http://127.0.0.1:58324.
+Either email can be left out and added in a later run. The service-role key never goes in `.env.local` or the browser bundle. Local magic-link emails appear in Mailpit at http://127.0.0.1:58324.
 
 For a hosted project: create it in the Supabase dashboard, `supabase link --project-ref <ref>`, `supabase db push`, then run the bootstrap script with the hosted URL and key. In Auth settings, turn **off** "Allow new users to sign up" and set the site URL and redirect URLs.
 
