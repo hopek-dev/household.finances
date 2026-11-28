@@ -352,3 +352,9 @@ s3_secret_key = "env(S3_SECRET_KEY)"
 # Authenticates the caller itself (user access token or scheduler secret): publishable keys are not JWTs.
 [functions.t212-sync]
 verify_jwt = false
+
+[functions.monzo-oauth]
+verify_jwt = false
+
+[functions.monzo-sync]
+verify_jwt = false

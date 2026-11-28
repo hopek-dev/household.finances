@@ -156,6 +156,10 @@ export function Accounts() {
 
   const threshold = Number(assumptions.data?.get('stale_balance_days')?.value_numeric ?? 30)
   const valued = valueAccounts(accounts.data ?? [], snapshots.data ?? [], rates)
+  // After a live Monzo sync, the workbook's placeholder cash accounts (source monzo, no linked account) double count.
+  const accs = accounts.data ?? []
+  const liveMonzo = accs.some((a) => a.source === 'monzo' && a.external_account_id)
+  const placeholders = accs.filter((a) => a.is_active && a.source === 'monzo' && !a.external_account_id && a.type === 'cash')
   const noRate = valued.filter((v) => v.account.is_active && !v.rate).map((v) => v.account.currency)
 
   return (
@@ -164,6 +168,12 @@ export function Accounts() {
         <h1 className="text-xl font-semibold">Accounts</h1>
         {!adding && <Button onClick={() => setAdding(true)}>Add account</Button>}
       </div>
+      {liveMonzo && placeholders.length > 0 && (
+        <Card className="border-amber-300 bg-amber-50 p-4 text-sm" role="status">
+          Monzo is now syncing live accounts, so these placeholder cash accounts may double count your cash. Archive them once you have checked the live
+          balances: <strong>{placeholders.map((a) => a.name).join(', ')}</strong>.
+        </Card>
+      )}
       {adding && <AddAccount knownCurrencies={Object.keys(rates)} onDone={() => setAdding(false)} />}
       {noRate.length > 0 && <ErrorNote error={new Error(`No FX rate for ${[...new Set(noRate)].join(', ')}. Add one on the FX page to value these accounts.`)} />}
       <Card className="overflow-x-auto">

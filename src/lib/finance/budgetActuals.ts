@@ -1,0 +1,103 @@
+import Decimal from 'decimal.js'
+import { money, type MoneyInput } from '@/lib/money'
+
+/** The 12 months of a budget year, May to April, as YYYY-MM. Budget year 2026 = 2026-05 ... 2027-04. */
+export function budgetMonths(budgetYear: number): string[] {
+  return Array.from({ length: 12 }, (_, i) => {
+    const m = ((4 + i) % 12) + 1
+    const y = budgetYear + (4 + i >= 12 ? 1 : 0)
+    return `${y}-${String(m).padStart(2, '0')}`
+  })
+}
+
+/** The budget year (May to April) that contains a YYYY-MM-DD date. */
+export function budgetYearOf(date: string): number {
+  const y = Number(date.slice(0, 4))
+  return Number(date.slice(5, 7)) >= 5 ? y : y - 1
+}
+
+/** Months that have finished before `today`'s month, within the budget year (D2: YTD runs to the last completed month). */
+export function completedMonths(budgetYear: number, today: string): string[] {
+  const current = today.slice(0, 7)
+  return budgetMonths(budgetYear).filter((m) => m < current)
+}
+
+export interface ActualTxn {
+  /** YYYY-MM-DD */
+  date: string
+  amount: MoneyInput
+  category_id: string | null
+  is_transfer: boolean
+}
+
+export interface ActualCategory {
+  id: string
+  kind: 'income' | 'expense'
+}
+
+export interface ActualOverride {
+  /** First day of the month, YYYY-MM-01 */
+  month: string
+  category_id: string
+  amount: MoneyInput
+}
+
+/**
+ * Actual per category per month (D2): the sum of real transactions, or a manual override for that
+ * month and category when one exists. Expenses are positive spend (money out), income positive money in.
+ * Transfers and uncategorised transactions never count.
+ */
+export function monthlyActuals(
+  txns: ActualTxn[],
+  categories: ActualCategory[],
+  overrides: ActualOverride[] = [],
+): Map<string, Map<string, Decimal>> {
+  const kind = new Map(categories.map((c) => [c.id, c.kind]))
+  const out = new Map<string, Map<string, Decimal>>()
+  const bump = (cat: string, month: string, v: Decimal) => {
+    const m = out.get(cat) ?? new Map<string, Decimal>()
+    m.set(month, (m.get(month) ?? money(0)).plus(v))
+    out.set(cat, m)
+  }
+  for (const t of txns) {
+    if (t.is_transfer || !t.category_id) continue
+    const k = kind.get(t.category_id)
+    if (!k) continue
+    bump(t.category_id, t.date.slice(0, 7), k === 'expense' ? money(t.amount).negated() : money(t.amount))
+  }
+  for (const o of overrides) {
+    const m = out.get(o.category_id) ?? new Map<string, Decimal>()
+    m.set(o.month.slice(0, 7), money(o.amount))
+    out.set(o.category_id, m)
+  }
+  return out
+}
+
+/** Monthly plan = annual plan / 12 (Budget!E = B/12). */
+export const monthlyPlan = (planAnnual: MoneyInput): Decimal => money(planAnnual).div(12)
+
+export interface BudgetLine {
+  category_id: string
+  plan_annual: MoneyInput
+}
+
+export interface BudgetRow {
+  category_id: string
+  planMonthly: Decimal
+  ytdPlan: Decimal
+  ytdActual: Decimal
+  /** actual - plan: for expenses positive means overspent. */
+  ytdVariance: Decimal
+  months: Map<string, Decimal>
+}
+
+/** Plan vs actual for each budget line over the completed months of the year. */
+export function budgetRows(lines: BudgetLine[], actuals: Map<string, Map<string, Decimal>>, months: string[]): BudgetRow[] {
+  return lines.map((l) => {
+    const perMonth = actuals.get(l.category_id) ?? new Map<string, Decimal>()
+    const planMonthly = monthlyPlan(l.plan_annual)
+    const ytdActual = months.reduce((a, m) => a.plus(perMonth.get(m) ?? 0), money(0))
+    const ytdPlan = planMonthly.times(months.length)
+    return { category_id: l.category_id, planMonthly, ytdPlan, ytdActual, ytdVariance: ytdActual.minus(ytdPlan), months: perMonth }
+  })
+}

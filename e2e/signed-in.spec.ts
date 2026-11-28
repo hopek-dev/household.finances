@@ -36,12 +36,15 @@ async function signIn(page: Page) {
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
 }
 
-test('dashboard shows the reconciled net worth', async ({ page }) => {
+// The exact workbook figures are asserted by `npm run reconcile` (against the workbook's own accounts); live
+// accounts added later (Monzo, Trading 212) legitimately change the dashboard total, so only its shape is checked here.
+test('dashboard shows net worth, assets and liabilities', async ({ page }) => {
   await signIn(page)
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
-  await expect(page.getByText('£257,676.88')).toBeVisible()
-  await expect(page.getByText('£813,604.85')).toBeVisible()
-  await expect(page.getByText('£555,927.97')).toBeVisible()
+  for (const label of ['Net worth', 'Total assets', 'Total liabilities']) {
+    await expect(page.getByText(label, { exact: true }).first()).toBeVisible()
+  }
+  await expect(page.getByText(/^£[\d,]+\.\d{2}$/).first()).toBeVisible()
 })
 
 test('accounts: lists the register and records a balance', async ({ page }) => {
@@ -72,4 +75,41 @@ test('investments: syncs Trading 212 from the browser and lists positions', asyn
   await expect(page.getByText('Apple')).toBeVisible()
   await expect(page.getByText('Vanguard S&P 500 UCITS ETF')).toBeVisible()
   await expect(page.getByRole('cell', { name: /T212 ISA Hope/ })).toBeVisible()
+})
+
+// Needs the Monzo mock (`node scripts/mock_monzo.ts`), `supabase functions serve --env-file supabase/functions/.env`
+// with APP_URL=http://localhost:5174, and the workbook imported (budget plan).
+test('monzo: connect, sync, categorise with a rule, see it in the budget', async ({ page }) => {
+  test.skip(!process.env.E2E_MONZO_MOCK, 'set E2E_MONZO_MOCK=1 with the Monzo mock and functions running')
+  await signIn(page)
+  await page.getByRole('link', { name: 'Transactions' }).click()
+
+  // OAuth: browser goes to the (mock) Monzo page, which approves and returns through the function to the app.
+  await page.getByRole('button', { name: /Connect Monzo|Reconnect Monzo/ }).click()
+  await expect(page).toHaveURL(/monzo=connected/, { timeout: 30_000 })
+  await expect(page.getByText(/Monzo connected\. Open the Monzo app and approve access/)).toBeVisible()
+
+  await page.getByRole('button', { name: 'Sync Monzo now' }).click()
+  await expect(page.getByText(/2 accounts, \d+ transactions read/)).toBeVisible({ timeout: 60_000 })
+
+  // The salary arrives uncategorised; a rule categorises it.
+  await page.getByLabel('Search description').fill('ACME')
+  await expect(page.getByRole('cell', { name: 'ACME LTD SALARY' })).toBeVisible()
+  await page.getByText(/^Rules \(/).click()
+  await page.getByLabel('Match text').fill('ACME LTD')
+  await page.getByLabel('Category for this rule').selectOption({ label: 'Salary - Hope' })
+  await page.getByRole('button', { name: 'Add rule' }).click()
+  await page.getByRole('button', { name: 'Apply rules to uncategorised' }).click()
+  await expect(page.getByText(/\d+ categorised\./)).toBeVisible()
+  await expect(page.getByLabel(/Category for ACME LTD SALARY/)).toHaveValue(/.+/)
+
+  // Transfers can be excluded by hand.
+  await page.getByLabel('Search description').fill('pot_')
+  await page.getByLabel(/Category for pot_/).selectOption({ label: 'Transfer (excluded)' })
+  await expect(page.getByLabel(/Category for pot_/)).toHaveValue('__transfer__')
+
+  await page.getByRole('link', { name: 'Budget' }).click()
+  await expect(page.getByRole('heading', { name: 'Budget' })).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'Mortgage' })).toBeVisible()
+  await expect(page.getByText('Savings rate')).toBeVisible()
 })

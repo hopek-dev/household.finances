@@ -1,7 +1,7 @@
 -- pgTAP: RLS isolates households, blocks anon, and every public table has RLS on.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(23);
+select plan(27);
 
 -- two households; each has one allowed email, and signing up adds the member automatically
 insert into public.households (id, name) values
@@ -78,6 +78,13 @@ select throws_ok($$select * from public.connections$$, '42501', null, 'select * 
 select throws_ok($$delete from public.positions$$, '42501', null, 'clients cannot write positions');
 select throws_ok($$select * from public.get_connection_credentials('20000000-0000-0000-0000-00000000000a')$$, '42501', null,
   'clients cannot read credentials');
+
+-- Monzo: OAuth state and token functions are service-role only; rules need a target
+select throws_ok($$select * from public.oauth_states$$, '42501', null, 'clients cannot read OAuth state');
+select throws_ok($$select * from public.get_monzo_tokens('20000000-0000-0000-0000-00000000000a')$$, '42501', null, 'clients cannot read Monzo tokens');
+select throws_ok($$select public.update_monzo_tokens('20000000-0000-0000-0000-00000000000a', 'a', 'b', now())$$, '42501', null, 'clients cannot write Monzo tokens');
+select throws_ok($$insert into public.category_rules (match_field, match_value) values ('description', 'x')$$, '23514', null,
+  'a rule must either set a category or mark transfers');
 
 -- audit trigger fires on manual edit
 update public.accounts set notes = 'edited' where name = 'A cash';

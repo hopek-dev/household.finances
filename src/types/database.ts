@@ -25,17 +25,23 @@ export type Database = {
           Tables: {
             "accounts": {
                   Row: {
-                    "created_at": string,"currency": string,"external_account_id": string | null,"household_id": string,"id": string,"is_active": boolean,"name": string,"notes": string | null,"owner": Database["public"]['Enums']["owner_t"],"provider": string | null,"sign": number | null,"source": Database["public"]['Enums']["account_source_t"],"type": Database["public"]['Enums']["account_type_t"]
+                    "connection_id": string | null,"created_at": string,"currency": string,"external_account_id": string | null,"household_id": string,"id": string,"is_active": boolean,"name": string,"notes": string | null,"owner": Database["public"]['Enums']["owner_t"],"provider": string | null,"sign": number | null,"source": Database["public"]['Enums']["account_source_t"],"type": Database["public"]['Enums']["account_type_t"]
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"currency"?: string,"external_account_id"?: string | null,"household_id"?: string,"id"?: string,"is_active"?: boolean,"name": string,"notes"?: string | null,"owner": Database["public"]['Enums']["owner_t"],"provider"?: string | null,"sign"?: never,"source"?: Database["public"]['Enums']["account_source_t"],"type": Database["public"]['Enums']["account_type_t"]
+                    "connection_id"?: string | null,"created_at"?: string,"currency"?: string,"external_account_id"?: string | null,"household_id"?: string,"id"?: string,"is_active"?: boolean,"name": string,"notes"?: string | null,"owner": Database["public"]['Enums']["owner_t"],"provider"?: string | null,"sign"?: never,"source"?: Database["public"]['Enums']["account_source_t"],"type": Database["public"]['Enums']["account_type_t"]
                   }
                   Update: {
-                    "created_at"?: string,"currency"?: string,"external_account_id"?: string | null,"household_id"?: string,"id"?: string,"is_active"?: boolean,"name"?: string,"notes"?: string | null,"owner"?: Database["public"]['Enums']["owner_t"],"provider"?: string | null,"sign"?: never,"source"?: Database["public"]['Enums']["account_source_t"],"type"?: Database["public"]['Enums']["account_type_t"]
+                    "connection_id"?: string | null,"created_at"?: string,"currency"?: string,"external_account_id"?: string | null,"household_id"?: string,"id"?: string,"is_active"?: boolean,"name"?: string,"notes"?: string | null,"owner"?: Database["public"]['Enums']["owner_t"],"provider"?: string | null,"sign"?: never,"source"?: Database["public"]['Enums']["account_source_t"],"type"?: Database["public"]['Enums']["account_type_t"]
                   }
                   Relationships: [
                     {
+      foreignKeyName: "accounts_connection_id_fkey"
+      columns: ["connection_id"]
+isOneToOne: false
+      referencedRelation: "connections"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "accounts_household_id_fkey"
       columns: ["household_id"]
 isOneToOne: false
@@ -171,14 +177,14 @@ isOneToOne: false
                   ]
                 },"category_rules": {
                   Row: {
-                    "category_id": string,"created_at": string,"household_id": string,"id": string,"is_suggestion": boolean,"match_field": string,"match_type": string,"match_value": string,"priority": number
+                    "category_id": string | null,"created_at": string,"household_id": string,"id": string,"is_suggestion": boolean,"is_transfer": boolean,"match_field": string,"match_type": string,"match_value": string,"priority": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "category_id": string,"created_at"?: string,"household_id"?: string,"id"?: string,"is_suggestion"?: boolean,"match_field": string,"match_type"?: string,"match_value": string,"priority"?: number
+                    "category_id"?: string | null,"created_at"?: string,"household_id"?: string,"id"?: string,"is_suggestion"?: boolean,"is_transfer"?: boolean,"match_field": string,"match_type"?: string,"match_value": string,"priority"?: number
                   }
                   Update: {
-                    "category_id"?: string,"created_at"?: string,"household_id"?: string,"id"?: string,"is_suggestion"?: boolean,"match_field"?: string,"match_type"?: string,"match_value"?: string,"priority"?: number
+                    "category_id"?: string | null,"created_at"?: string,"household_id"?: string,"id"?: string,"is_suggestion"?: boolean,"is_transfer"?: boolean,"match_field"?: string,"match_type"?: string,"match_value"?: string,"priority"?: number
                   }
                   Relationships: [
                     {
@@ -197,14 +203,14 @@ isOneToOne: false
                   ]
                 },"connections": {
                   Row: {
-                    "account_id": string | null,"api_key_secret_id": string | null,"api_secret_secret_id": string | null,"created_at": string,"environment": string,"household_id": string,"id": string,"label": string,"last_error": string | null,"last_synced_at": string | null,"owner": Database["public"]['Enums']["owner_t"],"provider": string,"status": string
+                    "account_id": string | null,"api_key_secret_id": string | null,"api_secret_secret_id": string | null,"created_at": string,"environment": string,"external_user_id": string | null,"household_id": string,"id": string,"label": string,"last_error": string | null,"last_synced_at": string | null,"owner": Database["public"]['Enums']["owner_t"],"provider": string,"status": string,"sync_cursor": string | null,"token_expires_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "account_id"?: string | null,"api_key_secret_id"?: string | null,"api_secret_secret_id"?: string | null,"created_at"?: string,"environment"?: string,"household_id": string,"id"?: string,"label": string,"last_error"?: string | null,"last_synced_at"?: string | null,"owner": Database["public"]['Enums']["owner_t"],"provider": string,"status"?: string
+                    "account_id"?: string | null,"api_key_secret_id"?: string | null,"api_secret_secret_id"?: string | null,"created_at"?: string,"environment"?: string,"external_user_id"?: string | null,"household_id": string,"id"?: string,"label": string,"last_error"?: string | null,"last_synced_at"?: string | null,"owner": Database["public"]['Enums']["owner_t"],"provider": string,"status"?: string,"sync_cursor"?: string | null,"token_expires_at"?: string | null
                   }
                   Update: {
-                    "account_id"?: string | null,"api_key_secret_id"?: string | null,"api_secret_secret_id"?: string | null,"created_at"?: string,"environment"?: string,"household_id"?: string,"id"?: string,"label"?: string,"last_error"?: string | null,"last_synced_at"?: string | null,"owner"?: Database["public"]['Enums']["owner_t"],"provider"?: string,"status"?: string
+                    "account_id"?: string | null,"api_key_secret_id"?: string | null,"api_secret_secret_id"?: string | null,"created_at"?: string,"environment"?: string,"external_user_id"?: string | null,"household_id"?: string,"id"?: string,"label"?: string,"last_error"?: string | null,"last_synced_at"?: string | null,"owner"?: Database["public"]['Enums']["owner_t"],"provider"?: string,"status"?: string,"sync_cursor"?: string | null,"token_expires_at"?: string | null
                   }
                   Relationships: [
                     {
@@ -387,6 +393,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     },{
       foreignKeyName: "monthly_actual_overrides_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "households"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"oauth_states": {
+                  Row: {
+                    "created_at": string,"expires_at": string,"household_id": string,"label": string,"owner": Database["public"]['Enums']["owner_t"],"state": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"expires_at"?: string,"household_id": string,"label": string,"owner": Database["public"]['Enums']["owner_t"],"state": string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"expires_at"?: string,"household_id"?: string,"label"?: string,"owner"?: Database["public"]['Enums']["owner_t"],"state"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "oauth_states_household_id_fkey"
       columns: ["household_id"]
 isOneToOne: false
       referencedRelation: "households"
@@ -632,14 +658,25 @@ isOneToOne: false
               "api_key": string,"api_secret": string,"environment": string
             }[]
                            },
+"get_monzo_tokens":
+{ Args: { "p_connection_id": string }; Returns: {
+              "access_token": string,"external_user_id": string,"refresh_token": string,"token_expires_at": string
+            }[]
+                           },
 "is_member":
 { Args: { "hid": string }; Returns: boolean
                            },
 "seed_household":
 { Args: { "hid": string }; Returns: undefined
                            },
-"trigger_t212_sync":
+"trigger_syncs":
 { Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"update_monzo_tokens":
+{ Args: { "p_access": string,"p_connection_id": string,"p_expires_at": string,"p_refresh": string }; Returns: undefined
+                           },
+"upsert_monzo_connection":
+{ Args: { "p_access": string,"p_expires_at": string,"p_household_id": string,"p_label": string,"p_monzo_user_id": string,"p_owner": Database["public"]['Enums']["owner_t"],"p_refresh": string }; Returns: string
                            },
 "upsert_t212_connection":
 { Args: { "p_account_id": string,"p_api_key": string,"p_api_secret": string,"p_environment": string,"p_label": string,"p_owner": Database["public"]['Enums']["owner_t"] }; Returns: string

@@ -11,6 +11,7 @@ import { createClient } from '@supabase/supabase-js'
 interface Extract {
   accounts: { name: string; owner: string; type: string; currency: string; native: number; source: string; notes: string | null }[]
   fx: { currency: string; rate_to_gbp: number; as_of: string | null; source: string | null }[]
+  budget?: { budget_year: number; lines: { category: string; kind: string; plan_annual: number; actuals: Record<string, number> }[] }
 }
 
 const need = (k: string): string => {
@@ -80,7 +81,34 @@ try {
   const sn = await admin.from('balance_snapshots').upsert(snaps, { onConflict: 'account_id,as_of_date' })
   fail('balance_snapshots', sn.error)
 
-  const rows = fxRows.length + accRows.length + snaps.length
+  // Budget plan (annual per category) and typed monthly actuals for months that have finished. Zero actuals are
+  // skipped (they would only mask real transactions), as are future months, which hold plan values (D2).
+  let budgetRows = 0
+  if (extract.budget) {
+    const { data: cats, error: catErr } = await admin.from('categories').select('id, name').eq('household_id', household_id)
+    fail('categories', catErr)
+    const idOf = new Map(cats!.map((c) => [c.name, c.id]))
+    const currentMonth = snapshotDate.slice(0, 7)
+    const plans: { household_id: string; budget_year: number; category_id: string; plan_annual: number }[] = []
+    const overrides: { household_id: string; month: string; category_id: string; amount: number; notes: string }[] = []
+    for (const l of extract.budget.lines) {
+      const category_id = idOf.get(l.category)
+      if (!category_id) throw new Error(`Budget category "${l.category}" is not in the database (seed_household)`)
+      plans.push({ household_id, budget_year: extract.budget.budget_year, category_id, plan_annual: l.plan_annual })
+      for (const [month, amount] of Object.entries(l.actuals)) {
+        if (month >= currentMonth || amount === 0) continue
+        overrides.push({ household_id, month: `${month}-01`, category_id, amount, notes: 'Imported from the workbook' })
+      }
+    }
+    const p = await admin.from('budget_plans').upsert(plans, { onConflict: 'household_id,budget_year,category_id' })
+    fail('budget_plans', p.error)
+    const o = await admin.from('monthly_actual_overrides').upsert(overrides, { onConflict: 'household_id,month,category_id' })
+    fail('monthly_actual_overrides', o.error)
+    budgetRows = plans.length + overrides.length
+    console.log(`Imported ${plans.length} budget lines and ${overrides.length} monthly actuals.`)
+  }
+
+  const rows = fxRows.length + accRows.length + snaps.length + budgetRows
   await admin.from('sync_runs').update({ status: 'ok', rows, finished_at: new Date().toISOString() }).eq('id', run!.id)
   console.log(`Imported ${accRows.length} accounts, ${fxRows.length} FX rates, ${snaps.length} balances (snapshot ${snapshotDate}).`)
 } catch (e) {

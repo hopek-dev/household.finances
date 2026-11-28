@@ -3,10 +3,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider, useAuth } from '@/lib/auth'
 import { Layout, navItems } from '@/components/Layout'
 import { Accounts } from '@/pages/Accounts'
+import { Budget } from '@/pages/Budget'
 import { Dashboard } from '@/pages/Dashboard'
 import { Fx } from '@/pages/Fx'
 import { Investments } from '@/pages/Investments'
 import { Login } from '@/pages/Login'
+import { Transactions } from '@/pages/Transactions'
 import { Placeholder } from '@/pages/Placeholder'
 
 const queryClient = new QueryClient()
@@ -27,7 +29,7 @@ const phases: Record<string, number> = {
 }
 
 // Screens built so far; the rest render a placeholder.
-const live = new Set(['/', '/accounts', '/fx', '/investments'])
+const live = new Set(['/', '/accounts', '/fx', '/investments', '/transactions', '/budget'])
 
 function Protected() {
   const { session, loading } = useAuth()
@@ -47,6 +49,8 @@ export default function App() {
               <Route path="/accounts" element={<Accounts />} />
               <Route path="/fx" element={<Fx />} />
               <Route path="/investments" element={<Investments />} />
+              <Route path="/transactions" element={<Transactions />} />
+              <Route path="/budget" element={<Budget />} />
               {navItems
                 .filter(([path]) => !live.has(path))
                 .map(([path, title]) => (

@@ -24,7 +24,10 @@ describe.skipIf(!url || !key)('workbook reconciliation', async () => {
       assets: number
       liabilities: number
       by_owner: Record<string, { assets: number; liabilities: number }>
+      budget_plan_income?: number
+      budget_plan_expenses?: number
     }
+    budget?: { budget_year: number }
   }
   const admin = createClient(url!, key!, { auth: { persistSession: false } })
   const [acc, snap, fx] = await Promise.all([
@@ -34,7 +37,10 @@ describe.skipIf(!url || !key)('workbook reconciliation', async () => {
   ])
   for (const r of [acc, snap, fx]) if (r.error) throw new Error(r.error.message)
   const rates = currentRates(fx.data!)
-  const valued = valueAccounts(acc.data! as AccountRow[], snap.data!, rates)
+  // Only the accounts the workbook defined: live accounts added later (for example by the Monzo sync) are
+  // not part of the workbook's net worth and would otherwise double count its placeholder cash accounts.
+  const workbookNames = new Set(extract.accounts.map((a) => a.name))
+  const valued = valueAccounts(acc.data!.filter((a) => workbookNames.has(a.name)) as AccountRow[], snap.data!, rates)
   const s = summariseNetWorth(toBalances(valued), rateTable(rates))
   const near = (actual: number, expected: number) => expect(Math.abs(actual - expected)).toBeLessThan(TOLERANCE)
 
@@ -53,6 +59,19 @@ describe.skipIf(!url || !key)('workbook reconciliation', async () => {
     near(s.liabilities.toNumber(), extract.golden.liabilities)
     near(s.investable.toNumber(), extract.golden.investable)
     near(s.illiquid.toNumber(), extract.golden.illiquid)
+  })
+
+  it('has the workbook budget plan totals (Budget!B13 and B55)', async () => {
+    if (!extract.budget || extract.golden.budget_plan_income === undefined) return
+    const [plans, cats] = await Promise.all([
+      admin.from('budget_plans').select('category_id, plan_annual').eq('budget_year', extract.budget.budget_year),
+      admin.from('categories').select('id, kind'),
+    ])
+    if (plans.error || cats.error) throw new Error((plans.error ?? cats.error)!.message)
+    const kind = new Map(cats.data!.map((c) => [c.id, c.kind]))
+    const total = (k: string) => plans.data!.filter((p) => kind.get(p.category_id) === k).reduce((a, p) => a + Number(p.plan_annual), 0)
+    near(total('income'), extract.golden.budget_plan_income)
+    near(total('expense'), extract.golden.budget_plan_expenses!)
   })
 
   it('matches the by-owner table once the CFD account counts as Joint (D9)', () => {

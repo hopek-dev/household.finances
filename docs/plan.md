@@ -26,8 +26,8 @@ Wedding is excluded: no wedding tables, screens or import. The budget category "
 1. Scaffold, Supabase, auth, schema + RLS + seed, CI. **Done.**
 2. Finance library ported with unit tests against workbook values. **Done.**
 3. Accounts, manual balances, FX, dashboard, workbook import and reconciliation. **Done.**
-4. Trading 212 (multi-account) and Investments screen. **Done, awaiting review.**
-5. Monzo (multi-user, multi-account), transactions, rules, budget actuals.
+4. Trading 212 (multi-account) and Investments screen. **Done.**
+5. Monzo (multi-user, multi-account), transactions, rules, budget actuals. **Done, awaiting review.**
 6. Pensions, wealth model, tax, student loans, loan CSV import, GBPUSD tool.
 7. Polish: responsive, loading/error/empty states, accessibility, export.
 
@@ -63,3 +63,13 @@ Wedding is excluded: no wedding tables, screens or import. The budget category "
 ## Access control change (after phase 4)
 - Replaced `scripts/bootstrap.ts` with an `allowed_emails` table. Sign-ups are on, a `before insert` trigger on `auth.users` refuses any email not listed (so no account and no email for strangers), and an `after insert` trigger adds the listed person to the household. Deleting a row revokes household access. Edited from the dashboard; read-only in the app.
 - Trade-off accepted: sign-ups are switched on, so the trigger is the only gate. pgTAP covers unknown, plus-address, case-variant and email-less users, membership creation and revocation, and that clients cannot edit the list.
+
+## Phase 5 notes
+- Source of facts: docs.monzo.com (single page). Authorisation-code OAuth; tokens ~6 hours; refresh tokens only for confidential clients and rotated on every refresh (the new pair is stored at once; a `running` guard stops two syncs racing on a one-shot refresh token). Data client is GET-only with an allow-list of `/accounts`, `/balance`, `/transactions`, `/ping/whoami`; pot deposit/withdraw, feed, webhooks, attachments, receipts and transaction PATCH are unreachable and tested. The only POST is the OAuth token call, with its two documented grant types.
+- Not stated in the docs, so designed around rather than assumed: account type (classified by calling `/accounts` once per documented `account_type` filter), transaction ordering and cursors (time windows, any full page is split), pot-transfer representation (rules mark them as transfers), rate limits (gentle pacing, 429 stops the run and retries next time), what a call returns before the app approves (any 401/403 gives an actionable message), units of pot balances (not used: pots are the difference between `total_balance` and `balance`).
+- Balance = `total_balance` (account plus pots). Transactions: declined payments are skipped; pending ones are stored and updated when they settle (a one-week overlap is re-read each run); the date is the London calendar date.
+- Rules: first match by priority wins; suggestions (from recategorising by hand) apply only once approved; a rule can mark transfers. Existing categories are never overwritten by a sync.
+- Budget (D2): May to April; plan = annual / 12; actual = categorised transactions, or a manual override for a month; transfers and uncategorised never count; year to date ends at the last completed month. Bonus lines have no monthly plan. The workbook import brings the plan (income 105,098.04, expenses 75,464.90, matching Budget!B13/B55) and 108 typed actuals for completed months as overrides; typed zeros and carry-forward forecasts are skipped.
+- Workbook import creates placeholder cash accounts that a live Monzo sync duplicates; the Accounts page warns until they are archived. Reconciliation only compares the workbook's own accounts.
+- Tested against a local mock (OAuth, one-shot refresh, newest-first transactions, 240 transactions in one day to force window splitting) plus a browser end-to-end run. Not run against the real Monzo API.
+- Known limits: no time budget on a very large first import (a multi-year history inside the function's time limit is untested); a failed account keeps the connection cursor back so the next run retries from the old point.

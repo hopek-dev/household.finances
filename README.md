@@ -2,7 +2,7 @@
 
 Private React + Supabase app for two users (Hope and Vanessa) replacing the 18-tab Excel workbook. Base currency GBP, UK tax year, UK English.
 
-Status: **Phase 4** (Trading 212 sync and the Investments screen; earlier phases are the scaffold, schema, finance library, accounts, FX, dashboard and workbook import). See [docs/plan.md](docs/plan.md) for the phases and [docs/workbook-logic.md](docs/workbook-logic.md) for every calculation being ported.
+Status: **Phase 5** (Monzo, transactions, rules and the budget; earlier phases are the scaffold, schema, finance library, accounts, FX, dashboard, workbook import and Trading 212). See [docs/plan.md](docs/plan.md) for the phases and [docs/workbook-logic.md](docs/workbook-logic.md) for every calculation being ported.
 
 ## Setup
 
@@ -53,7 +53,7 @@ SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... node scripts/import_workbook.ts r
 SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... npm run reconcile
 ```
 
-The last argument is the date to stamp the imported balances with (default: today). The import is idempotent. It loads accounts, FX rates and balances; income, budget, pensions and loans arrive with the phases that use them. `npm run reconcile` recomputes net worth, assets, liabilities, investable, illiquid and the by-owner split with the app's own finance library and fails if any differs from the workbook by more than 1p. The by-owner check expects the CFD account (£740) under Joint (see D9 in the workbook notes).
+The last argument is the date to stamp the imported balances with (default: today). The import is idempotent. It loads accounts, FX rates, balances, the budget plan and the typed monthly actuals for completed months (as overrides); income, pensions and loans arrive with the phases that use them. `npm run reconcile` recomputes net worth, assets, liabilities, investable, illiquid and the by-owner split with the app's own finance library and fails if any differs from the workbook by more than 1p. The by-owner check expects the CFD account (£740) under Joint (see D9 in the workbook notes).
 
 ### Signed-in end-to-end tests
 
@@ -98,11 +98,29 @@ T212_API_KEY=mock-key T212_API_SECRET=mock-secret node scripts/connect_t212.ts -
 
 What I could not verify against the real service: the live API is in beta and I had no key, so the response shapes come from the published docs and the mock follows them. The sync refuses (and records) anything that does not match instead of guessing. If your first real sync fails with "Unexpected Trading 212 response", send me that message.
 
+### Connect Monzo
+
+Monzo's developer API is meant for your own account and a few people you allow, which fits two users. Each person connects their own Monzo from the Transactions page; the connection covers all of that person's accounts (current and joint).
+
+1. At https://developers.monzo.com create an OAuth client. Make it **confidential**: only confidential clients get refresh tokens, so the connection survives past the roughly six-hour access token. (I could not read the client-creation page, so check what the form calls this setting.) Set its redirect URL to `https://<project-ref>.supabase.co/functions/v1/monzo-oauth`.
+2. Give the functions their secrets (the client secret never reaches the browser):
+
+   ```bash
+   supabase secrets set MONZO_CLIENT_ID=... MONZO_CLIENT_SECRET=...      MONZO_REDIRECT_URI=https://<project-ref>.supabase.co/functions/v1/monzo-oauth APP_URL=https://<your app url> CRON_SECRET=<same as for Trading 212>
+   supabase functions deploy monzo-oauth monzo-sync
+   ```
+3. On Transactions press **Connect Monzo**, sign in to Monzo, then **approve access in the Monzo app** when it prompts you (until you do, the token has no permissions). Press **Sync Monzo now straight away**: Monzo lets a new connection read the full history only for about five minutes after approval; afterwards it can read the last 90 days.
+4. Each Monzo account appears on the Accounts page as `Monzo - <description>` (balance includes pots) and its transactions flow in every six hours via the same schedule as Trading 212.
+
+After the first live sync, archive the workbook's placeholder cash accounts (the Accounts page tells you) or cash is counted twice. Pot transfers: how Monzo shows them in the transaction list is not stated in its docs, so add a rule that marks them as **Transfer (excluded)** once you see what they look like.
+
+**Try it without a real client** (what the signed-in e2e test uses): `node scripts/mock_monzo.ts &`, copy `supabase/functions/.env.example` to `supabase/functions/.env`, uncomment the Monzo block (mock client `mock-client` / `mock-secret`, `APP_URL=http://localhost:5174`), `supabase functions serve --env-file supabase/functions/.env &`, then run `E2E_LOCAL_STACK=1 E2E_MONZO_MOCK=1 ... npm run e2e`.
+
 ## Security model
 
 - Every table has `household_id` and RLS (`is_member(household_id)`); a migration guard fails if any public table lacks RLS. `anon` has no privileges.
 - `audit_log`, `sync_runs`, `households` and `household_members` are read-only to clients; they are written by triggers or Edge Functions using the service role.
-- Third-party secrets live encrypted in Supabase Vault. Only service-role code can read them (`get_connection_credentials` is not executable by clients, and the Vault secret ids are hidden from the browser by column grants). Trading 212 is wired this way; Monzo follows in phase 5. Nothing secret is ever prefixed `VITE_`.
+- Third-party secrets live encrypted in Supabase Vault. Only service-role code can read them (`get_connection_credentials` is not executable by clients, and the Vault secret ids are hidden from the browser by column grants). Trading 212 and Monzo are wired this way (Monzo's client secret lives in function secrets; its tokens in Vault). Nothing secret is ever prefixed `VITE_`.
 - `.env.example` only; real env files are git-ignored.
 
 ## Money

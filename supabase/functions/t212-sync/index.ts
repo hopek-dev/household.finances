@@ -5,7 +5,8 @@
 //   - a signed-in household member (Authorization: Bearer <user access token>): syncs that household
 //   - the scheduler (header x-cron-secret equal to the CRON_SECRET function secret): syncs every household
 // Credentials are read from Vault through a service-role-only SQL function and never returned or logged.
-import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { adminClient, authenticate, cors, json, rateToGbp } from '../_shared/auth.ts'
 import {
   createT212Client,
   parseAccountSummary,
@@ -14,20 +15,6 @@ import {
   totalValueCheck,
   type T212Environment,
 } from '../_shared/t212.ts'
-
-const cors = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-}
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
-
-function safeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false
-  let diff = 0
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
-  return diff === 0
-}
 
 interface ConnectionRow {
   id: string
@@ -109,19 +96,9 @@ async function syncConnection(admin: SupabaseClient, c: ConnectionRow): Promise<
     // whole-account figure (cash + investments) and say so.
     const check = totalValueCheck(summary)
     const nativeValue = check.matches ? summary.totalValue : check.cashPlusInvestments
-    let rate = 1
-    if (summary.currency !== 'GBP') {
-      const { data: fx } = await admin
-        .from('fx_rates')
-        .select('rate_to_gbp')
-        .eq('household_id', c.household_id)
-        .eq('currency', summary.currency)
-        .order('as_of', { ascending: false })
-        .limit(1)
-        .maybeSingle()
-      if (!fx) throw new T212Error(`No FX rate for ${summary.currency}`)
-      rate = Number(fx.rate_to_gbp)
-    }
+    const rate = await rateToGbp(admin, c.household_id, summary.currency).catch((e: Error) => {
+      throw new T212Error(e.message)
+    })
     const today = new Date().toISOString().slice(0, 10)
     const { error: snapErr } = await admin.from('balance_snapshots').upsert(
       { household_id: c.household_id, account_id: account.id, as_of_date: today, native_value: nativeValue, fx_rate_to_gbp: rate, source: 'trading212' },
@@ -174,29 +151,14 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405)
 
-  const url = Deno.env.get('SUPABASE_URL')
-  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
-  if (!url || !serviceKey) return json({ error: 'Function is not configured' }, 500)
-  const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
-
-  let householdId: string | null = null // null = all households (scheduler)
-  const cronSecret = Deno.env.get('CRON_SECRET')
-  const presented = req.headers.get('x-cron-secret')
-  if (presented) {
-    if (!cronSecret || !safeEqual(presented, cronSecret)) return json({ error: 'Unauthorized' }, 401)
-  } else {
-    const token = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '')
-    if (!token) return json({ error: 'Unauthorized' }, 401)
-    const { data: user, error } = await admin.auth.getUser(token)
-    if (error || !user.user) return json({ error: 'Unauthorized' }, 401)
-    const { data: member } = await admin.from('household_members').select('household_id').eq('user_id', user.user.id).maybeSingle()
-    if (!member) return json({ error: 'Not a household member' }, 403)
-    householdId = member.household_id
-  }
+  const admin = adminClient()
+  if (!admin) return json({ error: 'Function is not configured' }, 500)
+  const caller = await authenticate(req, admin)
+  if (caller instanceof Response) return caller
 
   const body = (await req.json().catch(() => ({}))) as { connection_id?: string }
   let q = admin.from('connections').select('id, household_id, label, environment, account_id').eq('provider', 'trading212').in('status', ['active', 'error'])
-  if (householdId) q = q.eq('household_id', householdId)
+  if (caller.kind === 'member') q = q.eq('household_id', caller.householdId)
   if (body.connection_id) q = q.eq('id', body.connection_id)
   const { data: connections, error } = await q
   if (error) return json({ error: 'Could not list connections' }, 500)
