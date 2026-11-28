@@ -1,0 +1,196 @@
+import { useState } from 'react'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { ErrorNote, Field, Select } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { today, useAccounts, useAddAccount, useAssumptions, useRates, useRecordBalance, useSetAccountActive, useSnapshots } from '@/lib/data'
+import { isStale, valueAccounts, type ValuedAccount } from '@/lib/finance'
+import { formatGBP, formatMoney } from '@/lib/money'
+
+const typeLabels = {
+  cash: 'Cash',
+  stocks_shares: 'Stocks & Shares',
+  pension: 'Pension',
+  property: 'Primary home',
+  other_property: 'Other property',
+  liability: 'Liability',
+} as const
+
+const accountSchema = z.object({
+  name: z.string().trim().min(1, 'Name is required'),
+  owner: z.enum(['Hope', 'Vanessa', 'Joint']),
+  type: z.enum(['cash', 'stocks_shares', 'pension', 'property', 'other_property', 'liability']),
+  currency: z
+    .string()
+    .trim()
+    .length(3, 'Use a 3-letter currency code')
+    .transform((c) => c.toUpperCase()),
+  provider: z.string().trim().optional(),
+})
+type AccountForm = z.input<typeof accountSchema>
+
+function AddAccount({ onDone, knownCurrencies }: { onDone: () => void; knownCurrencies: string[] }) {
+  const add = useAddAccount()
+  const form = useForm<AccountForm>({ resolver: zodResolver(accountSchema), defaultValues: { owner: 'Joint', type: 'cash', currency: 'GBP' } })
+  const { errors } = form.formState
+  return (
+    <Card>
+      <form
+        className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+        onSubmit={form.handleSubmit(async (raw) => {
+          const v = accountSchema.parse(raw)
+          if (!knownCurrencies.includes(v.currency)) {
+            form.setError('currency', { message: `Add an FX rate for ${v.currency} first` })
+            return
+          }
+          await add.mutateAsync({ name: v.name, owner: v.owner, type: v.type, currency: v.currency, provider: v.provider || null })
+          onDone()
+        })}
+      >
+        <Field label="Name" error={errors.name?.message}>
+          <Input {...form.register('name')} />
+        </Field>
+        <Field label="Owner">
+          <Select {...form.register('owner')}>
+            {['Hope', 'Vanessa', 'Joint'].map((o) => (
+              <option key={o}>{o}</option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Type">
+          <Select {...form.register('type')}>
+            {Object.entries(typeLabels).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Currency" error={errors.currency?.message}>
+          <Input {...form.register('currency')} maxLength={3} />
+        </Field>
+        <Field label="Provider (optional)">
+          <Input {...form.register('provider')} />
+        </Field>
+        <div className="flex items-end gap-2">
+          <Button type="submit" disabled={add.isPending}>
+            Add account
+          </Button>
+          <Button type="button" variant="ghost" onClick={onDone}>
+            Cancel
+          </Button>
+        </div>
+        <div className="sm:col-span-2 lg:col-span-3">
+          <ErrorNote error={add.error} />
+        </div>
+      </form>
+    </Card>
+  )
+}
+
+function Row({ v, stale }: { v: ValuedAccount; stale: boolean }) {
+  const [value, setValue] = useState('')
+  const record = useRecordBalance()
+  const setActive = useSetAccountActive()
+  const a = v.account
+  const parsed = Number(value)
+  const valid = value.trim() !== '' && Number.isFinite(parsed)
+  return (
+    <tr className={`border-t border-slate-100 ${a.is_active ? '' : 'text-slate-400'}`}>
+      <td className="py-2 pr-2">{a.name}</td>
+      <td className="py-2 pr-2">{a.owner}</td>
+      <td className="py-2 pr-2">{typeLabels[a.type]}</td>
+      <td className="py-2 pr-2 text-right tabular-nums">{v.native ? formatMoney(v.native, a.currency) : '—'}</td>
+      <td className="py-2 pr-2 text-right tabular-nums">{v.gbp ? formatGBP(v.gbp) : '—'}</td>
+      <td className="py-2 pr-2">
+        {v.asOf ?? 'never'}
+        {a.is_active && stale && <span className="ml-1 rounded bg-amber-100 px-1 text-xs text-amber-900">stale</span>}
+      </td>
+      <td className="py-2">
+        {a.is_active && (
+          <form
+            className="flex gap-1"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!v.rate || !valid) return
+              record.mutate({ account_id: a.id, native_value: parsed, fx_rate_to_gbp: v.rate.rate.toNumber() }, { onSuccess: () => setValue('') })
+            }}
+          >
+            <Input
+              aria-label={`New balance for ${a.name}`}
+              className="h-8 w-32"
+              inputMode="decimal"
+              placeholder={`New ${a.currency}`}
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+            />
+            <Button size="sm" type="submit" disabled={!valid || !v.rate || record.isPending}>
+              Save
+            </Button>
+          </form>
+        )}
+        {record.error && <ErrorNote error={record.error} />}
+      </td>
+      <td className="py-2 pl-2">
+        <Button size="sm" variant="ghost" onClick={() => setActive.mutate({ id: a.id, is_active: !a.is_active })}>
+          {a.is_active ? 'Archive' : 'Restore'}
+        </Button>
+      </td>
+    </tr>
+  )
+}
+
+export function Accounts() {
+  const [adding, setAdding] = useState(false)
+  const accounts = useAccounts()
+  const snapshots = useSnapshots()
+  const { rates, isLoading: ratesLoading, error: ratesError } = useRates()
+  const assumptions = useAssumptions()
+
+  const error = accounts.error ?? snapshots.error ?? ratesError
+  if (accounts.isLoading || snapshots.isLoading || ratesLoading) return <p>Loading…</p>
+  if (error) return <ErrorNote error={error} />
+
+  const threshold = Number(assumptions.data?.get('stale_balance_days')?.value_numeric ?? 30)
+  const valued = valueAccounts(accounts.data ?? [], snapshots.data ?? [], rates)
+  const noRate = valued.filter((v) => v.account.is_active && !v.rate).map((v) => v.account.currency)
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <h1 className="text-xl font-semibold">Accounts</h1>
+        {!adding && <Button onClick={() => setAdding(true)}>Add account</Button>}
+      </div>
+      {adding && <AddAccount knownCurrencies={Object.keys(rates)} onDone={() => setAdding(false)} />}
+      {noRate.length > 0 && <ErrorNote error={new Error(`No FX rate for ${[...new Set(noRate)].join(', ')}. Add one on the FX page to value these accounts.`)} />}
+      <Card className="overflow-x-auto">
+        {valued.length === 0 ? (
+          <p className="text-slate-600">No accounts yet.</p>
+        ) : (
+          <table className="w-full min-w-[56rem] text-sm">
+            <thead>
+              <tr className="text-left text-slate-600">
+                <th className="py-1 pr-2">Account</th>
+                <th className="py-1 pr-2">Owner</th>
+                <th className="py-1 pr-2">Type</th>
+                <th className="py-1 pr-2 text-right">Balance</th>
+                <th className="py-1 pr-2 text-right">GBP</th>
+                <th className="py-1 pr-2">As of</th>
+                <th className="py-1">Update balance (today, {today()})</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {valued.map((v) => (
+                <Row key={v.account.id} v={v} stale={isStale(v.asOf, today(), threshold)} />
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+    </div>
+  )
+}

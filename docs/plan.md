@@ -24,8 +24,8 @@ Wedding is excluded: no wedding tables, screens or import. The budget category "
 ## Phases (stop for review after each)
 
 1. Scaffold, Supabase, auth, schema + RLS + seed, CI. **Done.**
-2. Finance library ported with unit tests against workbook values. **Done, awaiting review.**
-3. Accounts, manual balances, FX, dashboard, workbook import and reconciliation.
+2. Finance library ported with unit tests against workbook values. **Done.**
+3. Accounts, manual balances, FX, dashboard, workbook import and reconciliation. **Done, awaiting review.**
 4. Trading 212 (multi-account) and Investments screen.
 5. Monzo (multi-user, multi-account), transactions, rules, budget actuals.
 6. Pensions, wealth model, tax, student loans, loan CSV import, GBPUSD tool.
@@ -42,3 +42,11 @@ Wedding is excluded: no wedding tables, screens or import. The budget category "
 - New finding D13: Vanessa's cached loan figures come from a workbook bug; the port uses the intended rule and a fixture pins the workbook numbers.
 - Years 1-14 of the wealth model match the workbook to the penny; years 15-30 match only with `formula: 'legacy-late-years'`. The default `uniform` formula is higher there because the freed-up loan payment is kept (D3).
 - Rounded spec numbers: FX rates must be the workbook's full-precision values (GHS 0.06680400907937828, not 0.066804).
+
+## Phase 3 notes
+- Screens: Dashboard (net worth, assets, liabilities, investable, illiquid, USD view, by-owner table, by-type chart, stale-data warnings), Accounts (register, add, archive, record today's balance), FX (rates in force, set a rate, history).
+- Balances are the latest snapshot per account revalued at the FX rate in force. The latest manual override beats any automatic rate; otherwise the newest rate wins. Stale threshold is the `stale_balance_days` assumption.
+- Workbook import covers accounts, FX rates and balances only; income, budget, pensions and loans are imported by the phases that use them. `npm run reconcile` checks the database against the workbook's cached Dashboard figures to 1p (FX rates are stored at 8 decimal places).
+- Not done, by decision: automatic FX fetching. The workbook sources GHS from Xe, which the free ECB-based feeds do not carry, so I need your choice of source before building an Edge Function. FX is manual for now and flagged when stale.
+- Settings (assumptions editor) moves to phase 6, where the assumptions are used.
+- Local dev: the Storage service is disabled in `supabase/config.toml` (unused, and its health check kept failing); the auth email rate limit is raised for e2e.

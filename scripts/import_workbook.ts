@@ -1,0 +1,92 @@
+// Imports accounts, FX rates and current balances from the workbook extract (scripts/extract_workbook.py).
+// Needs the SERVICE ROLE (or secret) key, so run it from your machine only.
+//
+//   SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... node scripts/import_workbook.ts reference/workbook-extract.json [YYYY-MM-DD]
+//
+// The optional date is the balance snapshot date (default: today). Idempotent: re-running updates the
+// same accounts, rates and that day's snapshots. Afterwards run `npm run reconcile`.
+import { readFileSync } from 'node:fs'
+import { createClient } from '@supabase/supabase-js'
+
+interface Extract {
+  accounts: { name: string; owner: string; type: string; currency: string; native: number; source: string; notes: string | null }[]
+  fx: { currency: string; rate_to_gbp: number; as_of: string | null; source: string | null }[]
+}
+
+const need = (k: string): string => {
+  const v = process.env[k]
+  if (!v) throw new Error(`Missing env var ${k}`)
+  return v
+}
+const fail = (what: string, error: { message: string } | null) => {
+  if (error) throw new Error(`${what}: ${error.message}`)
+}
+
+const [file, dateArg] = process.argv.slice(2)
+if (!file) throw new Error('Usage: node scripts/import_workbook.ts <extract.json> [snapshot date]')
+const snapshotDate = dateArg ?? new Date().toISOString().slice(0, 10)
+const extract = JSON.parse(readFileSync(file, 'utf8')) as Extract
+
+const admin = createClient(need('SUPABASE_URL'), need('SUPABASE_SERVICE_ROLE_KEY'), {
+  auth: { autoRefreshToken: false, persistSession: false },
+})
+
+const { data: households, error: hErr } = await admin.from('households').select('id')
+fail('households', hErr)
+if (households?.length !== 1) throw new Error(`Expected exactly one household, found ${households?.length}. Run scripts/bootstrap.ts first.`)
+const household_id = households[0]!.id
+
+const { data: run, error: runErr } = await admin
+  .from('sync_runs')
+  .insert({ household_id, provider: 'workbook_import' })
+  .select('id')
+  .single()
+fail('sync_runs', runErr)
+
+try {
+  // FX: skip GBP (seeded). Rates are stored at 8 decimal places.
+  const fxRows = extract.fx
+    .filter((r) => r.currency !== 'GBP' && r.as_of)
+    .map((r) => ({
+      household_id,
+      currency: r.currency,
+      rate_to_gbp: Number(r.rate_to_gbp.toFixed(8)),
+      as_of: r.as_of!,
+      source: r.source ?? 'workbook',
+      is_override: false,
+    }))
+  const fx = await admin.from('fx_rates').upsert(fxRows, { onConflict: 'household_id,currency,as_of' })
+  fail('fx_rates', fx.error)
+
+  const accRows = extract.accounts.map((a) => ({
+    household_id,
+    name: a.name,
+    owner: a.owner as 'Hope' | 'Vanessa' | 'Joint',
+    type: a.type as 'cash',
+    currency: a.currency,
+    source: a.source as 'manual',
+    notes: a.notes,
+  }))
+  const acc = await admin.from('accounts').upsert(accRows, { onConflict: 'household_id,name' }).select('id, name, currency')
+  fail('accounts', acc.error)
+
+  const rateOf = (ccy: string) => (ccy === 'GBP' ? 1 : Number(fxRows.find((r) => r.currency === ccy)?.rate_to_gbp))
+  const snaps = acc.data!.map((a) => {
+    const native = extract.accounts.find((x) => x.name === a.name)!.native
+    const fx_rate_to_gbp = rateOf(a.currency)
+    if (!(fx_rate_to_gbp > 0)) throw new Error(`No FX rate for ${a.currency} (${a.name})`)
+    return { household_id, account_id: a.id, as_of_date: snapshotDate, native_value: native, fx_rate_to_gbp, source: 'workbook_import' }
+  })
+  const sn = await admin.from('balance_snapshots').upsert(snaps, { onConflict: 'account_id,as_of_date' })
+  fail('balance_snapshots', sn.error)
+
+  const rows = fxRows.length + accRows.length + snaps.length
+  await admin.from('sync_runs').update({ status: 'ok', rows, finished_at: new Date().toISOString() }).eq('id', run!.id)
+  console.log(`Imported ${accRows.length} accounts, ${fxRows.length} FX rates, ${snaps.length} balances (snapshot ${snapshotDate}).`)
+} catch (e) {
+  await admin
+    .from('sync_runs')
+    .update({ status: 'error', error: e instanceof Error ? e.message : String(e), finished_at: new Date().toISOString() })
+    .eq('id', run!.id)
+  throw e
+}

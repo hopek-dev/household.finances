@@ -10,3 +10,4 @@ playwright-report
 
 # personal financial data: never commit
 reference/*.xlsx
+reference/*.json

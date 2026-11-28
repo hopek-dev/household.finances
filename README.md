@@ -2,7 +2,7 @@
 
 Private React + Supabase app for two users (Hope and Vanessa) replacing the 18-tab Excel workbook. Base currency GBP, UK tax year, UK English.
 
-Status: **Phase 1** (scaffold, auth, schema + RLS + seed, CI). See [docs/plan.md](docs/plan.md) for the phases and [docs/workbook-logic.md](docs/workbook-logic.md) for every calculation being ported.
+Status: **Phase 3** (accounts, FX, dashboard, workbook import and reconciliation; phases 1-2 are the scaffold, schema and finance library). See [docs/plan.md](docs/plan.md) for the phases and [docs/workbook-logic.md](docs/workbook-logic.md) for every calculation being ported.
 
 ## Setup
 
@@ -36,10 +36,33 @@ For a hosted project: create it in the Supabase dashboard, `supabase link --proj
 |---|---|
 | `npm run dev` | Vite dev server |
 | `npm test` | Vitest unit tests (finance maths in `src/lib/finance`) |
-| `npm run e2e` | Playwright smoke test |
+| `npm run e2e` | Playwright: signed-out smoke tests; add `E2E_LOCAL_STACK=1` and `LOCAL_SUPABASE_PUBLISHABLE_KEY` for the signed-in specs (below) |
+| `npm run reconcile` | Compares the database with the workbook's cached results (below) |
 | `npm run typecheck` / `npm run lint` | Strict TypeScript / ESLint |
 | `supabase test db` | pgTAP: RLS isolation, anon lock-out, audit trigger |
 | `npm run db:types` | Regenerate `src/types/database.ts` after a migration (CI fails if stale) |
+
+### Import and reconcile with the workbook
+
+The workbook is personal data: keep it in `reference/` (git-ignored, as is the extract). Needs Python with `openpyxl` for the first step only.
+
+```bash
+python scripts/extract_workbook.py reference/household-finances-v2.xlsx reference/workbook-extract.json
+SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... node scripts/import_workbook.ts reference/workbook-extract.json 2026-11-26
+SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... npm run reconcile
+```
+
+The last argument is the date to stamp the imported balances with (default: today). The import is idempotent. It loads accounts, FX rates and balances; income, budget, pensions and loans arrive with the phases that use them. `npm run reconcile` recomputes net worth, assets, liabilities, investable, illiquid and the by-owner split with the app's own finance library and fails if any differs from the workbook by more than 1p. The by-owner check expects the CFD account (£740) under Joint (see D9 in the workbook notes).
+
+### Signed-in end-to-end tests
+
+They need the local stack running with the workbook imported (above), and no secrets beyond the local publishable key:
+
+```bash
+E2E_LOCAL_STACK=1 LOCAL_SUPABASE_PUBLISHABLE_KEY=<supabase status -o env | grep PUBLISHABLE_KEY> npm run e2e
+```
+
+They use their own dev server on port 5174 pointed at the local stack, so a dev server on 5173 (for example one using a hosted project) is left alone. Sign-in reads the magic link from Mailpit.
 
 ## Security model
 

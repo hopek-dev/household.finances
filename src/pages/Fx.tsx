@@ -1,0 +1,134 @@
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { ErrorNote, Field } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { today, useAssumptions, useDeleteFx, useFxRows, useRates, useSaveFx } from '@/lib/data'
+import { isStale } from '@/lib/finance'
+
+const schema = z.object({
+  currency: z
+    .string()
+    .trim()
+    .length(3, 'Use a 3-letter currency code')
+    .transform((c) => c.toUpperCase())
+    .refine((c) => c !== 'GBP', 'GBP is the base currency'),
+  rate_to_gbp: z.coerce.number<string>().positive('Rate must be above 0'),
+  as_of: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD'),
+  is_override: z.boolean(),
+})
+type FormIn = z.input<typeof schema>
+
+export function Fx() {
+  const rows = useFxRows()
+  const { rates } = useRates()
+  const assumptions = useAssumptions()
+  const save = useSaveFx()
+  const del = useDeleteFx()
+  const form = useForm<FormIn, unknown, z.output<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { currency: '', rate_to_gbp: '', as_of: today(), is_override: true } })
+  const { errors } = form.formState
+  const threshold = Number(assumptions.data?.get('stale_balance_days')?.value_numeric ?? 30)
+
+  if (rows.isLoading) return <p>Loading…</p>
+  if (rows.error) return <ErrorNote error={rows.error} />
+
+  const current = Object.entries(rates).filter(([c]) => c !== 'GBP')
+  return (
+    <div className="flex flex-col gap-4">
+      <h1 className="text-xl font-semibold">FX rates</h1>
+      <p className="text-sm text-slate-600">
+        Rates are GBP per one unit of the currency (RateToGBP). A manual override stays in force until you add a newer one.
+      </p>
+
+      <Card className="overflow-x-auto">
+        <h2 className="mb-2 font-semibold">In force</h2>
+        {current.length === 0 ? (
+          <p className="text-slate-600">No rates yet.</p>
+        ) : (
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-slate-600">
+                <th className="py-1">Currency</th>
+                <th className="py-1 text-right">GBP per unit</th>
+                <th className="py-1 text-right">Units per GBP</th>
+                <th className="py-1 pl-4">As of</th>
+              </tr>
+            </thead>
+            <tbody className="tabular-nums">
+              {current.map(([c, r]) => (
+                <tr key={c} className="border-t border-slate-100">
+                  <td className="py-1">{c}</td>
+                  <td className="py-1 text-right">{r.rate.toSignificantDigits(8).toString()}</td>
+                  <td className="py-1 text-right">{r.rate.pow(-1).toSignificantDigits(6).toString()}</td>
+                  <td className="py-1 pl-4">
+                    {r.asOf}
+                    {r.isOverride && <span className="ml-1 rounded bg-slate-100 px-1 text-xs">override</span>}
+                    {isStale(r.asOf, today(), threshold) && <span className="ml-1 rounded bg-amber-100 px-1 text-xs text-amber-900">stale</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+
+      <Card>
+        <h2 className="mb-2 font-semibold">Set a rate</h2>
+        <form
+          className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+          onSubmit={form.handleSubmit(async (v) => {
+            await save.mutateAsync(v)
+            form.reset({ currency: '', rate_to_gbp: '', as_of: today(), is_override: true })
+          })}
+        >
+          <Field label="Currency" error={errors.currency?.message}>
+            <Input maxLength={3} {...form.register('currency')} />
+          </Field>
+          <Field label="GBP per unit" error={errors.rate_to_gbp?.message}>
+            <Input inputMode="decimal" {...form.register('rate_to_gbp')} />
+          </Field>
+          <Field label="As of" error={errors.as_of?.message}>
+            <Input {...form.register('as_of')} />
+          </Field>
+          <label className="flex items-end gap-2 pb-2 text-sm">
+            <input type="checkbox" {...form.register('is_override')} /> Manual override
+          </label>
+          <div className="sm:col-span-2 lg:col-span-4">
+            <Button type="submit" disabled={save.isPending}>
+              Save rate
+            </Button>
+          </div>
+          <div className="sm:col-span-2 lg:col-span-4">
+            <ErrorNote error={save.error} />
+          </div>
+        </form>
+      </Card>
+
+      <Card className="overflow-x-auto">
+        <h2 className="mb-2 font-semibold">History</h2>
+        <table className="w-full text-sm">
+          <tbody className="tabular-nums">
+            {(rows.data ?? []).map((r) => (
+              <tr key={r.id} className="border-t border-slate-100">
+                <td className="py-1">{r.currency}</td>
+                <td className="py-1">{r.rate_to_gbp}</td>
+                <td className="py-1">{r.as_of}</td>
+                <td className="py-1">{r.source}{r.is_override ? ' (override)' : ''}</td>
+                <td className="py-1 text-right">
+                  {r.currency !== 'GBP' && (
+                    <Button size="sm" variant="ghost" onClick={() => del.mutate(r.id)}>
+                      Delete
+                    </Button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <ErrorNote error={del.error} />
+      </Card>
+    </div>
+  )
+}

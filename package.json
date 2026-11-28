@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
+    "reconcile": "vitest run --config vitest.reconcile.config.ts",
     "db:types": "supabase gen types typescript --local > src/types/database.ts"
   },
   "dependencies": {

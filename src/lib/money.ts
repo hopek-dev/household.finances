@@ -12,3 +12,8 @@ const gbp = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' 
 export function formatGBP(v: MoneyInput): string {
   return gbp.format(new Decimal(v).toDecimalPlaces(2).toNumber())
 }
+
+/** Formats a native-currency amount, e.g. formatMoney(131645.05, 'USD') -> US$131,645.05. */
+export function formatMoney(v: MoneyInput, currency: string): string {
+  return new Intl.NumberFormat('en-GB', { style: 'currency', currency }).format(new Decimal(v).toDecimalPlaces(2).toNumber())
+}

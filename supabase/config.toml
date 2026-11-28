@@ -101,7 +101,7 @@ port = 58324
 # sender_name = "Admin"
 
 [storage]
-enabled = true
+enabled = false  # not used by this app; its health check was flaky locally
 # The maximum file size allowed (e.g. "5MB", "500KB").
 file_size_limit = "50MiB"
 
@@ -145,8 +145,9 @@ minimum_password_length = 6
 password_requirements = ""
 
 [auth.rate_limit]
+# Raised for local dev and e2e (hosted default is stricter); the hosted project sets its own limit.
 # Number of emails that can be sent per hour. Requires auth.email.smtp to be enabled.
-email_sent = 2
+email_sent = 100
 # Number of SMS messages that can be sent per hour. Requires auth.sms to be enabled.
 sms_sent = 30
 # Number of anonymous sign-ins that can be made per hour per IP address. Requires enable_anonymous_sign_ins = true.
