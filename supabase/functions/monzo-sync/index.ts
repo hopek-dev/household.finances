@@ -29,6 +29,8 @@ interface Outcome {
   accounts?: number
   transactions?: number
   message?: string
+  /** Informational lines (not errors), e.g. accounts Monzo returned that are not synced. */
+  notes?: string[]
 }
 
 const OVERLAP_MS = 7 * 24 * 60 * 60 * 1000 // re-read a week so pending items that later settle are updated
@@ -130,6 +132,18 @@ async function syncConnection(admin: SupabaseClient, c: ConnectionRow): Promise<
       for (const a of parseAccounts(await client.get('/accounts', { account_type: type }), kind)) found.set(a.id, a)
     }
     if (found.size === 0) throw new MonzoError('Monzo returned no accounts. Approve access in the Monzo app, then sync again.')
+
+    // Which accounts does Monzo hand over without a type filter? Anything beyond the two documented types is
+    // reported (not stored) so it is visible whether connected or other account types are available through the API.
+    const notes: string[] = []
+    try {
+      const everything = parseAccounts(await client.get('/accounts'), 'current')
+      const extra = everything.filter((a) => !found.has(a.id))
+      if (extra.length > 0) notes.push(`Monzo also returned ${extra.length} account(s) that are not synced: ${extra.map((a) => `${a.description} (${a.id})`).join(', ')}`)
+      else notes.push(`Monzo returns ${everything.length} account(s) in total, all synced. Accounts linked from other banks inside the Monzo app are not among them.`)
+    } catch {
+      notes.push('Could not list all Monzo accounts without a filter.')
+    }
 
     const { data: rulesData } = await admin.from('category_rules').select('*').eq('household_id', c.household_id)
     const rules = (rulesData ?? []) as Rule[]
@@ -233,7 +247,7 @@ async function syncConnection(admin: SupabaseClient, c: ConnectionRow): Promise<
     }
 
     if (allOk) await admin.from('connections').update({ sync_cursor: to.toISOString() }).eq('id', c.id)
-    return await finish(allOk && issues.length === 0 ? 'ok' : 'partial', txnCount, { accounts: found.size, transactions: txnCount }, issues.length ? issues.join('; ') : undefined)
+    return await finish(allOk && issues.length === 0 ? 'ok' : 'partial', txnCount, { accounts: found.size, transactions: txnCount, notes }, issues.length ? issues.join('; ') : undefined)
   } catch (e) {
     // Messages from this function never contain tokens or secrets; anything else is reduced to a generic message.
     return await finish('error', 0, {}, e instanceof MonzoError ? e.message : 'Unexpected error during sync')

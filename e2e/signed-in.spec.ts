@@ -91,6 +91,8 @@ test('monzo: connect, sync, categorise with a rule, see it in the budget', async
 
   await page.getByRole('button', { name: 'Sync Monzo now' }).click()
   await expect(page.getByText(/2 accounts, \d+ transactions read/)).toBeVisible({ timeout: 60_000 })
+  // Anything else Monzo hands over without a type filter is reported, not stored (the mock returns one extra).
+  await expect(page.getByText(/Monzo also returned 1 account\(s\) that are not synced: Mock Flex/)).toBeVisible()
 
   // The salary arrives uncategorised; a rule categorises it.
   await page.getByLabel('Search description').fill('ACME')

@@ -242,7 +242,7 @@ export const useSyncMonzo = () => {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async () => {
-      const { data, error } = await supabase.functions.invoke<{ results: (SyncOutcome & { accounts?: number; transactions?: number })[] }>('monzo-sync', { body: {} })
+      const { data, error } = await supabase.functions.invoke<{ results: (SyncOutcome & { accounts?: number; transactions?: number; notes?: string[] })[] }>('monzo-sync', { body: {} })
       if (error) throw new Error(error.message)
       return data?.results ?? []
     },

@@ -117,7 +117,8 @@ createServer((req, res) => {
 
   if (url.pathname === '/accounts') {
     const t = url.searchParams.get('account_type') as keyof typeof accounts | null
-    return send(200, { accounts: t ? (accounts[t] ?? []) : [...accounts.uk_retail, ...accounts.uk_retail_joint] })
+    // Unfiltered, the mock also returns an account type the app does not sync, to exercise the report.
+    return send(200, { accounts: t ? (accounts[t] ?? []) : [...accounts.uk_retail, ...accounts.uk_retail_joint, { id: 'acc_mock_flex', description: 'Mock Flex', created: '2026-09-01T09:00:00Z' }] })
   }
   if (url.pathname === '/balance') {
     const b = balances[url.searchParams.get('account_id') ?? '']

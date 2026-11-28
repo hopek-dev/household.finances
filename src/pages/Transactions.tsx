@@ -206,6 +206,7 @@ export function Transactions() {
       <ErrorNote error={connect.error ?? sync.error} />
       {sync.data && (
         <ul className="text-sm" role="status">
+          {sync.data.flatMap((r) => (r.notes ?? []).map((n) => <li key={`${r.connection}-${n}`} className="text-slate-600">{r.connection}: {n}</li>))}
           {sync.data.map((r) => (
             <li key={r.connection} className={r.status === 'error' ? 'text-red-800' : r.status === 'partial' ? 'text-amber-900' : 'text-green-800'}>
               {r.connection}: {r.status === 'error' ? `failed (${r.message})` : `${r.accounts ?? 0} accounts, ${r.transactions ?? 0} transactions read${r.message ? `. ${r.message}` : ''}`}
