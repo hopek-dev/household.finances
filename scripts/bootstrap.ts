@@ -1,7 +1,9 @@
 // One-off: creates the household, the two allowed users (Hope, Vanessa) and seeds reference data.
 // Needs the SERVICE ROLE key, so run it from your machine only; never ship it to the browser.
 //
-//   SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... HOPE_EMAIL=... VANESSA_EMAIL=... node scripts/bootstrap.ts
+//   SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... HOPE_EMAIL=... [VANESSA_EMAIL=...] node scripts/bootstrap.ts
+//
+// Either email may be omitted to add that person later; only the ones given are created.
 //
 // Idempotent: re-running reuses the existing household and users.
 import { createClient } from '@supabase/supabase-js'
@@ -17,9 +19,10 @@ const admin = createClient(need('SUPABASE_URL'), need('SUPABASE_SERVICE_ROLE_KEY
 })
 
 const people = [
-  { name: 'Hope', email: need('HOPE_EMAIL').toLowerCase() },
-  { name: 'Vanessa', email: need('VANESSA_EMAIL').toLowerCase() },
-] as const
+  { name: 'Hope', email: process.env.HOPE_EMAIL?.toLowerCase() },
+  { name: 'Vanessa', email: process.env.VANESSA_EMAIL?.toLowerCase() },
+].filter((p): p is { name: 'Hope' | 'Vanessa'; email: string } => Boolean(p.email))
+if (people.length === 0) throw new Error('Set HOPE_EMAIL and/or VANESSA_EMAIL')
 
 async function findUserId(email: string): Promise<string | undefined> {
   // Two users only, so a single page is enough.
