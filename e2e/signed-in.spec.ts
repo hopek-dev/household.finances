@@ -60,3 +60,16 @@ test('fx: validates a new rate', async ({ page }) => {
   await page.getByRole('button', { name: 'Save rate' }).click()
   await expect(page.getByText('Use a 3-letter currency code')).toBeVisible()
 })
+
+// Also needs `supabase functions serve --env-file supabase/functions/.env` and `node scripts/mock_t212.ts`,
+// and the mock connection from the README ("Try it without a real key").
+test('investments: syncs Trading 212 from the browser and lists positions', async ({ page }) => {
+  test.skip(!process.env.E2E_T212_MOCK, 'set E2E_T212_MOCK=1 with the function and mock running')
+  await signIn(page)
+  await page.getByRole('link', { name: 'Investments' }).click()
+  await page.getByRole('button', { name: 'Sync Trading 212 now' }).click()
+  await expect(page.getByText('2 positions synced')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText('Apple')).toBeVisible()
+  await expect(page.getByText('Vanguard S&P 500 UCITS ETF')).toBeVisible()
+  await expect(page.getByRole('cell', { name: /T212 ISA Hope/ })).toBeVisible()
+})

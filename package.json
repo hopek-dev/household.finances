@@ -13,7 +13,7 @@
     "test:watch": "vitest",
     "e2e": "playwright test",
     "reconcile": "vitest run --config vitest.reconcile.config.ts",
-    "db:types": "supabase gen types typescript --local > src/types/database.ts"
+    "db:types": "npx --yes supabase@3.4.0 gen types typescript --local > src/types/database.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.9",

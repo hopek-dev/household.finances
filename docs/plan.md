@@ -25,8 +25,8 @@ Wedding is excluded: no wedding tables, screens or import. The budget category "
 
 1. Scaffold, Supabase, auth, schema + RLS + seed, CI. **Done.**
 2. Finance library ported with unit tests against workbook values. **Done.**
-3. Accounts, manual balances, FX, dashboard, workbook import and reconciliation. **Done, awaiting review.**
-4. Trading 212 (multi-account) and Investments screen.
+3. Accounts, manual balances, FX, dashboard, workbook import and reconciliation. **Done.**
+4. Trading 212 (multi-account) and Investments screen. **Done, awaiting review.**
 5. Monzo (multi-user, multi-account), transactions, rules, budget actuals.
 6. Pensions, wealth model, tax, student loans, loan CSV import, GBPUSD tool.
 7. Polish: responsive, loading/error/empty states, accessibility, export.
@@ -50,3 +50,12 @@ Wedding is excluded: no wedding tables, screens or import. The budget category "
 - Not done, by decision: automatic FX fetching. The workbook sources GHS from Xe, which the free ECB-based feeds do not carry, so I need your choice of source before building an Edge Function. FX is manual for now and flagged when stale.
 - Settings (assumptions editor) moves to phase 6, where the assumptions are used.
 - Local dev: the Storage service is disabled in `supabase/config.toml` (unused, and its health check kept failing); the auth email rate limit is raised for e2e.
+
+## Phase 4 notes
+- Source of facts: docs.trading212.com/api (beta, v0): base URLs, HTTP Basic auth, `GET /equity/account/summary` (1 request / 5 s) and `GET /equity/positions` (1 request / 1 s). The client allow-lists those two paths, hard-codes GET, refuses redirects and paces calls to the documented limits. Tests pin that every order, pie and export path is blocked.
+- Vault design: `connections` holds Vault secret ids only; `upsert_t212_connection` and `get_connection_credentials` are `service_role`-only SQL functions; clients read connection status through column grants that exclude the secret ids. Keys are entered with `scripts/connect_t212.ts` from your machine, not in the browser (the brief says no keys reach the browser).
+- Multiple accounts = multiple connections, each with its own key pair, linked to one existing account. The docs do not say whether one key can span accounts, so the design does not rely on it. Trading 212's API excludes CFD accounts; that account stays manual.
+- Balance rule: `totalValue` is documented ambiguously ("Investments value"). A sync compares it with cash + investments; if they differ it stores cash + investments and marks the run `partial` with the numbers, so the first real sync tells us which reading is true.
+- Positions are replaced per sync; the schedule is every six hours via `pg_cron` + `pg_net`, configured by `scripts/configure_sync.ts` (URL and shared secret in Vault).
+- Tested against a local mock that follows the documented shapes (and records every request: only GETs arrive). Not yet run against the real API.
+- Tooling: the global Supabase CLI here is 2.54.11 but `config.toml` needs 3.x (`local_smtp`); `db:types` pins 3.4.0.

@@ -2,7 +2,7 @@
 
 Private React + Supabase app for two users (Hope and Vanessa) replacing the 18-tab Excel workbook. Base currency GBP, UK tax year, UK English.
 
-Status: **Phase 3** (accounts, FX, dashboard, workbook import and reconciliation; phases 1-2 are the scaffold, schema and finance library). See [docs/plan.md](docs/plan.md) for the phases and [docs/workbook-logic.md](docs/workbook-logic.md) for every calculation being ported.
+Status: **Phase 4** (Trading 212 sync and the Investments screen; earlier phases are the scaffold, schema, finance library, accounts, FX, dashboard and workbook import). See [docs/plan.md](docs/plan.md) for the phases and [docs/workbook-logic.md](docs/workbook-logic.md) for every calculation being ported.
 
 ## Setup
 
@@ -40,7 +40,7 @@ For a hosted project: create it in the Supabase dashboard, `supabase link --proj
 | `npm run reconcile` | Compares the database with the workbook's cached results (below) |
 | `npm run typecheck` / `npm run lint` | Strict TypeScript / ESLint |
 | `supabase test db` | pgTAP: RLS isolation, anon lock-out, audit trigger |
-| `npm run db:types` | Regenerate `src/types/database.ts` after a migration (CI fails if stale) |
+| `npm run db:types` | Regenerate `src/types/database.ts` after a migration (CI fails if stale). Pins Supabase CLI 3.4.0 via npx; a global CLI older than 3.x rejects this repo's `config.toml` (`local_smtp`) |
 
 ### Import and reconcile with the workbook
 
@@ -64,11 +64,44 @@ E2E_LOCAL_STACK=1 LOCAL_SUPABASE_PUBLISHABLE_KEY=<supabase status -o env | grep 
 
 They use their own dev server on port 5174 pointed at the local stack, so a dev server on 5173 (for example one using a hosted project) is left alone. Sign-in reads the magic link from Mailpit.
 
+### Connect Trading 212
+
+Trading 212 keys are read-only here: the client can only `GET` two endpoints (account summary, positions) and has no code path for orders. Create the key in the Trading 212 app with read permissions only (account data, portfolio). One key pair per account (Invest or Stocks ISA; CFD is not supported by their API, so keep it manual).
+
+The key is stored from your machine into Supabase Vault and never touches the browser:
+
+```bash
+read -rs T212_API_KEY;    export T212_API_KEY        # paste, Enter (hidden)
+read -rs T212_API_SECRET; export T212_API_SECRET
+SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=...   node scripts/connect_t212.ts --account "Stocks & Shares ISA - Hope" --label "T212 ISA Hope"   # add --environment demo for a paper key
+```
+
+`--account` is an existing account name (the workbook import creates them). Re-running with the same label rotates the key. Then deploy the function and schedule it:
+
+```bash
+supabase functions deploy t212-sync
+supabase secrets set CRON_SECRET=<long random string>
+SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=...   node scripts/configure_sync.ts https://<project-ref>.supabase.co/functions/v1 <same long random string>
+```
+
+`pg_cron` then syncs every six hours; the Investments page has a "Sync now" button. Each sync writes a `sync_runs` row and an `audit_log` entry, saves a balance snapshot and replaces the open positions. `verify_jwt` is off for this function (publishable keys are not JWTs); it checks the caller itself, so keep `CRON_SECRET` private.
+
+**Try it without a real key** (what the signed-in e2e test uses):
+
+```bash
+cp supabase/functions/.env.example supabase/functions/.env     # then uncomment T212_BASE_URL_OVERRIDE
+node scripts/mock_t212.ts &                                    # fake Trading 212 on :58999
+supabase functions serve --env-file supabase/functions/.env &
+T212_API_KEY=mock-key T212_API_SECRET=mock-secret node scripts/connect_t212.ts --account "Stocks & Shares ISA - Hope" --label "T212 ISA Hope"
+```
+
+What I could not verify against the real service: the live API is in beta and I had no key, so the response shapes come from the published docs and the mock follows them. The sync refuses (and records) anything that does not match instead of guessing. If your first real sync fails with "Unexpected Trading 212 response", send me that message.
+
 ## Security model
 
 - Every table has `household_id` and RLS (`is_member(household_id)`); a migration guard fails if any public table lacks RLS. `anon` has no privileges.
 - `audit_log`, `sync_runs`, `households` and `household_members` are read-only to clients; they are written by triggers or Edge Functions using the service role.
-- Third-party secrets (Trading 212, Monzo) will live encrypted in Supabase Vault and be read only by Edge Functions (phases 4-5). Nothing secret is ever prefixed `VITE_`.
+- Third-party secrets live encrypted in Supabase Vault. Only service-role code can read them (`get_connection_credentials` is not executable by clients, and the Vault secret ids are hidden from the browser by column grants). Trading 212 is wired this way; Monzo follows in phase 5. Nothing secret is ever prefixed `VITE_`.
 - `.env.example` only; real env files are git-ignored.
 
 ## Money

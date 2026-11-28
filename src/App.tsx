@@ -5,6 +5,7 @@ import { Layout, navItems } from '@/components/Layout'
 import { Accounts } from '@/pages/Accounts'
 import { Dashboard } from '@/pages/Dashboard'
 import { Fx } from '@/pages/Fx'
+import { Investments } from '@/pages/Investments'
 import { Login } from '@/pages/Login'
 import { Placeholder } from '@/pages/Placeholder'
 
@@ -26,7 +27,7 @@ const phases: Record<string, number> = {
 }
 
 // Screens built so far; the rest render a placeholder.
-const live = new Set(['/', '/accounts', '/fx'])
+const live = new Set(['/', '/accounts', '/fx', '/investments'])
 
 function Protected() {
   const { session, loading } = useAuth()
@@ -45,6 +46,7 @@ export default function App() {
               <Route path="/" element={<Dashboard />} />
               <Route path="/accounts" element={<Accounts />} />
               <Route path="/fx" element={<Fx />} />
+              <Route path="/investments" element={<Investments />} />
               {navItems
                 .filter(([path]) => !live.has(path))
                 .map(([path, title]) => (

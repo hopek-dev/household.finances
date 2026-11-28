@@ -88,3 +88,42 @@ export const useSaveFx = () =>
 
 export const useDeleteFx = () =>
   useInvalidating<string>(['fx'], async (id) => unwrap(await supabase.from('fx_rates').delete().eq('id', id).select().single()))
+
+export const useConnections = () =>
+  useQuery({
+    queryKey: ['connections'],
+    // Explicit columns: the Vault secret ids are not readable by the browser, so `select *` would be refused.
+    queryFn: async () =>
+      unwrap(
+        await supabase
+          .from('connections')
+          .select('id, provider, label, owner, environment, account_id, status, last_synced_at, last_error')
+          .order('label'),
+      ),
+  })
+
+export const usePositions = () =>
+  useQuery({
+    queryKey: ['positions'],
+    queryFn: async () => unwrap(await supabase.from('positions').select('*').order('current_value', { ascending: false })),
+  })
+
+export interface SyncOutcome {
+  connection: string
+  status: 'ok' | 'partial' | 'error'
+  positions?: number
+  message?: string
+}
+
+/** Runs the Trading 212 sync for this household. The Edge Function reads the credentials; the browser never sees them. */
+export const useSyncT212 = () => {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase.functions.invoke<{ results: SyncOutcome[] }>('t212-sync', { body: {} })
+      if (error) throw new Error(error.message)
+      return data?.results ?? []
+    },
+    onSettled: () => Promise.all(['connections', 'positions', 'snapshots', 'accounts'].map((k) => qc.invalidateQueries({ queryKey: [k] }))),
+  })
+}

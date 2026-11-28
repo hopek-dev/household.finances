@@ -1,7 +1,7 @@
 -- pgTAP: RLS isolates households, blocks anon, and every public table has RLS on.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(10);
+select plan(15);
 
 -- two households, one user each
 insert into auth.users (id, instance_id, aud, role, email) values
@@ -15,6 +15,12 @@ insert into public.household_members (user_id, household_id, display_name) value
 insert into public.accounts (household_id, name, owner, type) values
   ('10000000-0000-0000-0000-00000000000a', 'A cash', 'Hope', 'cash'),
   ('10000000-0000-0000-0000-00000000000b', 'B cash', 'Hope', 'cash');
+insert into public.connections (id, household_id, provider, label, owner, api_key_secret_id, api_secret_secret_id) values
+  ('20000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-00000000000a', 'trading212', 'A conn', 'Hope', gen_random_uuid(), gen_random_uuid()),
+  ('20000000-0000-0000-0000-00000000000b', '10000000-0000-0000-0000-00000000000b', 'trading212', 'B conn', 'Hope', gen_random_uuid(), gen_random_uuid());
+insert into public.positions (household_id, connection_id, ticker, quantity) values
+  ('10000000-0000-0000-0000-00000000000a', '20000000-0000-0000-0000-00000000000a', 'AAA', 1),
+  ('10000000-0000-0000-0000-00000000000b', '20000000-0000-0000-0000-00000000000b', 'BBB', 1);
 
 select is(
   (select count(*)::int from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -39,6 +45,14 @@ select throws_ok(
   $$insert into public.households (name) values ('mine now')$$, '42501', null, 'clients cannot create households');
 select throws_ok(
   $$insert into public.audit_log (action, table_name) values ('INSERT', 'x')$$, '42501', null, 'clients cannot write the audit log');
+
+-- Trading 212 connections: status is readable, the Vault secret ids and credentials are not
+select is((select count(*)::int from public.connections), 1, 'A sees only their own connection');
+select throws_ok($$select api_key_secret_id from public.connections$$, '42501', null, 'secret ids are not readable by clients');
+select throws_ok($$select * from public.connections$$, '42501', null, 'select * on connections is refused');
+select throws_ok($$delete from public.positions$$, '42501', null, 'clients cannot write positions');
+select throws_ok($$select * from public.get_connection_credentials('20000000-0000-0000-0000-00000000000a')$$, '42501', null,
+  'clients cannot read credentials');
 
 -- audit trigger fires on manual edit
 update public.accounts set notes = 'edited' where name = 'A cash';
