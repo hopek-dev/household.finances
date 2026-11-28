@@ -164,7 +164,18 @@ Do these in order against the hosted project (the one `VITE_SUPABASE_URL` in `.e
 2. **Auth:** Authentication > Sign In / Providers: turn **on** "Allow new users to sign up" (the `allowed_emails` table is the gate). URL Configuration: set the Site URL and add `http://localhost:5173` (and your deployed URL) as redirect URLs.
 3. **Allow yourself** (SQL editor): `insert into public.allowed_emails (email, display_name) values ('you@example.com', 'Hope');` This also creates and seeds the household.
 4. **Sign in once** in the app so your user exists and is attached to the household.
-5. **Move the workbook across** (accounts and balances, FX, the budget plan and its typed monthly actuals, income, pensions, both UAS loans with their full ledger, the GBPUSD inputs, planned asset sales and investments, and the pasted baseline as a saved scenario). Needs Python with `openpyxl` and the hosted project's secret key (Dashboard > Settings > API Keys; it stays on your machine):
+5. **Move the workbook across** (accounts and balances, FX, the budget plan and its typed monthly actuals, income, pensions, both UAS loans with their full ledger, the GBPUSD inputs, planned asset sales and investments, and the pasted baseline as a saved scenario). Two ways; both check the result against the workbook.
+
+   **Option A: SQL in the Supabase SQL editor (no secret key).** Generate one SQL file, then paste its whole contents into Dashboard > SQL Editor and run it once:
+
+   ```bash
+   python scripts/extract_workbook.py "C:\Users\hopet\OneDrive\Documents\Budgeting\household-finances-v2.xlsx" reference/workbook-extract.json
+   python scripts/generate_workbook_sql.py reference/workbook-extract.json reference/workbook-import.sql --as-of 2026-11-28
+   ```
+
+   The file (about 77 KB, git-ignored because it is your financial data) is a single all-or-nothing block that is safe to run again. It ends with checks against the workbook's own figures (both loan balances, the 485 ledger lines, the budget plan totals, planned investments and net worth) and rolls everything back with a plain explanation if any differ. If the editor says a row violates a row-level security policy, use Option B instead.
+
+   **Option B: the script.** Needs Python with `openpyxl` and the hosted project's secret key (Dashboard > Settings > API Keys; it stays on your machine):
 
    ```bash
    python scripts/extract_workbook.py reference/household-finances-v2.xlsx reference/workbook-extract.json
