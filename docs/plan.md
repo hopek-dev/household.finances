@@ -23,8 +23,8 @@ Wedding is excluded: no wedding tables, screens or import. The budget category "
 
 ## Phases (stop for review after each)
 
-1. Scaffold, Supabase, auth, schema + RLS + seed, CI. **Done, awaiting review.**
-2. Finance library ported with unit tests against workbook values.
+1. Scaffold, Supabase, auth, schema + RLS + seed, CI. **Done.**
+2. Finance library ported with unit tests against workbook values. **Done, awaiting review.**
 3. Accounts, manual balances, FX, dashboard, workbook import and reconciliation.
 4. Trading 212 (multi-account) and Investments screen.
 5. Monzo (multi-user, multi-account), transactions, rules, budget actuals.
@@ -35,3 +35,10 @@ Wedding is excluded: no wedding tables, screens or import. The budget category "
 - Child tables carry their own `household_id`; RLS checks that column, and foreign keys do not also force the parent to be in the same household. Acceptable for two trusted users; revisit with composite FKs if the app ever opens up.
 - `connections` (T212/Monzo, Vault secret ids) and `positions` are added in phases 4-5, with the Vault design reviewed first.
 - `supabase db lint` and the CI `database` job have not run on GitHub yet; the same commands pass locally.
+
+## Phase 2 notes
+- `src/lib/finance` is pure TypeScript on `decimal.js` (no React or Supabase imports): fx, net worth, tax, pensions, wealth model, student loans and payoff scenarios, loan actuals and implied APR, GBPUSD forward curve, budget savings plan.
+- Every golden value in workbook-logic.md section 5 is asserted, except those that need the 485-row loan ledger (covered by a synthetic ledger now, real data in phase 6) and the budget grid (phase 5).
+- New finding D13: Vanessa's cached loan figures come from a workbook bug; the port uses the intended rule and a fixture pins the workbook numbers.
+- Years 1-14 of the wealth model match the workbook to the penny; years 15-30 match only with `formula: 'legacy-late-years'`. The default `uniform` formula is higher there because the freed-up loan payment is kept (D3).
+- Rounded spec numbers: FX rates must be the workbook's full-precision values (GHS 0.06680400907937828, not 0.066804).

@@ -294,6 +294,7 @@ Where the workbook is internally inconsistent I need your call. My default is sh
 | D10 | Hard-coded values that should be assumptions: bonus-growth 3% used only in a pasted block (Budget rows 84-87); B27 and B101 (investment allocation %) and B75 (deprecated) are unused or only in the dead years 31-36; scenario B/E use a typed £5,000 and "k=1..10"; 20-year Vanessa schedule length; "Model date" is TODAY(). | Assumptions table | **Seed assumptions only for values that drive a live calc; keep the rest as scenario inputs; drop dead ones.** |
 | D11 | Dashboard stored baseline row `B36:I36` and the 5y "income growth" block are pasted numbers. | Dashboard | **Replace with a "saved scenario" comparison.** |
 | D12 | The T212 ISAs link to an external file; the CFD account and MTN/Ghana land valuations are manual. Stale FX (13 Aug 2026). | Data freshness | n/a, covered by the stale-balance checklist. |
+| D13 | **Vanessa's repayment rule reads the wrong cells.** `Student Loan Analysis!U` tests `$F<=0`, but rows 120-193 of column F also hold Hope's FX-aware view (including a text header, which Excel treats as greater than 0). Vanessa's payments therefore pause in months 103-151, so the cached Vanessa figures (interest 12,090.84, 144 paying months, 1,910.84 left after 20 years) are an artefact. | Vanessa loan, student-loan liabilities in the wealth model | **Port the intended rule (pay every month after Hope is cleared).** The workbook figures are pinned in a test by feeding the real column F from a fixture. |
 
 ---
 
