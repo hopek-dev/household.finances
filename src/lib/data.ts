@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import { supabase } from '@/lib/supabase/client'
-import type { Database } from '@/types/database'
+import type { Database, Json } from '@/types/database'
 import { categorise, currentRates, type AccountRow, type RateRow, type RuleRow, type SnapshotRow } from '@/lib/finance'
 
 type Tables = Database['public']['Tables']
@@ -286,3 +286,125 @@ export const useApplyRules = () => {
     onSettled: () => qc.invalidateQueries({ queryKey: ['transactions'] }),
   })
 }
+
+// ------------------------------------------------------------------------- planning (phase 6)
+export const useAssumptionRows = () =>
+  useQuery({ queryKey: ['assumption-rows'], queryFn: async () => unwrap(await supabase.from('assumptions').select('*').order('effective_from', { ascending: false })) })
+
+/** Saves a new value for an assumption effective today (older values stay as history). */
+export const useSetAssumption = () =>
+  useInvalidating<{ key: string; value_type: 'rate' | 'amount' | 'integer' | 'text'; value_numeric?: number; value_text?: string; notes?: string | null }>(
+    ['assumption-rows', 'assumptions'],
+    async (v) =>
+      unwrap(
+        await supabase
+          .from('assumptions')
+          .upsert({ ...v, effective_from: today() }, { onConflict: 'household_id,key,effective_from' })
+          .select()
+          .single(),
+      ),
+  )
+
+export const useIncomeSources = () => useQuery({ queryKey: ['income'], queryFn: async () => unwrap(await supabase.from('income_sources').select('*').order('person').order('type')) })
+
+export const useUpdateIncome = () =>
+  useInvalidating<{ id: string; gross_annual?: number; salary_sacrifice_monthly?: number; bonus_sacrifice_annual?: number }>(['income'], async ({ id, ...v }) =>
+    unwrap(await supabase.from('income_sources').update(v).eq('id', id).select().single()),
+  )
+
+export const useTaxYears = () => useQuery({ queryKey: ['tax-years'], queryFn: async () => unwrap(await supabase.from('tax_years').select('*').order('start_year')) })
+
+export const usePensionPots = () => useQuery({ queryKey: ['pensions'], queryFn: async () => unwrap(await supabase.from('pension_pots').select('*').order('owner')) })
+
+export const useUpdatePension = () =>
+  useInvalidating<{ id: string; your_monthly?: number; employer_monthly?: number; employer_pct_of_base?: number | null; years_to_retirement?: number }>(['pensions'], async ({ id, ...v }) =>
+    unwrap(await supabase.from('pension_pots').update(v).eq('id', id).select().single()),
+  )
+
+export const useLoans = () => useQuery({ queryKey: ['loans'], queryFn: async () => unwrap(await supabase.from('loans').select('*').order('name')) })
+
+export const useLoanTransactions = () =>
+  useQuery({
+    queryKey: ['loan-transactions'],
+    queryFn: async () => {
+      const rows: { loan_id: string; date: string; description: string; principal: number; interest: number; fees: number }[] = []
+      for (let offset = 0; ; offset += 1000) {
+        const page = unwrap(
+          await supabase.from('loan_transactions').select('loan_id, date, description, principal, interest, fees').order('date').range(offset, offset + 999),
+        )
+        rows.push(...page)
+        if (page.length < 1000) break
+      }
+      return rows
+    },
+  })
+
+/** Adds loan transactions, skipping any already stored (same loan, date, description and amounts). Returns the rows offered. */
+export const useImportLoanTransactions = () =>
+  useInvalidating<{ loan_id: string; date: string; description: string; principal: number; interest: number; fees: number }[]>(['loan-transactions'], async (rows) => {
+    for (let i = 0; i < rows.length; i += 500) {
+      unwrap(
+        await supabase
+          .from('loan_transactions')
+          .upsert(rows.slice(i, i + 500), { onConflict: 'loan_id,date,description,principal,interest,fees', ignoreDuplicates: true })
+          .select('id'),
+      )
+    }
+    return rows.length
+  })
+
+export const usePlannedSales = () => useQuery({ queryKey: ['planned-sales'], queryFn: async () => unwrap(await supabase.from('planned_asset_sales').select('*').order('sale_month')) })
+
+export const useUpdateSale = () =>
+  useInvalidating<{ id: string; proceeds?: number; sale_month?: number; allocation?: 'debt_paydown' | 'stocks_shares' }>(['planned-sales'], async ({ id, ...v }) =>
+    unwrap(await supabase.from('planned_asset_sales').update(v).eq('id', id).select().single()),
+  )
+
+export const usePlannedInvestments = () => useQuery({ queryKey: ['planned-investments'], queryFn: async () => unwrap(await supabase.from('planned_investments').select('month, amount').order('month')) })
+
+export const useCurveInputs = () =>
+  useQuery({
+    queryKey: ['curve'],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('fx_curve_inputs').select('*').maybeSingle()
+      if (error) throw new Error(error.message)
+      return data
+    },
+  })
+export const useZeroRates = () => useQuery({ queryKey: ['zero-rates'], queryFn: async () => unwrap(await supabase.from('zero_rates').select('*').order('years')) })
+
+export const useSaveCurveInputs = () =>
+  useInvalidating<{ id: string; spot: number; direction: string; amount_per_month: number; first_month: number; last_month: number }>(['curve'], async ({ id, ...v }) =>
+    unwrap(await supabase.from('fx_curve_inputs').update(v).eq('id', id).select().single()),
+  )
+
+export const useUpdateZeroRate = () =>
+  useInvalidating<{ id: string; gbp_rate: number; usd_rate: number }>(['zero-rates'], async ({ id, ...v }) =>
+    unwrap(await supabase.from('zero_rates').update(v).eq('id', id).select().single()),
+  )
+
+/** Budget plan lines for a year with the category kind, for planning totals. */
+export const useBudgetPlanLines = (year: number) =>
+  useQuery({
+    queryKey: ['budget-plan-lines', year],
+    queryFn: async () => {
+      const [plans, cats] = await Promise.all([
+        supabase.from('budget_plans').select('category_id, plan_annual').eq('budget_year', year),
+        supabase.from('categories').select('id, kind'),
+      ])
+      const kind = new Map(unwrap(cats).map((c) => [c.id, c.kind]))
+      return unwrap(plans).map((p) => ({ kind: (kind.get(p.category_id) ?? 'expense') as 'income' | 'expense', plan_annual: p.plan_annual }))
+    },
+  })
+
+export const useScenarios = () => useQuery({ queryKey: ['scenarios'], queryFn: async () => unwrap(await supabase.from('scenarios').select('*').order('created_at')) })
+
+export const useSaveScenario = () =>
+  useInvalidating<{ name: string; assumptions: NonNullable<Json>; results: Json }>(['scenarios'], async (v) =>
+    unwrap(await supabase.from('scenarios').upsert(v, { onConflict: 'household_id,name' }).select().single()),
+  )
+
+export const useDeleteScenario = () => useInvalidating<string>(['scenarios'], async (id) => unwrap(await supabase.from('scenarios').delete().eq('id', id).select().single()))
+
+export const useAllowedEmails = () =>
+  useQuery({ queryKey: ['allowed-emails'], queryFn: async () => unwrap(await supabase.from('allowed_emails').select('email, display_name, created_at').order('display_name')) })

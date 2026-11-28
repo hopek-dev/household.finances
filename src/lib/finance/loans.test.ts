@@ -87,6 +87,26 @@ describe('Vanessa loan', () => {
   })
 })
 
+describe('lump timing', () => {
+  it('moves the lump when the schedule starts in another month, keeping totals sensible', () => {
+    const june = amortiseHopeLoan({ ...hopeInput }) // first May is month 12
+    const december = amortiseHopeLoan({ ...hopeInput, firstLumpMonth: 6 }) // schedule starts in December: first May is month 6
+    expect(december.months[5]!.principal.toNumber()).toBeGreaterThan(10000)
+    expect(june.months[5]!.principal.toNumber()).toBeLessThan(2000)
+    expect(december.monthsToPayoff).toBeLessThan(june.monthsToPayoff)
+    expect(december.totalPrincipal.toNumber()).toBeCloseTo(june.totalPrincipal.toNumber(), 3)
+  })
+
+  it('discounts scenario lumps from the chosen first month', () => {
+    const base = { balance: 97627.96907999965, annualRate: 0.048821722629055715, targetMonths: 24, currentMonthly: 1500, currentLump: 10000 }
+    const early = payoffScenarios({ ...base, firstLumpMonth: 6 })
+    const std = payoffScenarios({ ...base })
+    // Earlier lumps are discounted less, so each can be smaller for the same balance.
+    expect(early.c.lump.toNumber()).toBeLessThan(std.c.lump.toNumber())
+    expect(early.d.monthly.toNumber()).toBeLessThan(std.d.monthly.toNumber())
+  })
+})
+
 describe('payoff scenarios', () => {
   const s = payoffScenarios({
     balance: 97627.96907999965,

@@ -1,0 +1,57 @@
+import { useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+
+/**
+ * A number the user can edit in place. Shows a Save button only once the value differs and is a valid number;
+ * `percent` shows and edits a fraction as a percentage (0.05 <-> 5).
+ */
+export function EditableNumber({
+  label,
+  value,
+  onSave,
+  percent = false,
+  disabled = false,
+  className = 'w-28',
+}: {
+  label: string
+  value: number
+  onSave: (v: number) => void
+  percent?: boolean
+  disabled?: boolean
+  className?: string
+}) {
+  const shown = (percent ? Math.round(value * 1e6) / 1e4 : value).toString()
+  const [text, setText] = useState(shown)
+  const [base, setBase] = useState(shown)
+  if (base !== shown) {
+    // The stored value changed underneath us (after a save or refetch): show it.
+    setBase(shown)
+    setText(shown)
+  }
+  const parsed = Number(text)
+  const valid = text.trim() !== '' && Number.isFinite(parsed)
+  const dirty = text.trim() !== shown
+  const commit = () => {
+    if (valid && dirty) onSave(percent ? Math.round(parsed * 1e4) / 1e6 : parsed)
+  }
+  return (
+    <span className="inline-flex items-center gap-1">
+      <Input
+        aria-label={label}
+        className={`h-8 ${className}`}
+        inputMode="decimal"
+        disabled={disabled}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && commit()}
+      />
+      {percent && <span className="text-sm text-slate-500">%</span>}
+      {dirty && (
+        <Button size="sm" disabled={!valid || disabled} onClick={commit}>
+          Save
+        </Button>
+      )}
+    </span>
+  )
+}

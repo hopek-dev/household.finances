@@ -2,6 +2,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Button } from '@/components/ui/button'
+import { GbpUsdTool } from '@/components/GbpUsdTool'
 import { Card } from '@/components/ui/card'
 import { ErrorNote, Field } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -105,6 +106,8 @@ export function Fx() {
           </div>
         </form>
       </Card>
+
+      <GbpUsdTool />
 
       <Card className="overflow-x-auto">
         <h2 className="mb-2 font-semibold">History</h2>

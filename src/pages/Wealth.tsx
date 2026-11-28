@@ -1,0 +1,390 @@
+import { useState } from 'react'
+import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { ErrorNote } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import {
+  today,
+  useAccounts,
+  useAssumptionRows,
+  useBudgetPlanLines,
+  useDeleteScenario,
+  useIncomeSources,
+  useLoans,
+  useLoanTransactions,
+  usePensionPots,
+  usePlannedInvestments,
+  usePlannedSales,
+  useRates,
+  useSaveScenario,
+  useScenarios,
+  useSnapshots,
+} from '@/lib/data'
+import {
+  budgetMonths,
+  budgetYearOf,
+  currentAssumptions,
+  loanPlan,
+  numAssumption,
+  planTotals,
+  potEmployerMonthly,
+  projectWealth,
+  studentLoanYearEnds,
+  summariseNetWorth,
+  toBalances,
+  valueAccounts,
+  type WealthYear,
+} from '@/lib/finance'
+import { formatGBP, money } from '@/lib/money'
+
+const YEARS = 30
+const MILESTONES = [0, 1, 2, 3, 5, 10, 15, 20, 25, 30]
+
+interface Knobs {
+  investment_growth: string
+  income_growth: string
+  inflation: string
+  cash_buffer_months: string
+}
+
+type Inputs = {
+  accounts: Parameters<typeof valueAccounts>[0]
+  snapshots: Parameters<typeof valueAccounts>[1]
+  rates: Parameters<typeof valueAccounts>[2]
+  assumptionRows: Parameters<typeof currentAssumptions>[0]
+  loanList: { id: string; name: string; open_date: string; opening_balance: number }[]
+  loanTxns: { loan_id: string; principal: number; interest: number; fees: number }[]
+  sales: { proceeds: number; sale_month: number }[]
+  pots: { owner: string; your_monthly: number; employer_monthly: number; employer_pct_of_base: number | null }[]
+  income: { person: string; type: string; gross_annual: number }[]
+  planLines: { kind: 'income' | 'expense'; plan_annual: number }[]
+  plannedInvestments: { month: string; amount: number }[]
+  knobs: Knobs | null
+}
+
+/** Everything the projection needs, built from live data. Throws one readable error if an input is missing. */
+function computeWealth(i: Inputs) {
+  const a = currentAssumptions(i.assumptionRows, today())
+  const usd = i.rates.USD
+  if (!usd) throw new Error('No USD rate on the FX page: add one to value the USD loans in pounds.')
+  if (i.planLines.length === 0) throw new Error('No budget plan for this year yet: import the workbook or add plan lines. The projection needs your planned savings.')
+
+  const valued = valueAccounts(i.accounts, i.snapshots, i.rates)
+  const nw = summariseNetWorth(toBalances(valued), Object.fromEntries(Object.entries(i.rates).map(([c, r]) => [c, r.rate])))
+  const mortgage = valued.find((v) => v.account.name === 'Mortgage' && v.account.is_active)?.gbp ?? money(0)
+
+  const balances = i.loanList.map((l) => i.loanTxns.filter((t) => t.loan_id === l.id).reduce((s, t) => s.plus(t.principal).plus(t.interest).plus(t.fees), money(l.opening_balance)).times(usd.rate))
+  const [b1, b2] = balances
+  if (!b1 || !b2) throw new Error('Expected two UAS loans')
+  const plan = loanPlan({
+    hopeLoan1Gbp: b1,
+    hopeLoan2Gbp: b2,
+    vanessaGbp: valued.find((v) => v.account.name === 'Vanessa Student Loan')?.gbp ?? null,
+    assumptions: a,
+    sales: i.sales,
+    today: today(),
+  })
+  const loanBalances = studentLoanYearEnds(plan, YEARS)
+
+  const totals = planTotals(i.planLines)
+  const baseSalary = (person: string) => i.income.find((r) => r.person === person && r.type === 'salary')?.gross_annual ?? 0
+  const pensionMonthly = i.pots.reduce((s, p) => s.plus(p.your_monthly).plus(potEmployerMonthly(p, baseSalary(p.owner))), money(0))
+  const planned = i.plannedInvestments.reduce((s, m) => s.plus(m.amount), money(0))
+
+  const k = i.knobs
+  const knob = (key: keyof Knobs) => (k && k[key].trim() !== '' && Number.isFinite(Number(k[key])) ? money(k[key]) : numAssumption(a, key))
+  const investmentGrowth = knob('investment_growth')
+  const inflation = knob('inflation')
+  const incomeGrowth = knob('income_growth')
+  const bufferMonths = knob('cash_buffer_months').toNumber()
+
+  const sold = i.sales.filter((s) => s.proceeds > 0)
+  const years = projectWealth({
+    start: {
+      cash: nw.byType.cash,
+      investments: nw.byType.stocks_shares,
+      pensions: nw.byType.pension,
+      home: nw.byType.property,
+      otherProperty: nw.byType.other_property,
+      mortgage,
+      studentLoans: loanBalances[0] ?? money(0),
+    },
+    years: YEARS,
+    rates: {
+      cash: numAssumption(a, 'cash_growth'),
+      investment: investmentGrowth,
+      pension: k ? investmentGrowth : numAssumption(a, 'pension_growth'),
+      home: numAssumption(a, 'home_growth'),
+      otherProperty: numAssumption(a, 'other_property_growth'),
+      mortgage: numAssumption(a, 'mortgage_rate'),
+      inflation,
+      incomeGrowth,
+    },
+    cashBufferMonths: bufferMonths,
+    monthlyExpenses: totals.monthlyExpenses,
+    annualNetSavings: totals.annualNetSavings,
+    plannedInvestments: planned,
+    pensionContributionMonthly: pensionMonthly,
+    mortgagePayment: numAssumption(a, 'mortgage_monthly_payment'),
+    hopeLoanPayment: plan.monthlyPayment,
+    hopeLoanPayoffMonth: plan.hope.monthsToPayoff,
+    studentLoanBalances: loanBalances,
+    sales: sold.map((s) => ({ month: s.sale_month, valueToday: s.proceeds, toInvestments: plan.scenario === 'stocks_shares' })),
+    saleMode: 'sale-month',
+    formula: 'uniform',
+  })
+  const defaults: Knobs = {
+    investment_growth: numAssumption(a, 'investment_growth').toString(),
+    income_growth: numAssumption(a, 'income_growth').toString(),
+    inflation: numAssumption(a, 'inflation').toString(),
+    cash_buffer_months: numAssumption(a, 'cash_buffer_months').toString(),
+  }
+  return { years, plan, totals, planned, pensionMonthly, defaults }
+}
+
+const asRow = (y: WealthYear) => ({ year: y.year, nw: y.netWorth.toDecimalPlaces(0).toNumber(), real: y.realNetWorth.toDecimalPlaces(0).toNumber() })
+
+export function Wealth() {
+  const accounts = useAccounts()
+  const snapshots = useSnapshots()
+  const { rates, isLoading: ratesLoading, error: ratesError } = useRates()
+  const assumptionRows = useAssumptionRows()
+  const loans = useLoans()
+  const loanTxns = useLoanTransactions()
+  const sales = usePlannedSales()
+  const pots = usePensionPots()
+  const income = useIncomeSources()
+  const planLines = useBudgetPlanLines(budgetYearOf(today()))
+  const plannedInvestments = usePlannedInvestments()
+  const scenarios = useScenarios()
+  const save = useSaveScenario()
+  const del = useDeleteScenario()
+  const [knobs, setKnobs] = useState<Knobs | null>(null)
+  const [name, setName] = useState('')
+
+  const queries = [accounts, snapshots, assumptionRows, loans, loanTxns, sales, pots, income, planLines, plannedInvestments, scenarios]
+  const error = queries.find((q) => q.error)?.error ?? ratesError
+  if (queries.some((q) => q.isLoading) || ratesLoading) return <p>Loading…</p>
+  if (error) return <ErrorNote error={error} />
+
+  const year = budgetYearOf(today())
+  const monthSet = new Set(budgetMonths(year).map((m) => `${m}-01`))
+  let view: ReturnType<typeof computeWealth> | null = null
+  let failure: unknown = null
+  try {
+    view = computeWealth({
+      accounts: accounts.data ?? [],
+      snapshots: snapshots.data ?? [],
+      rates,
+      assumptionRows: assumptionRows.data ?? [],
+      loanList: loans.data ?? [],
+      loanTxns: loanTxns.data ?? [],
+      sales: sales.data ?? [],
+      pots: pots.data ?? [],
+      income: income.data ?? [],
+      planLines: planLines.data ?? [],
+      plannedInvestments: (plannedInvestments.data ?? []).filter((m) => monthSet.has(m.month)),
+      knobs,
+    })
+  } catch (e) {
+    failure = e
+  }
+  if (!view) {
+    return (
+      <div className="flex flex-col gap-4">
+        <h1 className="text-xl font-semibold">Wealth model</h1>
+        <ErrorNote error={failure} />
+      </div>
+    )
+  }
+
+  const { years, plan, totals, planned, pensionMonthly, defaults } = view
+  const shown = knobs ?? defaults
+  const set = (key: keyof Knobs, v: string) => setKnobs({ ...shown, [key]: v })
+  const saved = scenarios.data ?? []
+  const chart = years.map(asRow)
+  const nwByYear = Object.fromEntries(years.map((y) => [y.year, y.netWorth.toDecimalPlaces(0).toNumber()]))
+
+  return (
+    <div className="flex flex-col gap-4">
+      <h1 className="text-xl font-semibold">Wealth model</h1>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {[5, 10, 20, 30].map((y) => (
+          <Card key={y} className="p-4">
+            <p className="text-sm text-slate-600">Net worth in {y} years</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums">{formatGBP(years[y]!.netWorth)}</p>
+            <p className="text-xs text-slate-500">{formatGBP(years[y]!.realNetWorth)} in today&apos;s money</p>
+          </Card>
+        ))}
+      </div>
+
+      <Card>
+        <h2 className="mb-2 font-semibold">What if…</h2>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          {(
+            [
+              ['investment_growth', 'Investment growth (fraction, 0.10 = 10%)'],
+              ['income_growth', 'Income growth'],
+              ['inflation', 'Inflation'],
+              ['cash_buffer_months', 'Cash buffer (months)'],
+            ] as const
+          ).map(([key, label]) => (
+            <label key={key} className="flex flex-col gap-1 text-sm">
+              <span className="font-medium text-slate-700">{label}</span>
+              <Input inputMode="decimal" value={shown[key]} onChange={(e) => set(key, e.target.value)} />
+            </label>
+          ))}
+          <div className="flex items-end">
+            <Button variant="outline" disabled={knobs === null} onClick={() => setKnobs(null)}>
+              Reset to settings
+            </Button>
+          </div>
+        </div>
+        <p className="mt-2 text-xs text-slate-500">
+          Changing investment growth also changes pension growth in the projection (the workbook links them). Other rates and the budget come from Settings and the budget plan.
+        </p>
+        <form
+          className="mt-3 flex flex-wrap items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!name.trim()) return
+            save.mutate({ name: name.trim(), assumptions: { ...shown, saleScenario: plan.scenario }, results: { netWorth: nwByYear } }, { onSuccess: () => setName('') })
+          }}
+        >
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium text-slate-700">Save this projection as a scenario</span>
+            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Cautious 6% growth" className="w-72" />
+          </label>
+          <Button type="submit" disabled={!name.trim() || save.isPending}>
+            Save scenario
+          </Button>
+        </form>
+        <ErrorNote error={save.error ?? del.error} />
+      </Card>
+
+      <Card>
+        <h2 className="mb-2 font-semibold">Net worth over time</h2>
+        <div className="h-72" role="img" aria-label="Line chart of projected net worth, nominal and in today's money, over 30 years">
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={chart} margin={{ left: 8, right: 8 }}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey="year" tick={{ fontSize: 11 }} />
+              <YAxis tickFormatter={(v: number) => `£${(v / 1e6).toFixed(1)}m`} width={64} />
+              <Tooltip formatter={(v) => formatGBP(Number(v))} labelFormatter={(y) => `Year ${y}`} />
+              <Legend />
+              <Line type="monotone" dataKey="nw" name="Net worth" stroke="#0f172a" dot={false} />
+              <Line type="monotone" dataKey="real" name="In today's money" stroke="#15803d" dot={false} />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+        <p className="mt-2 text-xs text-slate-500">
+          Planned savings {formatGBP(totals.annualNetSavings)} a year (of which {formatGBP(planned)} invested), spending {formatGBP(totals.monthlyExpenses)} a month, pension contributions{' '}
+          {formatGBP(pensionMonthly)} a month. Cash is held at the buffer and the surplus is invested. Hope&apos;s loan clears in {plan.hope.monthsToPayoff} months and the freed-up payment
+          then goes to savings (the workbook dropped it after year 14). Planned asset sales {plan.scenario === 'debt_paydown' ? 'repay the loan' : 'are invested'}.
+        </p>
+      </Card>
+
+      <Card className="overflow-x-auto">
+        <table className="w-full min-w-[56rem] text-sm tabular-nums">
+          <thead>
+            <tr className="text-left text-slate-600">
+              <th className="py-1">Year</th>
+              {['Cash', 'Investments', 'Pensions', 'Home', 'Other property', 'Mortgage', 'Student loans', 'Net worth'].map((h) => (
+                <th key={h} className="py-1 text-right">
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {MILESTONES.map((m) => {
+              const y = years[m]!
+              return (
+                <tr key={m} className="border-t border-slate-100">
+                  <td className="py-1">{m === 0 ? 'Now' : m}</td>
+                  {[y.cash, y.investments, y.pensions, y.home, y.otherProperty, y.mortgage, y.studentLoans].map((v, idx) => (
+                    <td key={idx} className="py-1 text-right">
+                      {formatGBP(v)}
+                    </td>
+                  ))}
+                  <td className="py-1 text-right font-medium">{formatGBP(y.netWorth)}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </Card>
+
+      {saved.length > 0 && (
+        <Card className="overflow-x-auto">
+          <h2 className="mb-2 font-semibold">Saved scenarios</h2>
+          <table className="w-full min-w-[40rem] text-sm tabular-nums">
+            <thead>
+              <tr className="text-left text-slate-600">
+                <th className="py-1">Scenario</th>
+                {[5, 10, 20, 30].map((y) => (
+                  <th key={y} className="py-1 text-right">
+                    Year {y}
+                  </th>
+                ))}
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="border-t border-slate-100 font-medium">
+                <td className="py-1">This projection</td>
+                {[5, 10, 20, 30].map((y) => (
+                  <td key={y} className="py-1 text-right">
+                    {formatGBP(nwByYear[y] ?? 0)}
+                  </td>
+                ))}
+                <td />
+              </tr>
+              {saved.map((s) => {
+                const nw = ((s.results as { netWorth?: Record<string, number> } | null)?.netWorth ?? {}) as Record<string, number>
+                return (
+                  <tr key={s.id} className="border-t border-slate-100">
+                    <td className="py-1">
+                      {s.name}
+                      <span className="block text-xs text-slate-500">{summarise(s.assumptions)}</span>
+                    </td>
+                    {[5, 10, 20, 30].map((y) => (
+                      <td key={y} className="py-1 text-right">
+                        {nw[String(y)] !== undefined ? formatGBP(nw[String(y)]!) : '—'}
+                        {nw[String(y)] !== undefined && <span className="block text-xs text-slate-500">{diff(nw[String(y)]!, nwByYear[y] ?? 0)}</span>}
+                      </td>
+                    ))}
+                    <td className="py-1 text-right">
+                      <Button size="sm" variant="ghost" onClick={() => del.mutate(s.id)}>
+                        Delete
+                      </Button>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+          <p className="mt-2 text-xs text-slate-500">Small differences under each saved figure are against this projection. A scenario keeps the results it was saved with, not the inputs of today.</p>
+        </Card>
+      )}
+    </div>
+  )
+}
+
+function diff(saved: number, current: number): string {
+  const d = saved - current
+  return d === 0 ? 'same' : `${d > 0 ? '+' : '−'}${formatGBP(Math.abs(d))}`
+}
+
+function summarise(a: unknown): string {
+  const o = (a ?? {}) as Record<string, string>
+  const parts = [
+    o.investment_growth && `invest ${(Number(o.investment_growth) * 100).toFixed(1)}%`,
+    o.income_growth && `income ${(Number(o.income_growth) * 100).toFixed(1)}%`,
+    o.inflation && `inflation ${(Number(o.inflation) * 100).toFixed(1)}%`,
+    o.cash_buffer_months && `buffer ${o.cash_buffer_months}m`,
+  ].filter(Boolean)
+  return parts.join(', ')
+}

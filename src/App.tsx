@@ -6,7 +6,12 @@ import { Accounts } from '@/pages/Accounts'
 import { Budget } from '@/pages/Budget'
 import { Dashboard } from '@/pages/Dashboard'
 import { Fx } from '@/pages/Fx'
+import { IncomeTax } from '@/pages/IncomeTax'
 import { Investments } from '@/pages/Investments'
+import { Pensions } from '@/pages/Pensions'
+import { Settings } from '@/pages/Settings'
+import { StudentLoans } from '@/pages/StudentLoans'
+import { Wealth } from '@/pages/Wealth'
 import { Login } from '@/pages/Login'
 import { Transactions } from '@/pages/Transactions'
 import { Placeholder } from '@/pages/Placeholder'
@@ -29,7 +34,7 @@ const phases: Record<string, number> = {
 }
 
 // Screens built so far; the rest render a placeholder.
-const live = new Set(['/', '/accounts', '/fx', '/investments', '/transactions', '/budget'])
+const live = new Set(['/', '/accounts', '/fx', '/investments', '/transactions', '/budget', '/income-tax', '/pensions', '/student-loans', '/wealth', '/settings'])
 
 function Protected() {
   const { session, loading } = useAuth()
@@ -51,6 +56,11 @@ export default function App() {
               <Route path="/investments" element={<Investments />} />
               <Route path="/transactions" element={<Transactions />} />
               <Route path="/budget" element={<Budget />} />
+              <Route path="/income-tax" element={<IncomeTax />} />
+              <Route path="/pensions" element={<Pensions />} />
+              <Route path="/student-loans" element={<StudentLoans />} />
+              <Route path="/wealth" element={<Wealth />} />
+              <Route path="/settings" element={<Settings />} />
               {navItems
                 .filter(([path]) => !live.has(path))
                 .map(([path, title]) => (

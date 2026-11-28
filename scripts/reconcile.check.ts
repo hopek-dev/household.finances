@@ -26,8 +26,11 @@ describe.skipIf(!url || !key)('workbook reconciliation', async () => {
       by_owner: Record<string, { assets: number; liabilities: number }>
       budget_plan_income?: number
       budget_plan_expenses?: number
+      loan_balances_usd?: Record<string, number>
+      planned_investments_total?: number
     }
     budget?: { budget_year: number }
+    planning?: { loans: { loan_id: string; name: string }[]; loan_transactions: { loan_id: string }[]; planned_investments: { amount: number }[] }
   }
   const admin = createClient(url!, key!, { auth: { persistSession: false } })
   const [acc, snap, fx] = await Promise.all([
@@ -72,6 +75,27 @@ describe.skipIf(!url || !key)('workbook reconciliation', async () => {
     const total = (k: string) => plans.data!.filter((p) => kind.get(p.category_id) === k).reduce((a, p) => a + Number(p.plan_annual), 0)
     near(total('income'), extract.golden.budget_plan_income)
     near(total('expense'), extract.golden.budget_plan_expenses!)
+  })
+
+  it('has the workbook loan ledger and balances (Loan Actuals!E5:E6)', async () => {
+    if (!extract.planning || !extract.golden.loan_balances_usd) return
+    const { data: loans, error } = await admin.from('loans').select('id, name')
+    if (error) throw new Error(error.message)
+    const txns = await admin.from('loan_transactions').select('loan_id, total')
+    if (txns.error) throw new Error(txns.error.message)
+    expect(txns.data!.length).toBe(extract.planning.loan_transactions.length)
+    for (const l of extract.planning.loans) {
+      const id = loans!.find((x) => x.name === l.name)!.id
+      const balance = txns.data!.filter((t) => t.loan_id === id).reduce((a, t) => a + Number(t.total), 0)
+      near(balance, extract.golden.loan_balances_usd[l.loan_id]!)
+    }
+  })
+
+  it('has the workbook planned investments (Budget!B63)', async () => {
+    if (!extract.planning || extract.golden.planned_investments_total === undefined) return
+    const { data, error } = await admin.from('planned_investments').select('amount')
+    if (error) throw new Error(error.message)
+    near(data!.reduce((a, r) => a + Number(r.amount), 0), extract.golden.planned_investments_total)
   })
 
   it('matches the by-owner table once the CFD account counts as Joint (D9)', () => {

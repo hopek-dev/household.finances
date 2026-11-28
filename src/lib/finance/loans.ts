@@ -18,8 +18,10 @@ export interface HopeLoanInput {
   loan2: MoneyInput
   annualRate: MoneyInput
   monthlyPayment: MoneyInput
-  /** Lump sum paid in the 12th, 24th, ... month (the May lump). */
+  /** Lump sum paid every 12 months from `firstLumpMonth` (the May lump). */
   annualLump: MoneyInput
+  /** Schedule month of the first lump; the workbook's schedule starts in June, so its first May is month 12. Default 12. */
+  firstLumpMonth?: number
   sales?: AssetSale[]
   /** After the last sale, scenario "Debt Paydown" drops to these per-loan payments. */
   paymentAfterSales?: { loan1: MoneyInput; loan2: MoneyInput }
@@ -67,6 +69,7 @@ export function amortiseHopeLoan(input: HopeLoanInput): HopeLoanResult {
   const lastSale = sales.reduce((m, s) => Math.max(m, s.month), 0)
   const debtPaydown = sales.some((s) => s.toLoan) && input.paymentAfterSales !== undefined
   const horizon = input.months ?? 120
+  const firstLump = input.firstLumpMonth ?? 12
 
   const loans: LoanState[] = [
     { open: loan1, share: loan1.div(total), interest: money(0), principal: money(0), closing: loan1 },
@@ -77,7 +80,7 @@ export function amortiseHopeLoan(input: HopeLoanInput): HopeLoanResult {
   let loan2Interest = money(0)
 
   for (let t = 1; t <= horizon; t++) {
-    const isMay = t % 12 === 0
+    const isMay = t >= firstLump && (t - firstLump) % 12 === 0
     loans.forEach((l, idx) => {
       const o = l.closing
       const lump = isMay ? l.share.times(input.annualLump) : money(0)
@@ -215,14 +218,22 @@ export function payoffScenarios(input: {
   currentLump: MoneyInput
   /** Lumps tried in scenarios B, D and E. */
   lumps?: [MoneyInput, MoneyInput, MoneyInput]
+  /** Month of the first lump (default 12, as the workbook); later lumps follow every 12 months. */
+  firstLumpMonth?: number
 }): PayoffScenarios {
   const B = money(input.balance)
   const n = input.targetMonths
   const i = money(input.annualRate).div(12)
   const annuity = money(1).minus(i.plus(1).pow(-n)).div(i)
+  const first = input.firstLumpMonth ?? 12
   let discountedLumpYears = money(0)
-  for (let k = 1; k <= 10; k++) if (12 * k <= n) discountedLumpYears = discountedLumpYears.plus(i.plus(1).pow(-12 * k))
-  const lumpCount = Math.floor(n / 12)
+  let lumpCount = 0
+  for (let k = 1; k <= 10; k++) {
+    const month = first + 12 * (k - 1)
+    if (month > n) break
+    discountedLumpYears = discountedLumpYears.plus(i.plus(1).pow(-month))
+    lumpCount++
+  }
   const [lb, ld, le] = (input.lumps ?? [5000, 10000, 15000]).map((l) => money(l)) as [Decimal, Decimal, Decimal]
 
   const make = (monthly: Decimal, lump: Decimal): PayoffScenario => {

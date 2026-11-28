@@ -1,0 +1,76 @@
+import Decimal from 'decimal.js'
+import { money, type MoneyInput } from '@/lib/money'
+import { amortiseHopeLoan, amortiseVanessaLoan, type AssetSale, type HopeLoanResult, type VanessaLoanResult } from './loans'
+import { numAssumption, scheduleStartMonth } from './model'
+
+export interface LoanPlanInput {
+  /** Hope's two UAS loans in pounds (USD balance x the USD rate). */
+  hopeLoan1Gbp: MoneyInput
+  hopeLoan2Gbp: MoneyInput
+  /** Vanessa's balance in pounds, or null when she has no loan account. */
+  vanessaGbp: MoneyInput | null
+  assumptions: Map<string, Decimal | string>
+  /** Planned asset sales (proceeds in pounds, month = schedule month); only used when the scenario is debt paydown. */
+  sales: { proceeds: MoneyInput; sale_month: number }[]
+  /** Today, YYYY-MM-DD: schedules start the following month. */
+  today: string
+  /** Hope's rate override (for what-ifs); defaults to the hope_loan_rate assumption. */
+  hopeRate?: MoneyInput
+}
+
+export interface LoanPlan {
+  /** First schedule month, YYYY-MM. */
+  start: string
+  /** Schedule month in which the first May lump falls. */
+  firstLumpMonth: number
+  scenario: 'debt_paydown' | 'stocks_shares'
+  monthlyPayment: Decimal
+  annualLump: Decimal
+  rate: Decimal
+  hope: HopeLoanResult
+  vanessa: VanessaLoanResult | null
+}
+
+/** The Hope and Vanessa loan schedules as the workbook's Student Loan Analysis tab builds them, with the lump aligned to May. */
+export function loanPlan(i: LoanPlanInput): LoanPlan {
+  const a = i.assumptions
+  const start = scheduleStartMonth(i.today)
+  const firstLumpMonth = ((5 - Number(start.slice(5, 7)) + 12) % 12) + 1
+  const scenario = a.get('asset_sale_scenario') === 'debt_paydown' ? 'debt_paydown' : 'stocks_shares'
+  const sales: AssetSale[] =
+    scenario === 'debt_paydown' ? i.sales.filter((s) => money(s.proceeds).gt(0)).map((s) => ({ month: s.sale_month, proceeds: s.proceeds, toLoan: true })) : []
+  const monthlyPayment = numAssumption(a, 'hope_loan_monthly_payment')
+  const annualLump = numAssumption(a, 'hope_loan_annual_lump')
+  const rate = i.hopeRate !== undefined ? money(i.hopeRate) : numAssumption(a, 'hope_loan_rate')
+
+  const hope = amortiseHopeLoan({
+    loan1: i.hopeLoan1Gbp,
+    loan2: i.hopeLoan2Gbp,
+    annualRate: rate,
+    monthlyPayment,
+    annualLump,
+    firstLumpMonth,
+    sales,
+    paymentAfterSales: { loan1: numAssumption(a, 'loan1_payment_after_sales'), loan2: numAssumption(a, 'loan2_payment_after_sales') },
+    months: 240,
+  })
+  const vanessa =
+    i.vanessaGbp !== null && money(i.vanessaGbp).gt(0)
+      ? amortiseVanessaLoan({
+          balance: i.vanessaGbp,
+          annualRate: numAssumption(a, 'vanessa_loan_rate'),
+          monthlyPayment: numAssumption(a, 'vanessa_loan_monthly_payment'),
+          hopeClosing: hope.months.map((m) => m.closing),
+        })
+      : null
+  return { start, firstLumpMonth, scenario, monthlyPayment, annualLump, rate, hope, vanessa }
+}
+
+/** Combined student-loan balance at the end of each model year (0 = today), for the wealth model. */
+export function studentLoanYearEnds(plan: LoanPlan, years: number): Decimal[] {
+  return Array.from({ length: years + 1 }, (_, y) => {
+    const h = plan.hope.yearEndBalances[y] ?? money(0)
+    const v = plan.vanessa ? (plan.vanessa.yearEndBalances[Math.min(y, plan.vanessa.yearEndBalances.length - 1)] ?? money(0)) : money(0)
+    return h.plus(v)
+  })
+}

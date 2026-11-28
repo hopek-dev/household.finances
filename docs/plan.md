@@ -27,8 +27,8 @@ Wedding is excluded: no wedding tables, screens or import. The budget category "
 2. Finance library ported with unit tests against workbook values. **Done.**
 3. Accounts, manual balances, FX, dashboard, workbook import and reconciliation. **Done.**
 4. Trading 212 (multi-account) and Investments screen. **Done.**
-5. Monzo (multi-user, multi-account), transactions, rules, budget actuals. **Done, awaiting review.**
-6. Pensions, wealth model, tax, student loans, loan CSV import, GBPUSD tool.
+5. Monzo (multi-user, multi-account), transactions, rules, budget actuals. **Done.**
+6. Pensions, wealth model, tax, student loans, loan CSV import, GBPUSD tool, settings. **Done, awaiting review.**
 7. Polish: responsive, loading/error/empty states, accessibility, export.
 
 ## Known Phase 1 limitations
@@ -73,3 +73,12 @@ Wedding is excluded: no wedding tables, screens or import. The budget category "
 - Workbook import creates placeholder cash accounts that a live Monzo sync duplicates; the Accounts page warns until they are archived. Reconciliation only compares the workbook's own accounts.
 - Tested against a local mock (OAuth, one-shot refresh, newest-first transactions, 240 transactions in one day to force window splitting) plus a browser end-to-end run. Not run against the real Monzo API.
 - Known limits: no time budget on a very large first import (a multi-year history inside the function's time limit is untested); a failed account keeps the connection cursor back so the next run retries from the old point.
+
+## Phase 6 notes
+- **Screens:** Income & Tax (one sacrifice-aware calculation, D1), Pensions (editable contributions, employer % of base salary, D8), Student Loans (ledger balances, 12-month implied APR per loan, balance-weighted rate with a one-click "use the ledger rate", Hope and Vanessa schedules, five payoff scenarios, CSV import), Wealth Model (30-year projection, what-ifs, saved scenarios compared against the current projection, replacing the workbook's pasted baseline, D11), FX (GBPUSD forward tool with the live spot as default, D5), Settings (assumptions with dated history, planned asset sales, read-only allowed list).
+- **Shared logic:** `loanPlan` builds the loan schedules used by both Student Loans and the wealth model, so the two cannot disagree; `model.ts` turns database rows into model inputs. Both are tested, `loanPlan` against the workbook's 48 months and 10,405.24 interest.
+- **Schedules start next month**, not the workbook's hard-coded June 2026, and the "May lump" is aligned to May whatever the start month (`firstLumpMonth`). The scenario formulas take the same first-lump month. Results therefore differ from the workbook's cached schedule from the moment the date moves on; the library tests pin the workbook values with a June start.
+- **Wealth model defaults:** uniform formula (D3), asset sales removed at sale-month value (D4), sale proceeds routed by the single `asset_sale_scenario` assumption (the per-sale allocation column is not used). Savings, spending and planned investments come from the budget plan; with the D14 correction annual net savings is 29,501.14 rather than the workbook's 29,633.14, and the wealth model starts from live accounts (including any Monzo and Trading 212 accounts), so its numbers will not equal the workbook's cached rows; the library tests assert that parity (years 1-14 exactly, 15-30 under the legacy flag).
+- **New finding D14** (TV Licence plan cell hard-coded to 0); workbook import and reconciliation now include income, pensions, loans, the full UAS ledger (balances 64,936.19 and 66,708.86 USD) and planned investments (20,119.04).
+- **Not built, by design:** the workbook's FX-aware Hope view (the GBPUSD tool covers the conversion question); editing planned investments and the income growth block (replaced by the wealth model and scenarios).
+- **Needs from you:** a real UAS Connect CSV export (or its header row) to confirm the import mapping; Vanessa's provider, retirement age and employer pension % (still the workbook's placeholders).

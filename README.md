@@ -2,7 +2,7 @@
 
 Private React + Supabase app for two users (Hope and Vanessa) replacing the 18-tab Excel workbook. Base currency GBP, UK tax year, UK English.
 
-Status: **Phase 5** (Monzo, transactions, rules and the budget; earlier phases are the scaffold, schema, finance library, accounts, FX, dashboard, workbook import and Trading 212). See [docs/plan.md](docs/plan.md) for the phases and [docs/workbook-logic.md](docs/workbook-logic.md) for every calculation being ported.
+Status: **Phase 6** (income and tax, pensions, student loans, wealth model, GBPUSD tool and settings; earlier phases are the scaffold, schema, finance library, accounts, FX, dashboard, workbook import, Trading 212, Monzo and the budget). See [docs/plan.md](docs/plan.md) for the phases and [docs/workbook-logic.md](docs/workbook-logic.md) for every calculation being ported.
 
 ## Setup
 
@@ -53,7 +53,7 @@ SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... node scripts/import_workbook.ts r
 SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... npm run reconcile
 ```
 
-The last argument is the date to stamp the imported balances with (default: today). The import is idempotent. It loads accounts, FX rates, balances, the budget plan and the typed monthly actuals for completed months (as overrides); income, pensions and loans arrive with the phases that use them. `npm run reconcile` recomputes net worth, assets, liabilities, investable, illiquid and the by-owner split with the app's own finance library and fails if any differs from the workbook by more than 1p. The by-owner check expects the CFD account (£740) under Joint (see D9 in the workbook notes).
+The last argument is the date to stamp the imported balances with (default: today). The import is idempotent. It loads accounts, FX rates, balances, the budget plan and the typed monthly actuals for completed months (as overrides); plus income, pensions, the UAS loans with their 485-row ledger, the GBPUSD inputs, planned asset sales and planned investments. `npm run reconcile` recomputes net worth, assets, liabilities, investable, illiquid and the by-owner split with the app's own finance library and fails if any differs from the workbook by more than 1p. The by-owner check expects the CFD account (£740) under Joint (see D9 in the workbook notes).
 
 ### Signed-in end-to-end tests
 
@@ -64,6 +64,10 @@ E2E_LOCAL_STACK=1 LOCAL_SUPABASE_PUBLISHABLE_KEY=<supabase status -o env | grep 
 ```
 
 They use their own dev server on port 5174 pointed at the local stack, so a dev server on 5173 (for example one using a hosted project) is left alone. Sign-in reads the magic link from Mailpit.
+
+### Loan transactions (CSV)
+
+Student loans > Import loan transactions takes a CSV with the workbook's columns: `Date, LoanID, Description, Principal, Interest, Fees` (`Total` optional). Dates are `YYYY-MM-DD` or `DD/MM/YYYY`; repayments are negative principal; `LoanID` is `Loan 1` / `Loan 2` or the full loan name. Bad lines are listed with their line numbers and nothing is guessed. Rows already stored (same loan, date, description and amounts) are skipped, so overlapping exports are safe. I have not seen a raw UAS Connect export, only the workbook's own table, so if your downloads use other headers, send me one and I will add a mapping.
 
 ### Connect Trading 212
 

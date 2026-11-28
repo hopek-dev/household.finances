@@ -11,6 +11,16 @@ import { createClient } from '@supabase/supabase-js'
 interface Extract {
   accounts: { name: string; owner: string; type: string; currency: string; native: number; source: string; notes: string | null }[]
   fx: { currency: string; rate_to_gbp: number; as_of: string | null; source: string | null }[]
+  planning?: {
+    income_sources: { person: string; source: string; type: string; gross_annual: number; salary_sacrifice_monthly: number; bonus_sacrifice_annual: number; pay_month: number | null }[]
+    pensions: { account: string; owner: string; provider: string | null; your_monthly: number; employer_monthly: number; employer_pct_of_base: number | null; years_to_retirement: number }[]
+    loans: { loan_id: string; name: string; open_date: string; opening_balance: number }[]
+    loan_transactions: { date: string; loan_id: string; description: string; principal: number; interest: number; fees: number }[]
+    fx_curve: { spot: number; valuation_date: string; direction: string; amount_per_month: number; first_month: number; last_month: number }
+    zero_rates: { tenor: string; years: number; gbp_rate: number; usd_rate: number; notes: string | null }[]
+    asset_sales: { asset: string; account: string; proceeds: number; sale_month: number; allocation: string }[]
+    planned_investments: { month: string; amount: number }[]
+  }
   budget?: { budget_year: number; lines: { category: string; kind: string; plan_annual: number; actuals: Record<string, number> }[] }
 }
 
@@ -108,7 +118,53 @@ try {
     console.log(`Imported ${plans.length} budget lines and ${overrides.length} monthly actuals.`)
   }
 
-  const rows = fxRows.length + accRows.length + snaps.length + budgetRows
+  // Income, pensions, loans and the GBPUSD tool inputs.
+  let planningRows = 0
+  const pl = extract.planning
+  if (pl) {
+    const accountId = new Map(acc.data!.map((a) => [a.name, a.id]))
+    const need = (name: string) => {
+      const id = accountId.get(name)
+      if (!id) throw new Error(`Account "${name}" not found`)
+      return id
+    }
+    const run = async (what: string, q: PromiseLike<{ error: { message: string } | null }>) => fail(what, (await q).error)
+
+    await run('income_sources', admin.from('income_sources').upsert(
+      pl.income_sources.map((i) => ({ household_id, ...i, type: i.type as 'salary', person: i.person as 'Hope' })),
+      { onConflict: 'household_id,person,source,type' }))
+
+    await run('pension_pots', admin.from('pension_pots').upsert(
+      pl.pensions.map((p) => ({
+        household_id, account_id: need(p.account), owner: p.owner as 'Hope', provider: p.provider?.includes('Placeholder') ? null : p.provider,
+        your_monthly: p.your_monthly, employer_monthly: p.employer_monthly, employer_pct_of_base: p.employer_pct_of_base,
+        years_to_retirement: p.years_to_retirement,
+      })),
+      { onConflict: 'account_id' }))
+
+    const loanRes = await admin.from('loans').upsert(
+      pl.loans.map((l) => ({ household_id, name: l.name, owner: 'Hope' as const, currency: 'USD', opening_balance: l.opening_balance, open_date: l.open_date, account_id: accountId.get('Hope Student Loan') ?? null })),
+      { onConflict: 'household_id,name' }).select('id, name')
+    fail('loans', loanRes.error)
+    const loanOf = new Map(pl.loans.map((l) => [l.loan_id, loanRes.data!.find((x) => x.name === l.name)!.id]))
+    for (let i = 0; i < pl.loan_transactions.length; i += 500) {
+      await run('loan_transactions', admin.from('loan_transactions').upsert(
+        pl.loan_transactions.slice(i, i + 500).map((t) => ({ household_id, loan_id: loanOf.get(t.loan_id)!, date: t.date, description: t.description, principal: t.principal, interest: t.interest, fees: t.fees })),
+        { onConflict: 'loan_id,date,description,principal,interest,fees', ignoreDuplicates: true }))
+    }
+
+    await run('fx_curve_inputs', admin.from('fx_curve_inputs').update({ ...pl.fx_curve }).eq('household_id', household_id))
+    await run('zero_rates', admin.from('zero_rates').upsert(pl.zero_rates.map((z) => ({ household_id, ...z })), { onConflict: 'household_id,years' }))
+    // No natural key: replace the household's planned sales with the workbook's.
+    await run('planned_asset_sales (clear)', admin.from('planned_asset_sales').delete().eq('household_id', household_id))
+    await run('planned_asset_sales', admin.from('planned_asset_sales').insert(
+      pl.asset_sales.map((a) => ({ household_id, asset: a.asset, account_id: accountId.get(a.account) ?? null, proceeds: a.proceeds, sale_month: a.sale_month, allocation: a.allocation as 'stocks_shares' }))))
+    await run('planned_investments', admin.from('planned_investments').upsert(pl.planned_investments.map((m) => ({ household_id, ...m })), { onConflict: 'household_id,month' }))
+    planningRows = pl.income_sources.length + pl.pensions.length + pl.loans.length + pl.loan_transactions.length + pl.zero_rates.length + pl.asset_sales.length + pl.planned_investments.length
+    console.log(`Imported planning data: ${pl.loan_transactions.length} loan transactions, ${pl.pensions.length} pensions, ${pl.income_sources.length} income sources.`)
+  }
+
+  const rows = fxRows.length + accRows.length + snaps.length + budgetRows + planningRows
   await admin.from('sync_runs').update({ status: 'ok', rows, finished_at: new Date().toISOString() }).eq('id', run!.id)
   console.log(`Imported ${accRows.length} accounts, ${fxRows.length} FX rates, ${snaps.length} balances (snapshot ${snapshotDate}).`)
 } catch (e) {
