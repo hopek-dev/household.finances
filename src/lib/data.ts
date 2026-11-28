@@ -408,3 +408,118 @@ export const useDeleteScenario = () => useInvalidating<string>(['scenarios'], as
 
 export const useAllowedEmails = () =>
   useQuery({ queryKey: ['allowed-emails'], queryFn: async () => unwrap(await supabase.from('allowed_emails').select('email, display_name, created_at').order('display_name')) })
+
+// ------------------------------------------------------------------ statement uploads
+export const useStatementSources = () =>
+  useQuery({ queryKey: ['statement-sources'], queryFn: async () => unwrap(await supabase.from('statement_sources').select('*').order('name')) })
+
+export const useStatementImports = () =>
+  useQuery({
+    queryKey: ['statement-imports'],
+    queryFn: async () => unwrap(await supabase.from('statement_imports').select('*').order('imported_at', { ascending: false }).limit(30)),
+  })
+
+/** A new card or statement-fed account: creates the account (a card is a liability) and its statement source. */
+export const useAddStatementSource = () => {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { name: string; kind: 'credit_card' | 'wise' | 'bank'; owner: 'Hope' | 'Vanessa' | 'Joint'; currency: string }) => {
+      const { data: account, error } = await supabase
+        .from('accounts')
+        .insert({ name: v.name, owner: v.owner, type: v.kind === 'credit_card' ? 'liability' : 'cash', currency: v.currency, provider: v.kind === 'wise' ? 'Wise' : null, source: 'manual' })
+        .select('id')
+        .single()
+      if (error || !account) throw new Error(error?.message ?? 'Could not create the account')
+      return unwrap(await supabase.from('statement_sources').insert({ account_id: account.id, name: v.name, kind: v.kind }).select().single())
+    },
+    onSuccess: () => Promise.all(['statement-sources', 'accounts'].map((k) => qc.invalidateQueries({ queryKey: [k] }))),
+  })
+}
+
+export const useSaveMapping = () =>
+  useInvalidating<{ id: string; mapping: NonNullable<Json> }>(['statement-sources'], async ({ id, mapping }) =>
+    unwrap(await supabase.from('statement_sources').update({ mapping }).eq('id', id).select().single()),
+  )
+
+/** external_ids of statement transactions already stored for an account in a date range. */
+export async function existingStatementIds(accountId: string, from: string, to: string): Promise<Set<string>> {
+  const ids = new Set<string>()
+  for (let offset = 0; ; offset += 1000) {
+    const page = unwrap(
+      await supabase
+        .from('transactions')
+        .select('external_id')
+        .eq('account_id', accountId)
+        .eq('source', 'statement')
+        .gte('date', from)
+        .lte('date', to)
+        .order('external_id')
+        .range(offset, offset + 999),
+    )
+    for (const r of page) ids.add(r.external_id)
+    if (page.length < 1000) break
+  }
+  return ids
+}
+
+export interface StatementImportInput {
+  sourceId: string
+  accountId: string
+  fileName: string
+  fileHash: string
+  /** Rows not yet stored, already categorised. */
+  rows: { external_id: string; date: string; amount: number; currency: string; description: string; category_id: string | null; is_transfer: boolean }[]
+  totalRows: number
+  periodStart: string | null
+  periodEnd: string | null
+  /** Balance to record on the period end date (amount owed for a card), if given. */
+  closingBalance: number | null
+  fxRateToGbp: number
+  accountCurrency: string
+}
+
+export const useImportStatement = () => {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (i: StatementImportInput) => {
+      for (let n = 0; n < i.rows.length; n += 500) {
+        unwrap(
+          await supabase
+            .from('transactions')
+            .insert(i.rows.slice(n, n + 500).map((r) => ({ ...r, account_id: i.accountId, source: 'statement' })))
+            .select('id'),
+        )
+      }
+      if (i.closingBalance !== null && i.periodEnd) {
+        unwrap(
+          await supabase
+            .from('balance_snapshots')
+            .upsert(
+              { account_id: i.accountId, as_of_date: i.periodEnd, native_value: i.closingBalance, fx_rate_to_gbp: i.fxRateToGbp, source: 'statement' },
+              { onConflict: 'account_id,as_of_date' },
+            )
+            .select('id')
+            .single(),
+        )
+      }
+      return unwrap(
+        await supabase
+          .from('statement_imports')
+          .insert({
+            source_id: i.sourceId,
+            file_name: i.fileName,
+            file_hash: i.fileHash,
+            row_count: i.totalRows,
+            inserted_count: i.rows.length,
+            skipped_count: i.totalRows - i.rows.length,
+            period_start: i.periodStart,
+            period_end: i.periodEnd,
+            closing_balance: i.closingBalance,
+          })
+          .select()
+          .single(),
+      )
+    },
+    onSuccess: () => Promise.all(['statement-imports', 'transactions', 'budget-transactions', 'snapshots', 'accounts'].map((k) => qc.invalidateQueries({ queryKey: [k] }))),
+  })
+}

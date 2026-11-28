@@ -1,7 +1,7 @@
 -- pgTAP: RLS isolates households, blocks anon, and every public table has RLS on.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(27);
+select plan(29);
 
 -- two households; each has one allowed email, and signing up adds the member automatically
 insert into public.households (id, name) values
@@ -36,6 +36,8 @@ select is((select count(*)::int from public.household_members where user_id = '0
 insert into public.accounts (household_id, name, owner, type) values
   ('10000000-0000-0000-0000-00000000000a', 'A cash', 'Hope', 'cash'),
   ('10000000-0000-0000-0000-00000000000b', 'B cash', 'Hope', 'cash');
+insert into public.statement_sources (household_id, account_id, name, kind)
+  select household_id, id, name || ' statements', 'bank' from public.accounts where name in ('A cash', 'B cash');
 insert into public.connections (id, household_id, provider, label, owner, api_key_secret_id, api_secret_secret_id) values
   ('20000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-00000000000a', 'trading212', 'A conn', 'Hope', gen_random_uuid(), gen_random_uuid()),
   ('20000000-0000-0000-0000-00000000000b', '10000000-0000-0000-0000-00000000000b', 'trading212', 'B conn', 'Hope', gen_random_uuid(), gen_random_uuid());
@@ -78,6 +80,11 @@ select throws_ok($$select * from public.connections$$, '42501', null, 'select * 
 select throws_ok($$delete from public.positions$$, '42501', null, 'clients cannot write positions');
 select throws_ok($$select * from public.get_connection_credentials('20000000-0000-0000-0000-00000000000a')$$, '42501', null,
   'clients cannot read credentials');
+
+-- Statement uploads: sources and import history are household-scoped
+select is((select count(*)::int from public.statement_sources), 1, 'A sees only their own statement sources');
+select throws_ok($$insert into public.statement_sources (household_id, account_id, name) select '10000000-0000-0000-0000-00000000000b', id, 'sneaky' from public.accounts where name = 'A cash'$$,
+  '42501', null, 'A cannot add a statement source to household B');
 
 -- Monzo: OAuth state and token functions are service-role only; rules need a target
 select throws_ok($$select * from public.oauth_states$$, '42501', null, 'clients cannot read OAuth state');

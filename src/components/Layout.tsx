@@ -8,6 +8,7 @@ export const navItems = [
   ['/accounts', 'Accounts'],
   ['/investments', 'Investments'],
   ['/transactions', 'Transactions'],
+  ['/statements', 'Statements'],
   ['/budget', 'Budget'],
   ['/income-tax', 'Income & Tax'],
   ['/pensions', 'Pensions'],

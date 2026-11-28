@@ -204,3 +204,68 @@ test('settings and the GBPUSD tool', async ({ page }) => {
   await expect(page.getByText('60,000.00')).toBeVisible() // 60 months x 1,000
   await expect(page.getByText(/79,517\.\d\d/)).toBeVisible() // workbook: 79,517.50 at spot 1.35
 })
+
+test('statements: upload several card and Wise files at once, skip overlaps, record the balance', async ({ page }) => {
+  await signIn(page)
+  const ts = Date.now()
+  const names = { a: `E2E Card A ${ts}`, b: `E2E Card B ${ts}`, w: `E2E Wise EUR ${ts}` }
+  const file = (n: string) => `${n.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`
+  await page.getByRole('link', { name: 'Statements' }).click()
+
+  const add = async (name: string, kind: string, currency: string) => {
+    await page.getByRole('textbox', { name: 'Name' }).fill(name)
+    await page.getByLabel('Type').selectOption(kind)
+    await page.getByLabel('Currency').fill(currency)
+    await page.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(page.getByRole('list', { name: 'Your cards and accounts' }).getByText(name)).toBeVisible()
+  }
+  await add(names.a, 'credit_card', 'GBP')
+  await add(names.b, 'credit_card', 'GBP')
+  await add(names.w, 'wise', 'EUR')
+
+  const csvA = ['Statement for card ending 1234', 'Date,Description,Amount', '05 Nov 2026,TESCO STORES 3412,23.45', '06 Nov 2026,AMAZON UK,"1,019.99"', '06 Nov 2026,PAYMENT RECEIVED - THANK YOU,-500.00', '07 Nov 2026,COFFEE,3.20', '07 Nov 2026,COFFEE,3.20'].join('\n')
+  const csvB = ['Date,Details,Paid out,Paid in,Balance', '01/11/2026,RENT SHARE,800.00,,1200.00', '03/11/2026,REFUND,,25.00,1225.00'].join('\n')
+  const csvW = ['ID,Date,Amount,Currency,Description,Running Balance', `CARD-${ts},2026-11-02 10:00:00,-12.50,EUR,Cafe,87.50`, `TRANSFER-${ts},2026-11-03 09:00:00,100.00,EUR,Top up,187.50`].join('\n')
+  const upload = (items: [string, string][]) =>
+    page.getByLabel('Statement files').setInputFiles(items.map(([n, body]) => ({ name: file(n), mimeType: 'text/csv', buffer: Buffer.from(body) })))
+  const card = (n: string) => page.getByRole('heading', { name: file(n) }).locator('xpath=ancestor::div[contains(@class,"rounded-lg")][1]')
+
+  await upload([[names.a, csvA], [names.b, csvB], [names.w, csvW]])
+  // Each file picked its account from the file name.
+  await expect(card(names.a).getByLabel(`Account for ${file(names.a)}`)).not.toHaveValue('')
+  await expect(card(names.b).getByText(/2 transactions, 2026-11-01 to 2026-11-03/)).toBeVisible()
+  await expect(card(names.w).getByText(/2 transactions, 2026-11-02 to 2026-11-03/)).toBeVisible()
+
+  // Card A shows purchases as positive numbers: flip them, and record what is owed at statement end.
+  await card(names.a).getByLabel('Purchases are shown as positive numbers').check()
+  await expect(card(names.a).getByText(/5 transactions, 2026-11-05 to 2026-11-07/)).toBeVisible()
+  await card(names.a).getByLabel('Closing balance').fill('1043.64')
+  await expect(card(names.a).getByText(/5 new, 0 already stored/)).toBeVisible()
+
+  await page.getByRole('button', { name: 'Import all ready files' }).click()
+  await expect(page.getByText(new RegExp(`${file(names.a)}: 5 new, 0 already stored`))).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText(new RegExp(`${file(names.b)}: 2 new`))).toBeVisible()
+  await expect(page.getByText(new RegExp(`${file(names.w)}: 2 new`))).toBeVisible()
+
+  // The same statement again adds nothing and is recognised as a repeat.
+  await page.getByRole('button', { name: 'Clear files' }).click().catch(() => undefined)
+  await upload([[names.a, csvA]])
+  await expect(page.getByText(/This exact file was imported before/)).toBeVisible()
+  await expect(page.getByText(/0 new, 5 already stored/)).toBeVisible()
+
+  // The transactions are in the ledger with the right sign and account.
+  await page.getByRole('link', { name: 'Transactions' }).click()
+  await page.getByLabel('Search description').fill('AMAZON UK')
+  const row = page.getByRole('row', { name: new RegExp(`AMAZON UK.*${names.a}`) })
+  await expect(row).toBeVisible()
+  await expect(row.getByText('-£1,019.99')).toBeVisible()
+
+  // The card shows as a liability with the balance owed; then tidy up so test data does not stay in net worth.
+  await page.getByRole('link', { name: 'Accounts' }).click()
+  const acct = page.getByRole('row', { name: new RegExp(names.a) })
+  await expect(acct.getByText('£1,043.64').first()).toBeVisible()
+  for (const n of Object.values(names)) {
+    await page.getByRole('row', { name: new RegExp(n) }).getByRole('button', { name: 'Archive' }).click()
+    await expect(page.getByRole('row', { name: new RegExp(n) }).getByRole('button', { name: 'Restore' })).toBeVisible()
+  }
+})

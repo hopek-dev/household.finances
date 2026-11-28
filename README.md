@@ -69,6 +69,18 @@ They use their own dev server on port 5174 pointed at the local stack, so a dev 
 
 Student loans > Import loan transactions takes a CSV with the workbook's columns: `Date, LoanID, Description, Principal, Interest, Fees` (`Total` optional). Dates are `YYYY-MM-DD` or `DD/MM/YYYY`; repayments are negative principal; `LoanID` is `Loan 1` / `Loan 2` or the full loan name. Bad lines are listed with their line numbers and nothing is guessed. Rows already stored (same loan, date, description and amounts) are skipped, so overlapping exports are safe. I have not seen a raw UAS Connect export, only the workbook's own table, so if your downloads use other headers, send me one and I will add a mapping.
 
+### Credit card and Wise statements (CSV upload)
+
+Statements page: add each card or Wise balance once (a card is tracked as a liability, the amount owed; Wise keeps one balance per currency, so add one entry per currency), then upload as many CSV files as you like in one go.
+
+- Each file picks its card from its file name when it contains the card's name, otherwise choose it. The heading row is found automatically (cards often put notes above it); the column mapping is suggested from the headings and saved per card after the first import, so later months need only a glance.
+- Check the preview: spending should be negative and money in positive. Tick "Purchases are shown as positive numbers" if the card lists them that way.
+- You can give the balance owed at the statement end; it is recorded as the card's balance on that date.
+- Statements may overlap. Every transaction gets a stable id (the file's own id column when it has one, such as Wise's, otherwise date, amount, description and an occurrence number), so anything already stored is skipped, and uploading the same file twice is flagged.
+- Card purchases go through your Transactions rules like any other. **Mark the repayment as a transfer** (on the card statement and on the bank side) or the same money is counted twice in the budget.
+- Dates accepted: `DD/MM/YYYY`, `MM/DD/YYYY`, `YYYY-MM-DD` and `05 Nov 2026`; amounts such as `1,234.50`, `£12.30`, `(12.30)`. Anything else is reported by line number, never guessed. PDF statements are not supported (they need a PDF-reading library outside the approved stack and a parser per bank).
+- Wise: download a statement from Wise as CSV and upload it here. There is no Wise API connection: Wise's own documentation says personal API tokens cannot retrieve balance statements for UK accounts and no personal token is documented as able to clear the strong-customer-authentication challenge that statements need. See `docs/plan.md`.
+
 ### Connect Trading 212
 
 Trading 212 keys are read-only here: the client can only `GET` two endpoints (account summary, positions) and has no code path for orders. Create the key in the Trading 212 app with read permissions only (account data, portfolio). One key pair per account (Invest or Stocks ISA; CFD is not supported by their API, so keep it manual).

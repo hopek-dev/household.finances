@@ -543,6 +543,58 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"statement_imports": {
+                  Row: {
+                    "closing_balance": number | null,"file_hash": string,"file_name": string,"household_id": string,"id": string,"imported_at": string,"inserted_count": number,"period_end": string | null,"period_start": string | null,"row_count": number,"skipped_count": number,"source_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "closing_balance"?: number | null,"file_hash": string,"file_name": string,"household_id"?: string,"id"?: string,"imported_at"?: string,"inserted_count"?: number,"period_end"?: string | null,"period_start"?: string | null,"row_count"?: number,"skipped_count"?: number,"source_id": string
+                  }
+                  Update: {
+                    "closing_balance"?: number | null,"file_hash"?: string,"file_name"?: string,"household_id"?: string,"id"?: string,"imported_at"?: string,"inserted_count"?: number,"period_end"?: string | null,"period_start"?: string | null,"row_count"?: number,"skipped_count"?: number,"source_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "statement_imports_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "households"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "statement_imports_source_id_fkey"
+      columns: ["source_id"]
+isOneToOne: false
+      referencedRelation: "statement_sources"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"statement_sources": {
+                  Row: {
+                    "account_id": string,"created_at": string,"household_id": string,"id": string,"kind": string,"mapping": Json | null,"name": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "account_id": string,"created_at"?: string,"household_id"?: string,"id"?: string,"kind"?: string,"mapping"?: Json | null,"name": string
+                  }
+                  Update: {
+                    "account_id"?: string,"created_at"?: string,"household_id"?: string,"id"?: string,"kind"?: string,"mapping"?: Json | null,"name"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "statement_sources_account_id_fkey"
+      columns: ["account_id"]
+isOneToOne: true
+      referencedRelation: "accounts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "statement_sources_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "households"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"sync_runs": {
                   Row: {
                     "connection_id": string | null,"error": string | null,"finished_at": string | null,"household_id": string,"id": string,"provider": string,"rows": number,"started_at": string,"status": string
