@@ -135,16 +135,18 @@ test('pensions: projects each pot to retirement', async ({ page }) => {
   await expect(page.getByLabel(/employer percentage of base salary/)).toHaveValue('12.5')
 })
 
-test('student loans: schedules, ledger rate and statement upload that rejects bad rows, skips duplicates and keeps repeats', async ({ page }) => {
+test('student loans: overview, table tabs, and statement upload that rejects bad rows, skips duplicates and keeps repeats', async ({ page }) => {
   await signIn(page)
-  await page.getByRole('link', { name: 'Student loans' }).click()
+  await page.getByRole('link', { name: 'Student Loans' }).click()
   await expect(page.getByRole('heading', { name: 'Student loans' })).toBeVisible()
-  await expect(page.getByText('Balance-weighted rate from the ledger')).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByText(/Ledger rate \(weighted by balance\)/)).toBeVisible()
   await expect(page.getByText('Balance over time')).toBeVisible()
   await expect(page.getByRole('cell', { name: 'A. Monthly only' })).toBeVisible()
 
   // Table views of the loan cash flows. Expected values are the workbook's own: Loan 1 ends at $64,936.19.
-  await expect(page.getByRole('tab', { name: 'Ledger' })).toHaveAttribute('aria-selected', 'true')
+  await page.getByRole('tab', { name: 'Ledger' }).click()
+  await expect(page).toHaveURL(/tab=ledger/)
   const panel = page.getByRole('tabpanel')
   await page.getByLabel('Ledger loan').selectOption({ label: 'UAS Loan 1' })
   await expect(page.getByText(/222 lines\./)).toBeVisible()
@@ -161,11 +163,11 @@ test('student loans: schedules, ledger rate and statement upload that rejects ba
 
   await page.getByRole('tab', { name: 'Repayment schedule' }).click()
   await expect(page.getByText(/months to clear, starting/)).toBeVisible()
-  await expect(panel.getByRole('row').nth(1)).toContainText('1') // first scheduled month
   await page.getByLabel('Projection for').selectOption('vanessa')
   await expect(page.getByRole('columnheader', { name: 'Principal repaid' })).toBeVisible()
 
-  // A file with one bad row is reported line by line and nothing can be imported from it.
+  // Statement upload
+  await page.getByRole('tab', { name: 'Upload statements' }).click()
   const header = 'Date,LoanID,Description,Principal,Interest,Fees'
   const csv = (...lines: string[]) => [header, ...lines].join('\n')
   const upload = (name: string, body: string) =>
@@ -179,8 +181,8 @@ test('student loans: schedules, ledger rate and statement upload that rejects ba
   await expect(page.getByText(/0 new, 1 already stored/)).toBeVisible()
   await expect(page.getByRole('button', { name: /^Import 0 lines/ })).toBeDisabled()
 
-  // A statement with a charge and its reversal on an old date: imports once, nets to zero (so the workbook balances
-  // stay reconciled), reports the ledger balance, and a second upload finds everything already stored.
+  // A charge and its reversal on an old date: imports once, nets to zero (the workbook balances stay reconciled),
+  // and a second upload finds everything already stored.
   const stmt = csv('2021-08-25,Loan 2,Interest Accrual,0,10.00,0', '2021-08-25,Loan 2,Reversal: Interest Accrual,0,-10.00,0')
   await upload('uas-statement.csv', stmt)
   await expect(page.getByText(/Ledger balance at 2021-08-25 after this import/)).toBeVisible()
@@ -193,6 +195,54 @@ test('student loans: schedules, ledger rate and statement upload that rejects ba
   await upload('uas-statement-again.csv', stmt)
   await expect(page.getByText(/This exact file was imported before/).first()).toBeVisible()
   await expect(page.getByText(/0 new, 2 already stored/).first()).toBeVisible()
+})
+
+test('student loans what-if: a one-off payment in June 2027, pausing payments, validation and saved scenarios', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/student-loans?tab=whatif') // the tab is in the address, so it can be linked and refreshed
+  await expect(page.getByRole('tab', { name: 'What-if' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByText('Make a change above, or pick a quick scenario')).toBeVisible()
+
+  // A one-off £10,000 in June 2027 across both loans saves interest and time.
+  await page.getByLabel('One-off month').fill('2027-06')
+  await page.getByLabel('One-off amount').fill('10000')
+  await page.getByRole('button', { name: 'Add payment' }).click()
+  await expect(page.getByText(/£10,000\.00 in 2027-06 to both loans/)).toBeVisible()
+  const result = page.getByRole('table', { name: /compared with the what-if/ })
+  await expect(result.getByRole('row', { name: /Both loans: interest paid/ })).toContainText(/[−-]£/) // interest goes down
+  await expect(result.getByRole('row', { name: /Hope.s loans cleared/ })).toBeVisible()
+  await expect(page.getByRole('img', { name: /combined student loan balance/ })).toBeVisible()
+
+  // Saving it, and keeping it out of the net-worth scenarios on the Wealth page.
+  const name = `e2e what-if ${Date.now()}`
+  await page.getByLabel('Scenario name').fill(name)
+  await page.getByRole('button', { name: 'Save scenario' }).click()
+  await expect(page.getByRole('cell', { name })).toBeVisible()
+  await page.getByRole('link', { name: 'Wealth Model' }).click()
+  await expect(page.getByRole('heading', { name: 'Wealth model' })).toBeVisible()
+  await expect(page.getByRole('cell', { name: new RegExp(name) })).toHaveCount(0)
+  await page.goto('/student-loans?tab=whatif')
+  const saved = page.getByRole('row', { name: new RegExp(name) })
+  await expect(saved).toBeVisible()
+  await saved.getByRole('button', { name: 'Load' }).click()
+  await expect(page.getByText(/£10,000\.00 in 2027-06 to both loans/)).toBeVisible()
+  await saved.getByRole('button', { name: 'Delete' }).click()
+  await expect(page.getByRole('row', { name: new RegExp(name) })).toHaveCount(0)
+
+  // A quick scenario replaces the inputs; pausing payments costs interest.
+  await page.getByRole('button', { name: 'Pause payments for 3 months' }).click()
+  await expect(page.getByText(/From 2027-03: £0\.00 a month \(paused\)/)).toBeVisible()
+  await expect(result.getByRole('row', { name: /Both loans: interest paid/ })).toContainText('+£')
+
+  // Bad input is explained, not silently ignored.
+  await page.getByRole('button', { name: 'Reset' }).click()
+  await page.getByLabel('Interest rate').fill('abc')
+  await expect(page.getByRole('alert')).toContainText('Interest rate')
+  await page.getByLabel('Interest rate').fill('')
+
+  // The one-off impact grid.
+  await expect(page.getByRole('heading', { name: 'What would a one-off payment save?' })).toBeVisible()
+  await expect(page.getByRole('table', { name: 'Savings from a one-off payment' }).getByText(/sooner|same end date/).first()).toBeVisible()
 })
 
 test('wealth model: projects, takes what-ifs and saves a scenario', async ({ page }) => {

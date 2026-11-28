@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Select } from '@/components/ui/field'
@@ -22,7 +22,6 @@ export interface TableTxn {
   fees: number
 }
 
-type Tab = 'ledger' | 'monthly' | 'projection'
 const ALL = 'all'
 const PAGE = 50
 
@@ -317,35 +316,14 @@ function Projection({ hope, vanessa, start }: { hope: HopeLoanResult; vanessa: V
   )
 }
 
-export function LoanTables({ loans, txns, hope, vanessa, start }: { loans: TableLoan[]; txns: TableTxn[]; hope: HopeLoanResult; vanessa: VanessaLoanResult | null; start: string }) {
-  const [tab, setTab] = useState<Tab>('ledger')
-  const tabs: [Tab, string][] = [
-    ['ledger', 'Ledger'],
-    ['monthly', 'Monthly summary'],
-    ['projection', 'Repayment schedule'],
-  ]
-  return (
-    <Card>
-      <h2 className="mb-3 font-semibold">Loan details</h2>
-      <div role="tablist" aria-label="Loan detail tables" className="mb-4 flex flex-wrap gap-1 border-b border-slate-200">
-        {tabs.map(([key, label]) => (
-          <button
-            key={key}
-            role="tab"
-            type="button"
-            aria-selected={tab === key}
-            onClick={() => setTab(key)}
-            className={`-mb-px rounded-t-md px-3 py-2 text-sm font-medium ${tab === key ? 'border border-b-white border-slate-200 bg-white text-slate-900' : 'text-slate-600 hover:text-slate-900'}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel" aria-label={tabs.find(([k]) => k === tab)?.[1]}>
-        {tab === 'ledger' && <Ledger loans={loans} txns={txns} />}
-        {tab === 'monthly' && <Monthly loans={loans} txns={txns} />}
-        {tab === 'projection' && <Projection hope={hope} vanessa={vanessa} start={start} />}
-      </div>
-    </Card>
-  )
-}
+const panel = (title: string, children: ReactNode) => (
+  <Card>
+    <h2 className="mb-3 text-base font-semibold">{title}</h2>
+    {children}
+  </Card>
+)
+
+export const LoanLedger = ({ loans, txns }: { loans: TableLoan[]; txns: TableTxn[] }) => panel('Ledger', <Ledger loans={loans} txns={txns} />)
+export const LoanMonthly = ({ loans, txns }: { loans: TableLoan[]; txns: TableTxn[] }) => panel('Monthly summary', <Monthly loans={loans} txns={txns} />)
+export const LoanSchedule = ({ hope, vanessa, start }: { hope: HopeLoanResult; vanessa: VanessaLoanResult | null; start: string }) =>
+  panel('Repayment schedule', <Projection hope={hope} vanessa={vanessa} start={start} />)

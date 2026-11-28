@@ -65,6 +65,15 @@ E2E_LOCAL_STACK=1 LOCAL_SUPABASE_PUBLISHABLE_KEY=<supabase status -o env | grep 
 
 They use their own dev server on port 5174 pointed at the local stack, so a dev server on 5173 (for example one using a hosted project) is left alone. Sign-in reads the magic link from Mailpit.
 
+### Student loans page
+
+The page has clickable tabs (the tab is kept in the address, e.g. `/student-loans?tab=whatif`, so you can link to it or refresh):
+
+- **Overview:** balances, payoff date, interest, the ledger rate against the model's rate, the balance chart and the workbook's five payoff options.
+- **Ledger, Monthly summary, Repayment schedule:** table views of the loan cash flows. The ledger shows every line with a running balance (filter by loan, year or text; download CSV); the monthly summary is the workbook's Loan Actuals roll-forward with implied APR; the schedule is the projected month-by-month plan for Hope's two loans and for Vanessa's.
+- **What-if:** try changes without touching your real figures. One-off payments (any month, to both loans or one), changes to the monthly payment from a month on (0 pauses payments), a different monthly payment, May lump, interest rate, Vanessa's payment, or USD rate. Quick scenarios cover a £5,000 one-off next June, £500 more a month, a double May lump and a three-month pause. The result compares today's plan with the what-if (cleared date, interest, total paid, both loans) with a chart, and a grid shows what a one-off of £1,000 to £20,000 saves at different timings. Scenarios can be saved, loaded and compared; they are kept apart from the net-worth scenarios on the Wealth page.
+- **Upload statements:** see below.
+
 ### Student loan statements (CSV upload)
 
 Student loans > Upload loan statements takes one or several CSV files at once.

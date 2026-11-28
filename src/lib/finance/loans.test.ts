@@ -87,6 +87,54 @@ describe('Vanessa loan', () => {
   })
 })
 
+describe('what-if inputs', () => {
+  const base = amortiseHopeLoan(hopeInput)
+
+  it('leaves the schedule unchanged when there are no extras or steps', () => {
+    const same = amortiseHopeLoan({ ...hopeInput, extraPayments: [], paymentSteps: [] })
+    expect(same.totalInterest.toNumber()).toBeCloseTo(base.totalInterest.toNumber(), 10)
+    expect(same.monthsToPayoff).toBe(48)
+  })
+
+  it('a one-off payment saves interest and time, and still repays exactly the balance', () => {
+    const r = amortiseHopeLoan({ ...hopeInput, extraPayments: [{ month: 13, amount: 10000 }] }) // 13 = Jun 2027 for a June start
+    expect(r.totalInterest.toNumber()).toBeLessThan(base.totalInterest.toNumber() - 100)
+    expect(r.monthsToPayoff).toBeLessThanOrEqual(base.monthsToPayoff)
+    expect(r.totalPrincipal.toNumber()).toBeCloseTo(97627.969, 3)
+    expect(r.months[11]!.closing.toNumber()).toBeCloseTo(base.months[11]!.closing.toNumber(), 6) // nothing changes before the payment
+    expect(r.months[12]!.closing.toNumber()).toBeLessThan(base.months[12]!.closing.toNumber() - 9000)
+  })
+
+  it('a bigger or earlier one-off saves more', () => {
+    const at = (month: number, amount: number) => amortiseHopeLoan({ ...hopeInput, extraPayments: [{ month, amount }] }).totalInterest.toNumber()
+    expect(at(13, 20000)).toBeLessThan(at(13, 10000))
+    expect(at(2, 10000)).toBeLessThan(at(13, 10000))
+  })
+
+  it('can direct a payment to one loan', () => {
+    const l1 = amortiseHopeLoan({ ...hopeInput, extraPayments: [{ month: 6, amount: 5000, allocation: 'loan1' }] })
+    expect(l1.months[5]!.loan1Closing.toNumber()).toBeLessThan(base.months[5]!.loan1Closing.toNumber() - 4000)
+    expect(l1.months[5]!.loan2Closing.toNumber()).toBeCloseTo(base.months[5]!.loan2Closing.toNumber(), 6)
+    const l2 = amortiseHopeLoan({ ...hopeInput, extraPayments: [{ month: 6, amount: 5000, allocation: 'loan2' }] })
+    expect(l2.months[5]!.loan1Closing.toNumber()).toBeCloseTo(base.months[5]!.loan1Closing.toNumber(), 6)
+  })
+
+  it('a payment larger than the balance clears the loan without going negative', () => {
+    const r = amortiseHopeLoan({ ...hopeInput, extraPayments: [{ month: 3, amount: 500000 }] })
+    expect(r.monthsToPayoff).toBe(3)
+    expect(r.months.every((m) => m.closing.gte(0))).toBe(true)
+    expect(r.totalPrincipal.toNumber()).toBeCloseTo(97627.969, 3)
+  })
+
+  it('a change to the monthly payment applies from its month only', () => {
+    const r = amortiseHopeLoan({ ...hopeInput, paymentSteps: [{ fromMonth: 7, monthly: 2500 }] })
+    expect(r.months[5]!.closing.toNumber()).toBeCloseTo(base.months[5]!.closing.toNumber(), 6)
+    expect(r.monthsToPayoff).toBeLessThan(base.monthsToPayoff)
+    const lower = amortiseHopeLoan({ ...hopeInput, paymentSteps: [{ fromMonth: 1, monthly: 1000 }] })
+    expect(lower.monthsToPayoff).toBeGreaterThan(base.monthsToPayoff)
+  })
+})
+
 describe('lump timing', () => {
   it('moves the lump when the schedule starts in another month, keeping totals sensible', () => {
     const june = amortiseHopeLoan({ ...hopeInput }) // first May is month 12

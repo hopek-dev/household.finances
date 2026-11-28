@@ -202,7 +202,7 @@ export function Wealth() {
   const { years, plan, totals, planned, pensionMonthly, defaults } = view
   const shown = knobs ?? defaults
   const set = (key: keyof Knobs, v: string) => setKnobs({ ...shown, [key]: v })
-  const saved = scenarios.data ?? []
+  const saved = (scenarios.data ?? []).filter((x) => (x.assumptions as { type?: string } | null)?.type !== 'student_loan')
   const chart = years.map(asRow)
   const nwByYear = Object.fromEntries(years.map((y) => [y.year, y.netWorth.toDecimalPlaces(0).toNumber()]))
 

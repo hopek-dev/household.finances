@@ -12,6 +12,13 @@ export interface AssetSale {
   toLoan: boolean
 }
 
+export interface ExtraPayment {
+  month: number
+  amount: MoneyInput
+  /** Split across both loans by balance (default), or all to one loan. */
+  allocation?: 'pro_rata' | 'loan1' | 'loan2'
+}
+
 export interface HopeLoanInput {
   /** Opening GBP balances of the two UAS loans (USD balance x FX). */
   loan1: MoneyInput
@@ -23,6 +30,10 @@ export interface HopeLoanInput {
   /** Schedule month of the first lump; the workbook's schedule starts in June, so its first May is month 12. Default 12. */
   firstLumpMonth?: number
   sales?: AssetSale[]
+  /** One-off extra payments on top of the schedule, in the given schedule month (1 = first month). */
+  extraPayments?: ExtraPayment[]
+  /** From `fromMonth` on, the monthly payment is `monthly` (the latest step that applies wins; before any step, `monthlyPayment`). */
+  paymentSteps?: { fromMonth: number; monthly: MoneyInput }[]
   /** After the last sale, scenario "Debt Paydown" drops to these per-loan payments. */
   paymentAfterSales?: { loan1: MoneyInput; loan2: MoneyInput }
   months?: number
@@ -70,6 +81,8 @@ export function amortiseHopeLoan(input: HopeLoanInput): HopeLoanResult {
   const debtPaydown = sales.some((s) => s.toLoan) && input.paymentAfterSales !== undefined
   const horizon = input.months ?? 120
   const firstLump = input.firstLumpMonth ?? 12
+  const extras = input.extraPayments ?? []
+  const steps = [...(input.paymentSteps ?? [])].sort((a, b) => a.fromMonth - b.fromMonth)
 
   const loans: LoanState[] = [
     { open: loan1, share: loan1.div(total), interest: money(0), principal: money(0), closing: loan1 },
@@ -93,12 +106,22 @@ export function amortiseHopeLoan(input: HopeLoanInput): HopeLoanResult {
         l.closing = Decimal.max(0, o)
         return
       }
-      const interest = Decimal.max(0, o.minus(lump).minus(sale)).times(daily).times(DAYS_PER_MONTH)
+      // A one-off extra payment lands like the May lump: interest is charged on the balance after it.
+      const extra = extras
+        .filter((e) => e.month === t)
+        .reduce((a, e) => {
+          const alloc = e.allocation ?? 'pro_rata'
+          if (alloc === 'pro_rata') return a.plus(l.share.times(e.amount))
+          return (alloc === 'loan1' && idx === 0) || (alloc === 'loan2' && idx === 1) ? a.plus(e.amount) : a
+        }, money(0))
+      const interest = Decimal.max(0, o.minus(lump).minus(sale).minus(extra)).times(daily).times(DAYS_PER_MONTH)
+      const step = [...steps].reverse().find((x) => x.fromMonth <= t)
+      const monthlyNow = step ? money(step.monthly) : money(input.monthlyPayment)
       const target =
         debtPaydown && t > lastSale && input.paymentAfterSales
           ? money(idx === 0 ? input.paymentAfterSales.loan1 : input.paymentAfterSales.loan2)
-          : l.share.times(input.monthlyPayment)
-      const principal = Decimal.min(o, Decimal.max(0, target.minus(interest)).plus(lump).plus(sale))
+          : l.share.times(monthlyNow)
+      const principal = Decimal.min(o, Decimal.max(0, target.minus(interest)).plus(lump).plus(sale).plus(extra))
       l.open = o
       l.interest = interest
       l.principal = principal

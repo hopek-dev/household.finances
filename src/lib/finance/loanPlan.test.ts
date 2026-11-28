@@ -48,6 +48,25 @@ describe('loanPlan', () => {
     expect(p.hope.totalInterest.toNumber()).toBeGreaterThan(15000)
   })
 
+  it('applies what-if overrides: a one-off payment, a higher monthly payment and a bigger lump', () => {
+    const input = { ...base, assumptions: assumptions('stocks_shares'), today: '2026-05-20' }
+    const plain = loanPlan(input)
+    const oneOff = loanPlan({ ...input, extraPayments: [{ month: 13, amount: 10000 }] })
+    expect(oneOff.hope.totalInterest.toNumber()).toBeLessThan(plain.hope.totalInterest.toNumber())
+    const faster = loanPlan({ ...input, hopeMonthly: 2500 })
+    expect(faster.monthlyPayment.toNumber()).toBe(2500)
+    expect(faster.hope.monthsToPayoff).toBeLessThan(plain.hope.monthsToPayoff)
+    expect(loanPlan({ ...input, annualLump: 20000 }).hope.monthsToPayoff).toBeLessThan(plain.hope.monthsToPayoff)
+    expect(loanPlan({ ...input, paymentSteps: [{ fromMonth: 13, monthly: 3000 }] }).hope.monthsToPayoff).toBeLessThan(plain.hope.monthsToPayoff)
+  })
+
+  it('clearing Hope earlier starts Vanessa paying earlier', () => {
+    const input = { ...base, assumptions: assumptions('stocks_shares'), today: '2026-05-20' }
+    const firstPaying = (p: ReturnType<typeof loanPlan>) => p.vanessa!.months.findIndex((m) => m.principal.gt(0))
+    expect(firstPaying(loanPlan({ ...input, hopeMonthly: 3000 }))).toBeLessThan(firstPaying(loanPlan(input)))
+    expect(loanPlan({ ...input, vanessaMonthly: 400 }).vanessa!.months.findIndex((m) => m.closing.isZero())).toBeLessThan(loanPlan(input).vanessa!.months.findIndex((m) => m.closing.isZero()))
+  })
+
   it('fails with a readable message when an assumption is missing', () => {
     expect(() => loanPlan({ ...base, assumptions: currentAssumptions([], '2026-11-28'), today: '2026-11-28' })).toThrow(/hope_loan_monthly_payment/)
   })

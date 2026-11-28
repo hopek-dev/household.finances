@@ -1,6 +1,6 @@
 import Decimal from 'decimal.js'
 import { money, type MoneyInput } from '@/lib/money'
-import { amortiseHopeLoan, amortiseVanessaLoan, type AssetSale, type HopeLoanResult, type VanessaLoanResult } from './loans'
+import { amortiseHopeLoan, amortiseVanessaLoan, type AssetSale, type ExtraPayment, type HopeLoanResult, type VanessaLoanResult } from './loans'
 import { numAssumption, scheduleStartMonth } from './model'
 
 export interface LoanPlanInput {
@@ -16,6 +16,13 @@ export interface LoanPlanInput {
   today: string
   /** Hope's rate override (for what-ifs); defaults to the hope_loan_rate assumption. */
   hopeRate?: MoneyInput
+  /** What-if overrides; anything left out uses the assumptions. */
+  hopeMonthly?: MoneyInput
+  annualLump?: MoneyInput
+  vanessaMonthly?: MoneyInput
+  /** One-off extra payments on Hope's loans (schedule months) and changes to her monthly payment from a month on. */
+  extraPayments?: ExtraPayment[]
+  paymentSteps?: { fromMonth: number; monthly: MoneyInput }[]
 }
 
 export interface LoanPlan {
@@ -39,8 +46,8 @@ export function loanPlan(i: LoanPlanInput): LoanPlan {
   const scenario = a.get('asset_sale_scenario') === 'debt_paydown' ? 'debt_paydown' : 'stocks_shares'
   const sales: AssetSale[] =
     scenario === 'debt_paydown' ? i.sales.filter((s) => money(s.proceeds).gt(0)).map((s) => ({ month: s.sale_month, proceeds: s.proceeds, toLoan: true })) : []
-  const monthlyPayment = numAssumption(a, 'hope_loan_monthly_payment')
-  const annualLump = numAssumption(a, 'hope_loan_annual_lump')
+  const monthlyPayment = i.hopeMonthly !== undefined ? money(i.hopeMonthly) : numAssumption(a, 'hope_loan_monthly_payment')
+  const annualLump = i.annualLump !== undefined ? money(i.annualLump) : numAssumption(a, 'hope_loan_annual_lump')
   const rate = i.hopeRate !== undefined ? money(i.hopeRate) : numAssumption(a, 'hope_loan_rate')
 
   const hope = amortiseHopeLoan({
@@ -51,6 +58,8 @@ export function loanPlan(i: LoanPlanInput): LoanPlan {
     annualLump,
     firstLumpMonth,
     sales,
+    ...(i.extraPayments ? { extraPayments: i.extraPayments } : {}),
+    ...(i.paymentSteps ? { paymentSteps: i.paymentSteps } : {}),
     paymentAfterSales: { loan1: numAssumption(a, 'loan1_payment_after_sales'), loan2: numAssumption(a, 'loan2_payment_after_sales') },
     months: 240,
   })
@@ -59,7 +68,7 @@ export function loanPlan(i: LoanPlanInput): LoanPlan {
       ? amortiseVanessaLoan({
           balance: i.vanessaGbp,
           annualRate: numAssumption(a, 'vanessa_loan_rate'),
-          monthlyPayment: numAssumption(a, 'vanessa_loan_monthly_payment'),
+          monthlyPayment: i.vanessaMonthly !== undefined ? i.vanessaMonthly : numAssumption(a, 'vanessa_loan_monthly_payment'),
           hopeClosing: hope.months.map((m) => m.closing),
         })
       : null
