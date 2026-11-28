@@ -11,7 +11,7 @@ Requirements: Node 22+, Docker, [Supabase CLI](https://supabase.com/docs/guides/
 ```bash
 npm ci
 supabase start                       # local stack; ports are 58xxx so it can sit beside other Supabase projects
-cp .env.example .env.local           # then paste the anon key: supabase status -o env | grep ANON_KEY
+cp .env.example .env.local           # then paste the publishable key: supabase status -o env | grep PUBLISHABLE_KEY
 npm run dev
 ```
 

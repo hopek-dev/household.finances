@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       VITE_SUPABASE_URL: http://127.0.0.1:58321
-      VITE_SUPABASE_ANON_KEY: ci-placeholder-not-a-secret
+      VITE_SUPABASE_PUBLISHABLE_KEY: ci-placeholder-not-a-secret
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
