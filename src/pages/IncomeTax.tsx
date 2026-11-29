@@ -118,7 +118,13 @@ export function IncomeTax() {
         )}
         {tab === 'rates' && (
           <>
-          <TaxYears rows={years.data ?? []} selected={editing} current={currentYear} onSelect={setChosen} />
+          <TaxYears
+            rows={years.data ?? []}
+            selected={editing}
+            current={currentYear}
+            onSelect={setChosen}
+            people={(['Hope', 'Vanessa'] as const).map((person) => ({ person, ...payForTaxYear(taxParams(editing), income.data ?? [], changes, person, editing.start_year) }))}
+          />
           </>
         )}
       </PageTabs>
