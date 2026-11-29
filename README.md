@@ -100,7 +100,7 @@ The page has clickable tabs (the tab is kept in the address, e.g. `/student-loan
 
 **Tax years.** The Income & Tax page lists each tax year's thresholds and rates, lets you change them and adds a year by copying the one before. Nothing is fetched automatically; the page warns when the current tax year has no figures.
 
-**Wealth model loans.** Hope's balance comes from the loan ledger and Vanessa's from her Accounts balance; a table on the page shows the parts and flags a difference from the Accounts figure for Hope.
+**Entered once.** Hope's student loan balance comes from the loan ledger everywhere (upload statements to change it); Vanessa's from her Accounts balance. A planned asset sale is worth its account's current value: tick it in Settings. Pension values are the Accounts balances.
 
 ### Student loan statements (CSV upload)
 

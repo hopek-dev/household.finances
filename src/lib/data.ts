@@ -3,7 +3,7 @@ import { format } from 'date-fns'
 import { supabase } from '@/lib/supabase/client'
 import type { Database, Json } from '@/types/database'
 import { storedKey } from '@/lib/loan-statement'
-import { categorise, currentRates, type AccountRow, type RateRow, type RuleRow, type SnapshotRow } from '@/lib/finance'
+import { categorise, currentRates, type AccountRow, type RateRow, type RuleRow, type SnapshotRow, valueAccounts, valuePlannedSales, withLedgerBalances } from '@/lib/finance'
 
 type Tables = Database['public']['Tables']
 export type AccountInsert = Tables['accounts']['Insert']
@@ -22,12 +22,30 @@ export const useAccounts = () =>
       unwrap(await supabase.from('accounts').select('*').order('owner').order('name')) as (AccountRow & Tables['accounts']['Row'])[],
   })
 
-export const useSnapshots = () =>
+const useTypedSnapshots = () =>
   useQuery({
     queryKey: ['snapshots'],
     queryFn: async () =>
       unwrap(await supabase.from('balance_snapshots').select('account_id, as_of_date, native_value').order('as_of_date', { ascending: false })) as SnapshotRow[],
   })
+
+/**
+ * The latest balances every page values accounts from. Accounts that hold loans take their balance from the loan
+ * ledger, so it is entered once (statements on the Student Loans page).
+ */
+export function useSnapshots() {
+  const typed = useTypedSnapshots()
+  const loans = useLoans()
+  const txns = useLoanTransactions()
+  const ready = typed.data && loans.data && txns.data
+  const derived = ready ? withLedgerBalances(typed.data!, loans.data!, txns.data!) : null
+  return {
+    data: derived?.snapshots,
+    fromLedger: derived?.fromLedger ?? new Set<string>(),
+    isLoading: typed.isLoading || loans.isLoading || txns.isLoading,
+    error: typed.error ?? loans.error ?? txns.error,
+  }
+}
 
 export const useFxRows = () =>
   useQuery({
@@ -489,7 +507,26 @@ export const useImportLoanStatement = () => {
   })
 }
 
-export const usePlannedSales = () => useQuery({ queryKey: ['planned-sales'], queryFn: async () => unwrap(await supabase.from('planned_asset_sales').select('*').order('sale_month')) })
+/** Planned asset sales, each valued at its account's current value (entered once, on the Accounts page). */
+export function usePlannedSales() {
+  const sales = useQuery({ queryKey: ['planned-sales'], queryFn: async () => unwrap(await supabase.from('planned_asset_sales').select('*').order('sale_month')) })
+  const accounts = useAccounts()
+  const snapshots = useSnapshots()
+  const rates = useRates()
+  const ready = sales.data && accounts.data && snapshots.data && !rates.isLoading
+  const values = ready
+    ? new Map(
+        valueAccounts(accounts.data!, snapshots.data!, rates.rates)
+          .filter((v) => v.account.is_active && v.gbp !== null)
+          .map((v) => [v.account.id, v.gbp!.toDecimalPlaces(4).toNumber()]),
+      )
+    : null
+  return {
+    data: values ? valuePlannedSales(sales.data!, values) : undefined,
+    isLoading: sales.isLoading || accounts.isLoading || snapshots.isLoading || rates.isLoading,
+    error: sales.error ?? accounts.error ?? snapshots.error ?? rates.error,
+  }
+}
 
 export const useUpdateSale = () =>
   useInvalidating<{ id: string; proceeds?: number; sale_month?: number; allocation?: 'debt_paydown' | 'stocks_shares' }>(['planned-sales'], async ({ id, ...v }) =>

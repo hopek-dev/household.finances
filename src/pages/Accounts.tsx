@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -92,7 +93,7 @@ function AddAccount({ onDone, knownCurrencies }: { onDone: () => void; knownCurr
   )
 }
 
-function Row({ v, stale }: { v: ValuedAccount; stale: boolean }) {
+function Row({ v, stale, fromLedger }: { v: ValuedAccount; stale: boolean; fromLedger: boolean }) {
   const [value, setValue] = useState('')
   const record = useRecordBalance()
   const setActive = useSetAccountActive()
@@ -111,7 +112,12 @@ function Row({ v, stale }: { v: ValuedAccount; stale: boolean }) {
         {a.is_active && stale && <span className="ml-1 rounded bg-amber-100 px-1 text-xs text-amber-900">stale</span>}
       </td>
       <td className="py-2">
-        {a.is_active && (
+        {fromLedger && (
+          <span className="text-xs text-slate-600">
+            From the loan ledger: <Link className="underline" to="/student-loans?tab=upload">upload statements</Link>
+          </span>
+        )}
+        {a.is_active && !fromLedger && (
           <form
             className="flex gap-1"
             onSubmit={(e) => {
@@ -196,7 +202,7 @@ export function Accounts() {
             </thead>
             <tbody>
               {valued.map((v) => (
-                <Row key={v.account.id} v={v} stale={isStale(v.asOf, today(), threshold)} />
+                <Row key={v.account.id} v={v} stale={isStale(v.asOf, today(), threshold)} fromLedger={snapshots.fromLedger.has(v.account.id)} />
               ))}
             </tbody>
           </table>

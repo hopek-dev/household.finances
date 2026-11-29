@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest'
+import { valuePlannedSales, withLedgerBalances } from './derived'
+
+describe('figures derived from their single source', () => {
+  it('takes a loan account balance from the ledger of all its loans, over any typed balance', () => {
+    const r = withLedgerBalances(
+      [
+        { account_id: 'hope', as_of_date: '2026-11-28', native_value: 999 },
+        { account_id: 'cash', as_of_date: '2026-11-01', native_value: 5 },
+      ],
+      [
+        { id: 'l1', account_id: 'hope', opening_balance: 0, open_date: '2022-01-01' },
+        { id: 'l2', account_id: 'hope', opening_balance: 10, open_date: '2021-01-01' },
+      ],
+      [
+        { loan_id: 'l1', date: '2026-10-26', principal: 100, interest: 5, fees: 1 },
+        { loan_id: 'l2', date: '2026-09-01', principal: -4, interest: 0, fees: 0 },
+      ],
+    )
+    expect(r.snapshots.find((s) => s.account_id === 'hope')).toEqual({ account_id: 'hope', as_of_date: '2026-10-26', native_value: 112 })
+    expect(r.snapshots).toHaveLength(2)
+    expect([...r.fromLedger]).toEqual(['hope'])
+  })
+  it('keeps the typed balance while a loan has no ledger', () => {
+    const typed = [{ account_id: 'hope', as_of_date: '2026-11-28', native_value: 999 }]
+    expect(withLedgerBalances(typed, [{ id: 'l1', account_id: 'hope', opening_balance: 0, open_date: '2022-01-01' }], []).snapshots).toEqual(typed)
+  })
+  it('values a planned sale from its account, and leaves unplanned ones at nothing', () => {
+    const r = valuePlannedSales(
+      [
+        { account_id: 'land', proceeds: 1 },
+        { account_id: 'cabin', proceeds: 0 },
+        { account_id: null, proceeds: 300 },
+      ],
+      new Map([
+        ['land', 26000],
+        ['cabin', 20000],
+      ]),
+    )
+    expect(r.map((s) => [s.planned, s.proceeds])).toEqual([
+      [true, 26000],
+      [false, 0],
+      [true, 300],
+    ])
+  })
+})

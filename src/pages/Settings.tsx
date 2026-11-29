@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -154,7 +155,8 @@ export function Settings() {
           <thead>
             <tr className="text-left text-slate-600">
               <th className="py-1">Asset</th>
-              <th className="py-1">Value today (£)</th>
+              <th className="py-1">Planned</th>
+              <th className="py-1">Value today (from Accounts)</th>
               <th className="py-1">Sale month (1 = next month)</th>
             </tr>
           </thead>
@@ -163,7 +165,21 @@ export function Settings() {
               <tr key={s.id} className="border-t border-slate-100">
                 <td className="py-2 pr-3">{s.asset}</td>
                 <td className="py-2 pr-3">
-                  <EditableNumber label={`${s.asset} value`} value={s.proceeds} onSave={(n) => updateSale.mutate({ id: s.id, proceeds: n })} />
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      aria-label={`Plan to sell ${s.asset}`}
+                      checked={s.planned}
+                      disabled={updateSale.isPending}
+                      // Any amount above zero marks it as planned; the value itself comes from the account.
+                      onChange={(e) => updateSale.mutate({ id: s.id, proceeds: e.target.checked ? 1 : 0 })}
+                    />
+                    Plan to sell
+                  </label>
+                </td>
+                <td className="py-2 pr-3 tabular-nums">
+                  {s.planned ? <Money value={s.proceeds} /> : '—'}
+                  {s.planned && !s.account_id && <span className="block text-xs text-slate-500">no account linked</span>}
                 </td>
                 <td className="py-2">
                   <EditableNumber label={`${s.asset} sale month`} value={s.sale_month} className="w-16" onSave={(n) => updateSale.mutate({ id: s.id, sale_month: Math.max(1, Math.round(n)) })} />
@@ -173,7 +189,7 @@ export function Settings() {
           </tbody>
         </table>
         <p className="mt-2 text-xs text-slate-500">
-          Where the proceeds go is the &quot;Planned asset sale proceeds go to&quot; assumption above. Value today is <Money value={(sales.data ?? []).reduce((a, s) => a + s.proceeds, 0)} /> in total.
+          Values come from the <Link className="underline" to="/accounts">Accounts</Link> page. Where the proceeds go is the &quot;Planned asset sale proceeds go to&quot; assumption above. Value today is <Money value={(sales.data ?? []).reduce((a, s) => a + s.proceeds, 0)} /> in total.
         </p>
       </Card>
 

@@ -146,9 +146,8 @@ function computeWealth(i: Inputs) {
   const lastTxn = (id: string) => i.loanTxns.filter((t) => t.loan_id === id).reduce((m, t) => ((t.date ?? '') > m ? (t.date ?? '') : m), '')
   const loanParts = i.loanList.map((l, n) => ({ name: loanLabel(l), usd: balances[n]!.div(usd.rate), gbp: balances[n]!, asOf: lastTxn(l.id) }))
   const vanessaAccount = valued.find((v) => v.account.name === 'Vanessa Student Loan')
-  const hopeAccount = valued.find((v) => v.account.name === 'Hope Student Loan')
   const usdRate = { rate: usd.rate, asOf: usd.asOf }
-  return { years, plan, totals, planned, pensionMonthly, defaults, loanParts, vanessaAccount, hopeAccount, usdRate }
+  return { years, plan, totals, planned, pensionMonthly, defaults, loanParts, vanessaAccount, usdRate }
 }
 
 const asRow = (y: WealthYear) => ({ year: y.year, nw: y.netWorth.toDecimalPlaces(0).toNumber(), real: y.realNetWorth.toDecimalPlaces(0).toNumber() })
@@ -209,9 +208,7 @@ export function Wealth() {
     )
   }
 
-  const { years, plan, totals, planned, pensionMonthly, defaults, loanParts, vanessaAccount, hopeAccount, usdRate } = view
-  const hopeLedger = loanParts.reduce((s, l) => s.plus(l.gbp), money(0))
-  const hopeGap = hopeAccount?.gbp ? hopeLedger.minus(hopeAccount.gbp) : null
+  const { years, plan, totals, planned, pensionMonthly, defaults, loanParts, vanessaAccount, usdRate } = view
   const shown = knobs ?? defaults
   const set = (key: keyof Knobs, v: string) => setKnobs({ ...shown, [key]: v })
   const saved = (scenarios.data ?? []).filter((x) => (x.assumptions as { type?: string } | null)?.type !== 'student_loan')
@@ -333,12 +330,6 @@ export function Wealth() {
         <p className="mt-2 text-xs text-slate-500">
           Dollars are converted at £{usdRate.rate.toString()} per $, set on {usdRate.asOf} (change it on the FX page).
         </p>
-        {hopeGap && hopeGap.abs().gt(500) && (
-          <p className="mt-2 rounded-md border border-amber-300 bg-amber-50 p-2">
-            The Accounts page has “Hope Student Loan” at <Money value={hopeAccount!.gbp!} /> (as of {hopeAccount!.asOf}), but the loan ledger gives <Money value={hopeLedger} />. The Dashboard uses the
-            first and this page the second. Upload the latest loan statements, or record the right balance on Accounts.
-          </p>
-        )}
       </Card>
 
       <Card className="overflow-x-auto">

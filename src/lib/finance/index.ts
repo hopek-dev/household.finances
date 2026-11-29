@@ -2,6 +2,7 @@
 export * from './budget'
 export * from './forecast'
 export * from './periods'
+export * from './derived'
 export * from './fv'
 export * from './fx'
 export * from './fxCurve'
