@@ -1,8 +1,10 @@
+import { useState } from 'react'
+import { TaxYears, taxYearLabel } from '@/components/TaxYears'
 import { Card } from '@/components/ui/card'
 import { EditableNumber } from '@/components/ui/editable'
 import { ErrorNote } from '@/components/ui/field'
 import { today, useIncomeSources, useTaxYears, useUpdateIncome } from '@/lib/data'
-import { computeTax, effectiveRate, pickTaxYear, taxParams } from '@/lib/finance'
+import { computeTax, effectiveRate, pickTaxYear, taxParams, taxYearOf } from '@/lib/finance'
 import { money } from '@/lib/money'
 import { Money, Percent } from '@/components/ui/money'
 
@@ -12,11 +14,13 @@ export function IncomeTax() {
   const income = useIncomeSources()
   const years = useTaxYears()
   const update = useUpdateIncome()
+  const [chosen, setChosen] = useState<number | null>(null)
 
   const error = income.error ?? years.error
   if (income.isLoading || years.isLoading) return <p>Loading…</p>
   if (error) return <ErrorNote error={error} />
-  const year = pickTaxYear(years.data ?? [], today())
+  const currentYear = taxYearOf(today())
+  const year = years.data?.find((y) => y.start_year === chosen) ?? pickTaxYear(years.data ?? [], today())
   if (!year) return <Card>No tax year parameters found. Seed them from the allowed_emails setup (see README).</Card>
   const params = taxParams(year)
 
@@ -39,9 +43,14 @@ export function IncomeTax() {
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-xl font-semibold">
-        Income &amp; tax <span className="text-base font-normal text-slate-500">{year.start_year}/{String(year.start_year + 1).slice(2)}</span>
+        Income &amp; tax <span className="text-base font-normal text-slate-500">{taxYearLabel(year.start_year)}</span>
       </h1>
       <ErrorNote error={update.error} />
+      {!(years.data ?? []).some((y) => y.start_year === currentYear) && (
+        <p role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm">
+          There are no figures for the current tax year, {taxYearLabel(currentYear)}: the calculations below use {taxYearLabel(year.start_year)}. Add the year at the bottom of this page.
+        </p>
+      )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
@@ -112,15 +121,7 @@ export function IncomeTax() {
         ))}
       </div>
 
-      <Card className="text-sm">
-        <h2 className="mb-2 font-semibold">Tax year parameters</h2>
-        <p className="tabular-nums text-slate-700">
-          Personal allowance <Money value={year.personal_allowance} />, tapered above <Money value={year.pa_taper_threshold} />. Basic band <Money value={year.basic_limit} /> at{' '}
-          {rate(money(year.basic_rate))}; higher to <Money value={year.higher_limit} /> at {rate(money(year.higher_rate))}; additional {rate(money(year.additional_rate))}. NI between{' '}
-          <Money value={year.ni_primary_threshold} /> and <Money value={year.ni_upper_earnings} /> at {rate(money(year.ni_main_rate))}, {rate(money(year.ni_upper_rate))} above.
-        </p>
-        <p className="mt-1 text-xs text-slate-500">England rates. Add a row to the tax_years table for a new year; the page picks the latest year not after today.</p>
-      </Card>
+      <TaxYears rows={years.data ?? []} selected={year} current={currentYear} onSelect={setChosen} />
     </div>
   )
 }

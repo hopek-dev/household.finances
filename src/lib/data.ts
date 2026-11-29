@@ -365,6 +365,31 @@ export const useUpdateIncome = () =>
     unwrap(await supabase.from('income_sources').update(v).eq('id', id).select().single()),
   )
 
+export interface TaxYearRow {
+  start_year: number
+  personal_allowance: number
+  pa_taper_threshold: number
+  basic_limit: number
+  higher_limit: number
+  basic_rate: number
+  higher_rate: number
+  additional_rate: number
+  ni_primary_threshold: number
+  ni_upper_earnings: number
+  ni_main_rate: number
+  ni_upper_rate: number
+}
+
+/** Adds or corrects one tax year (matched on the household and its starting year). */
+export const useSaveTaxYear = () =>
+  useInvalidating<TaxYearRow & { id?: string; household_id?: string }>(['tax-years'], async (row) => {
+    // The row's id and household stay as they are: the upsert matches on the year.
+    const values: TaxYearRow & { id?: string; household_id?: string } = { ...row }
+    delete values.id
+    delete values.household_id
+    return unwrap(await supabase.from('tax_years').upsert(values, { onConflict: 'household_id,start_year' }).select('id'))
+  })
+
 export const useTaxYears = () => useQuery({ queryKey: ['tax-years'], queryFn: async () => unwrap(await supabase.from('tax_years').select('*').order('start_year')) })
 
 export const usePensionPots = () => useQuery({ queryKey: ['pensions'], queryFn: async () => unwrap(await supabase.from('pension_pots').select('*').order('owner')) })

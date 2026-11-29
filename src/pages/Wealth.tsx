@@ -38,6 +38,7 @@ import {
 } from '@/lib/finance'
 import { formatCompactGBP, money } from '@/lib/money'
 import { Money } from '@/components/ui/money'
+import { loanLabel } from '@/lib/loan-statement'
 
 const YEARS = 30
 const MILESTONES = [0, 1, 2, 3, 5, 10, 15, 20, 25, 30]
@@ -54,8 +55,8 @@ type Inputs = {
   snapshots: Parameters<typeof valueAccounts>[1]
   rates: Parameters<typeof valueAccounts>[2]
   assumptionRows: Parameters<typeof currentAssumptions>[0]
-  loanList: { id: string; name: string; open_date: string; opening_balance: number }[]
-  loanTxns: { loan_id: string; principal: number; interest: number; fees: number }[]
+  loanList: { id: string; name: string; loan_number?: string | null; open_date: string; opening_balance: number }[]
+  loanTxns: { loan_id: string; date?: string; principal: number; interest: number; fees: number }[]
   sales: { proceeds: number; sale_month: number }[]
   pots: { owner: string; your_monthly: number; employer_monthly: number; employer_pct_of_base: number | null }[]
   income: { person: string; type: string; gross_annual: number }[]
@@ -141,7 +142,13 @@ function computeWealth(i: Inputs) {
     inflation: numAssumption(a, 'inflation').toString(),
     cash_buffer_months: numAssumption(a, 'cash_buffer_months').toString(),
   }
-  return { years, plan, totals, planned, pensionMonthly, defaults }
+  // What today's student-loan figure is made of, so it can be checked against statements and the Accounts page.
+  const lastTxn = (id: string) => i.loanTxns.filter((t) => t.loan_id === id).reduce((m, t) => ((t.date ?? '') > m ? (t.date ?? '') : m), '')
+  const loanParts = i.loanList.map((l, n) => ({ name: loanLabel(l), usd: balances[n]!.div(usd.rate), gbp: balances[n]!, asOf: lastTxn(l.id) }))
+  const vanessaAccount = valued.find((v) => v.account.name === 'Vanessa Student Loan')
+  const hopeAccount = valued.find((v) => v.account.name === 'Hope Student Loan')
+  const usdRate = { rate: usd.rate, asOf: usd.asOf }
+  return { years, plan, totals, planned, pensionMonthly, defaults, loanParts, vanessaAccount, hopeAccount, usdRate }
 }
 
 const asRow = (y: WealthYear) => ({ year: y.year, nw: y.netWorth.toDecimalPlaces(0).toNumber(), real: y.realNetWorth.toDecimalPlaces(0).toNumber() })
@@ -202,7 +209,9 @@ export function Wealth() {
     )
   }
 
-  const { years, plan, totals, planned, pensionMonthly, defaults } = view
+  const { years, plan, totals, planned, pensionMonthly, defaults, loanParts, vanessaAccount, hopeAccount, usdRate } = view
+  const hopeLedger = loanParts.reduce((s, l) => s.plus(l.gbp), money(0))
+  const hopeGap = hopeAccount?.gbp ? hopeLedger.minus(hopeAccount.gbp) : null
   const shown = knobs ?? defaults
   const set = (key: keyof Knobs, v: string) => setKnobs({ ...shown, [key]: v })
   const saved = (scenarios.data ?? []).filter((x) => (x.assumptions as { type?: string } | null)?.type !== 'student_loan')
@@ -287,6 +296,49 @@ export function Wealth() {
           <Money value={pensionMonthly} /> a month. Cash is held at the buffer and the surplus is invested. Hope&apos;s loan clears in {plan.hope.monthsToPayoff} months and the freed-up payment
           then goes to savings (the workbook dropped it after year 14). Planned asset sales {plan.scenario === 'debt_paydown' ? 'repay the loan' : 'are invested'}.
         </p>
+      </Card>
+
+      <Card className="overflow-x-auto text-sm">
+        <h2 className="mb-2 font-semibold">Student loans now: what the figure is made of</h2>
+        <table className="w-full max-w-3xl tabular-nums" aria-label="Student loans today">
+          <thead>
+            <tr className="text-left text-slate-600">
+              <th className="py-1">Loan</th>
+              <th className="py-1">From</th>
+              <th className="py-1 text-right">Dollars</th>
+              <th className="py-1 text-right">Pounds</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loanParts.map((l) => (
+              <tr key={l.name} className="border-t border-slate-100">
+                <td className="py-1">{l.name}</td>
+                <td className="py-1">Loan ledger{l.asOf ? ` to ${l.asOf}` : ''}</td>
+                <td className="py-1 text-right"><Money value={l.usd} currency="USD" /></td>
+                <td className="py-1 text-right"><Money value={l.gbp} /></td>
+              </tr>
+            ))}
+            <tr className="border-t border-slate-100">
+              <td className="py-1">Vanessa Student Loan</td>
+              <td className="py-1">Accounts balance{vanessaAccount?.asOf ? ` of ${vanessaAccount.asOf}` : ''}</td>
+              <td />
+              <td className="py-1 text-right"><Money value={vanessaAccount?.gbp ?? 0} /></td>
+            </tr>
+            <tr className="border-t border-slate-300 font-semibold">
+              <td className="py-1" colSpan={3}>Total used in “Now”</td>
+              <td className="py-1 text-right"><Money value={years[0]!.studentLoans} /></td>
+            </tr>
+          </tbody>
+        </table>
+        <p className="mt-2 text-xs text-slate-500">
+          Dollars are converted at £{usdRate.rate.toString()} per $, set on {usdRate.asOf} (change it on the FX page).
+        </p>
+        {hopeGap && hopeGap.abs().gt(500) && (
+          <p className="mt-2 rounded-md border border-amber-300 bg-amber-50 p-2">
+            The Accounts page has “Hope Student Loan” at <Money value={hopeAccount!.gbp!} /> (as of {hopeAccount!.asOf}), but the loan ledger gives <Money value={hopeLedger} />. The Dashboard uses the
+            first and this page the second. Upload the latest loan statements, or record the right balance on Accounts.
+          </p>
+        )}
       </Card>
 
       <Card className="overflow-x-auto">

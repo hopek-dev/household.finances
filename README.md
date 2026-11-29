@@ -98,6 +98,10 @@ The page has clickable tabs (the tab is kept in the address, e.g. `/student-loan
 
 **Budget.** Finished months show actuals, taken automatically from categorised transactions (other currencies at today's rate); the rest of the year is a forecast, shaded and in italics. Forecasts come from the budget or recent actuals, with an income and a spending percentage change; bonuses fall in their pay month. Click any cell to type over it (an actual for a finished month, otherwise a forecast), and Reset to go back to the automatic figure. A typed actual, including those from the workbook import, takes the place of transactions for that month until reset.
 
+**Tax years.** The Income & Tax page lists each tax year's thresholds and rates, lets you change them and adds a year by copying the one before. Nothing is fetched automatically; the page warns when the current tax year has no figures.
+
+**Wealth model loans.** Hope's balance comes from the loan ledger and Vanessa's from her Accounts balance; a table on the page shows the parts and flags a difference from the Accounts figure for Hope.
+
 ### Student loan statements (CSV upload)
 
 Student loans > Upload loan statements takes one or several CSV files at once.
