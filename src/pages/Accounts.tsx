@@ -1,3 +1,4 @@
+import { Providers } from '@/components/Providers'
 import { Link } from 'react-router-dom'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
@@ -8,7 +9,7 @@ import { Card } from '@/components/ui/card'
 import { ErrorNote, Field, Select } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { EditableText } from '@/components/ui/editable'
-import { today, useAccounts, useAddAccount, useAssumptions, useRates, useRecordBalance, usePensionPots, useSetAccountActive, useSnapshots, useUpdateAccount } from '@/lib/data'
+import { today, useAccounts, useAddAccount, useAssumptions, useRates, useRecordBalance, usePensionPots, useProviders, useSetAccountActive, useSnapshots, useUpdateAccount } from '@/lib/data'
 import { isStale, valueAccounts, type ValuedAccount } from '@/lib/finance'
 
 import { Money } from '@/components/ui/money'
@@ -37,6 +38,7 @@ type AccountForm = z.input<typeof accountSchema>
 
 function AddAccount({ onDone, knownCurrencies }: { onDone: () => void; knownCurrencies: string[] }) {
   const add = useAddAccount()
+  const providers = useProviders()
   const form = useForm<AccountForm>({ resolver: zodResolver(accountSchema), defaultValues: { owner: 'Joint', type: 'cash', currency: 'GBP' } })
   const { errors } = form.formState
   return (
@@ -75,8 +77,13 @@ function AddAccount({ onDone, knownCurrencies }: { onDone: () => void; knownCurr
         <Field label="Currency" error={errors.currency?.message}>
           <Input {...form.register('currency')} maxLength={3} />
         </Field>
-        <Field label="Provider (optional)">
-          <Input {...form.register('provider')} />
+        <Field label="Provider (optional; manage the list below)">
+          <Select {...form.register('provider')}>
+            <option value="">—</option>
+            {providers.names.map((p) => (
+              <option key={p}>{p}</option>
+            ))}
+          </Select>
         </Field>
         <div className="flex items-end gap-2">
           <Button type="submit" disabled={add.isPending}>
@@ -100,6 +107,7 @@ function Row({ v, stale, fromLedger, potProvider }: { v: ValuedAccount; stale: b
   const setActive = useSetAccountActive()
   const a = v.account
   const edit = useUpdateAccount()
+  const providers = useProviders()
   // Parts of the app look these up by name.
   const fixed = ['Mortgage', 'Hope Student Loan', 'Vanessa Student Loan'].includes(a.name)
   const parsed = Number(value)
@@ -134,7 +142,12 @@ function Row({ v, stale, fromLedger, potProvider }: { v: ValuedAccount; stale: b
         )}
       </td>
       <td className="py-2 pr-2">
-        <EditableText label={`Provider of ${a.name}`} value={a.provider ?? potProvider ?? ''} className="w-24 text-xs" onSave={(v) => edit.mutate({ id: a.id, provider: v === '' ? null : v })} />
+        <Select aria-label={`Provider of ${a.name}`} className="w-28 text-xs" value={a.provider ?? potProvider ?? ''} disabled={edit.isPending} onChange={(e) => edit.mutate({ id: a.id, provider: e.target.value || null })}>
+          <option value="">—</option>
+          {providers.names.map((p) => (
+            <option key={p}>{p}</option>
+          ))}
+        </Select>
         <ErrorNote error={edit.error} />
       </td>
       <td className="py-2 pr-2 text-right tabular-nums">{v.native ? <Money value={v.native} currency={a.currency} /> : '—'}</td>
@@ -247,6 +260,7 @@ export function Accounts() {
           </table>
         )}
       </Card>
+      <Providers />
     </div>
   )
 }

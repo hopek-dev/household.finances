@@ -725,5 +725,48 @@ export interface AccountEdit {
 export const useUpdateAccount = () =>
   useInvalidating<AccountEdit>(['accounts', 'pensions'], async ({ id, ...v }) => {
     unwrap(await supabase.from('accounts').update(v).eq('id', id).select('id'))
+    if (v.provider !== undefined) unwrap(await supabase.from('pension_pots').update({ provider: v.provider }).eq('account_id', id).select('id'))
     if (v.owner === 'Hope' || v.owner === 'Vanessa') unwrap(await supabase.from('pension_pots').update({ owner: v.owner }).eq('account_id', id).select('id'))
   })
+
+/** Providers offered in dropdowns: the saved list plus any already on an account or pension, with how many use each. */
+export function useProviders() {
+  const accounts = useAccounts()
+  const pots = usePensionPots()
+  const assumptionRows = useAssumptionRows()
+  const stored = currentAssumptions(assumptionRows.data ?? [], today()).get('provider_list')
+  let saved: string[] = []
+  try {
+    const v: unknown = JSON.parse(typeof stored === 'string' && stored !== '' ? stored : '[]')
+    if (Array.isArray(v)) saved = v.filter((x): x is string => typeof x === 'string' && x !== '')
+  } catch {
+    saved = []
+  }
+  const uses = new Map<string, number>()
+  for (const a of accounts.data ?? []) {
+    const provider = a.provider ?? pots.data?.find((p) => p.account_id === a.id)?.provider
+    if (provider) uses.set(provider, (uses.get(provider) ?? 0) + 1)
+  }
+  return { names: [...new Set([...saved, ...uses.keys()])].sort((a, b) => a.localeCompare(b)), uses }
+}
+
+export function useSaveProviderList() {
+  const set = useSetAssumption()
+  const args = (names: string[]) => ({ key: 'provider_list', value_type: 'text' as const, value_text: JSON.stringify(names), notes: 'Provider dropdown choices' })
+  return {
+    isPending: set.isPending,
+    error: set.error,
+    mutate: (names: string[], options?: { onSuccess?: () => void }) => set.mutate(args(names), options),
+    mutateAsync: (names: string[]) => set.mutateAsync(args(names)),
+  }
+}
+
+/** Renames a provider in the list and on everything that uses it. */
+export function useRenameProvider() {
+  const saveList = useSaveProviderList()
+  return useInvalidating<{ from: string; to: string; list: string[] }>(['accounts', 'pensions'], async ({ from, to, list }) => {
+    unwrap(await supabase.from('accounts').update({ provider: to }).eq('provider', from).select('id'))
+    unwrap(await supabase.from('pension_pots').update({ provider: to }).eq('provider', from).select('id'))
+    await saveList.mutateAsync(list.map((x) => (x === from ? to : x)))
+  })
+}

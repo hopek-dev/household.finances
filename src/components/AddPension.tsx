@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ErrorNote, Field, Select } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { useAddPension } from '@/lib/data'
+import { useAddPension, useProviders } from '@/lib/data'
 import type { CurrentRate } from '@/lib/finance'
 
 const amount = (what: string) => z.string().trim().refine((v) => v === '' || (Number.isFinite(Number(v)) && Number(v) >= 0), `${what} must be 0 or more`)
@@ -25,6 +25,7 @@ type FormValues = z.infer<typeof schema>
 /** Adds a pension: its account, today's value and its contribution settings. */
 export function AddPension({ rates, onDone }: { rates: Record<string, CurrentRate>; onDone: () => void }) {
   const add = useAddPension()
+  const providers = useProviders()
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: { name: '', owner: 'Hope', provider: '', currency: 'GBP', value: '', your_monthly: '', employer_monthly: '', years: '' },
@@ -66,8 +67,13 @@ export function AddPension({ rates, onDone }: { rates: Record<string, CurrentRat
             <option>Vanessa</option>
           </Select>
         </Field>
-        <Field label="Provider (optional)">
-          <Input {...form.register('provider')} />
+        <Field label="Provider (optional; list is on Accounts)">
+          <Select {...form.register('provider')}>
+            <option value="">—</option>
+            {providers.names.map((p) => (
+              <option key={p}>{p}</option>
+            ))}
+          </Select>
         </Field>
         <Field label="Currency" error={errors.currency?.message}>
           <Input maxLength={3} {...form.register('currency')} />
