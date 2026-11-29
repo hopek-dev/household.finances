@@ -4,6 +4,7 @@ import { BudgetCell, PlanCell } from '@/components/BudgetCell'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { MonthSettings } from '@/components/MonthSettings'
+import { RefreshBudget } from '@/components/RefreshBudget'
 import { EditableNumber } from '@/components/ui/editable'
 import { ErrorNote, Field, Select } from '@/components/ui/field'
 import {
@@ -234,6 +235,13 @@ export function Budget() {
       </div>
 
       {(plans.data ?? []).length === 0 && <Card className="text-sm text-slate-600">No budget plan for this year yet. Import the workbook (README) or add plan lines.</Card>}
+      <RefreshBudget
+        load={{
+          counted: inPounds.filter((t) => t.category_id && !t.is_transfer).length,
+          uncategorised: (txns.data ?? []).filter((t) => !t.category_id && !t.is_transfer).length,
+          latest: lastTxn ? format(parseISO(lastTxn), 'd MMM yyyy') : '',
+        }}
+      />
       <ErrorNote error={setOverride.error ?? delOverride.error ?? setAssumption.error ?? savePlans.error} />
       {(plans.data?.[0]?.budget_year ?? year) !== year && (
         <p className="text-sm text-slate-600">
