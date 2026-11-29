@@ -50,7 +50,7 @@ test('dashboard shows net worth, assets and liabilities', async ({ page }) => {
 test('accounts: lists the register and records a balance', async ({ page }) => {
   await signIn(page)
   await page.getByRole('link', { name: 'Accounts' }).click()
-  await expect(page.getByRole('cell', { name: 'Mortgage', exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('listitem', { name: 'Mortgage', exact: true })).toBeVisible()
   // Monzo accounts take balances from Monzo only, so record one on a hand-kept account.
   await expect(page.getByLabel('New balance for Cash - Vanessa')).toHaveCount(0)
   await page.getByLabel('New balance for Vanessa Student Loan').fill('14300')
@@ -456,7 +456,8 @@ test('pensions: add one, change its value on Accounts', async ({ page }) => {
   await expect(page.getByRole('row', { name: new RegExp(name) })).toContainText('£2,500.00')
   // Tidy up: archiving the account takes it off the pensions list.
   await page.goto('/accounts')
-  await page.getByRole('row', { name: new RegExp(name) }).getByRole('button', { name: 'Archive' }).click()
+  await page.getByRole('button', { name: `Edit ${name}` }).click()
+  await page.getByRole('listitem', { name }).getByRole('button', { name: 'Archive' }).click()
 })
 
 test('budget: actuals and forecast are labelled, and a forecast can be typed over and reset', async ({ page }) => {

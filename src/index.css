@@ -44,22 +44,40 @@ body {
   }
 }
 
-/* Phones: 16px controls stop iOS zooming on focus, and tables scroll inside their card rather than squashing. */
-@media (max-width: 640px) {
-  main input:not([type="checkbox"]),
-  main select {
-    font-size: 16px;
+/* Browsers must not inflate text on their own when the screen turns or narrows. */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* A field in a table reads in the same size as the table around it, at every width. */
+main table input:not([type="checkbox"]),
+main table select,
+main table button {
+  font-size: inherit;
+}
+
+/* iPhone and iPad only: fields outside tables are 16px, or Safari zooms in on focus. */
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 640px) {
+    main input:not([type="checkbox"]),
+    main select {
+      font-size: 16px;
+    }
   }
-  main table {
+}
+
+/* Phones: grids that stay as tables scroll inside their card, with the first column pinned. */
+@media (max-width: 640px) {
+  main table:not([data-stacked]) {
     white-space: nowrap;
   }
-  main table th,
-  main table td {
+  main table:not([data-stacked]) th,
+  main table:not([data-stacked]) td {
     padding-inline: 0.375rem;
   }
-  /* The first column stays put while the rest scrolls, so you can always see which row you are reading. */
-  main table th:first-child,
-  main table td:first-child {
+  main table:not([data-stacked]) th:first-child,
+  main table:not([data-stacked]) td:first-child {
     position: sticky;
     left: 0;
     z-index: 1;
@@ -67,9 +85,76 @@ body {
     min-width: 6.5rem;
     background: #fff;
   }
-  main table td:first-child input {
-    width: 8.5rem;
-  }
+}
+
+/* A table that does not fit becomes a card per row, each value labelled with its column (see lib/fit-tables.ts). */
+main table[data-stacked] {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  font-size: 0.875rem;
+  white-space: normal;
+}
+main table[data-stacked] thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+main table[data-stacked] tbody {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
+  gap: 0.75rem;
+}
+main table[data-stacked] tbody tr {
+  display: block;
+  min-width: 0;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  padding: 0.5rem 0.75rem;
+}
+main table[data-stacked] tbody td {
+  display: flow-root;
+  width: auto;
+  min-width: 0;
+  padding: 0.3rem 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+main table[data-stacked] tbody td::before {
+  content: attr(data-label);
+  float: left;
+  margin-right: 0.75rem;
+  padding-top: 0.15rem;
+  color: var(--chart-ink);
+  font-weight: 400;
+}
+main table[data-stacked] tbody td:empty {
+  display: none;
+}
+main table[data-stacked] tbody td:first-child {
+  font-weight: 600;
+}
+main table[data-stacked] tbody td input:not([type="checkbox"]),
+main table[data-stacked] tbody td select {
+  display: inline-flex;
+  width: min(12rem, 60vw);
+  max-width: 100%;
+  font-weight: 400;
+}
+/* Forms and button groups get their own full-width line under the label. */
+main table[data-stacked] tbody td > div,
+main table[data-stacked] tbody td > form {
+  display: flex;
+  clear: both;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.5rem;
+  padding-top: 0.25rem;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import {
   ArrowLeftRight,
@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase/client'
 import { cn } from '@/lib/utils'
+import { fitTables } from '@/lib/fit-tables'
 
 export const navItems = [
   ['/', 'Dashboard'],
@@ -97,6 +98,8 @@ const Brand = ({ compact }: { compact?: boolean }) => (
 export function Layout() {
   const [more, setMore] = useState(false)
   const { pathname } = useLocation()
+  const main = useRef<HTMLElement>(null)
+  useEffect(() => (main.current ? fitTables(main.current) : undefined), [])
 
   return (
     <div className="min-h-screen md:flex">
@@ -125,7 +128,7 @@ export function Layout() {
         </button>
       </nav>
 
-      <main className="mx-auto w-full max-w-[1600px] min-w-0 flex-1 px-3 pt-4 pb-24 sm:px-5 md:pb-8 lg:px-8 lg:pt-6">
+      <main ref={main} className="mx-auto w-full max-w-[1600px] min-w-0 flex-1 px-3 pt-4 pb-24 sm:px-5 md:pb-8 lg:px-8 lg:pt-6">
         <Outlet />
       </main>
 

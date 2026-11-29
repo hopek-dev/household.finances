@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Landmark, PiggyBank, TrendingUp, Wallet, Banknote } from 'lucide-react'
-import { ChartCard, Columns, RankedBars, Segmented, ShareBar } from '@/components/charts'
+import { Landmark, PiggyBank, TrendingUp, Wallet } from 'lucide-react'
+import { ChartCard, RankedBars, Segmented, ShareBar } from '@/components/charts'
 import { Card } from '@/components/ui/card'
 import { ErrorNote } from '@/components/ui/field'
 import { Stat } from '@/components/ui/stat'
@@ -17,7 +17,6 @@ const typeLabels: Record<AccountType, string> = {
   other_property: 'Other property',
   liability: 'Liabilities',
 }
-const OWNERS = ['Hope', 'Vanessa', 'Joint'] as const
 
 export function Dashboard() {
   const accounts = useAccounts()
@@ -57,11 +56,6 @@ export function Dashboard() {
   const byAccount = active
     .filter((v) => v.gbp !== null && (v.account.type === 'liability') === (side === 'debts'))
     .map((v) => ({ name: v.account.name, value: v.gbp!.toDecimalPlaces(0).toNumber() }))
-  const owners = OWNERS.map((o) => ({
-    owner: o,
-    assets: s.byOwner[o].assets.toDecimalPlaces(0).toNumber(),
-    liabilities: s.byOwner[o].liabilities.toDecimalPlaces(0).toNumber(),
-  }))
 
   return (
     <div className="flex flex-col gap-4">
@@ -97,9 +91,6 @@ export function Dashboard() {
           <ShareBar data={mix} label="Asset mix" active={highlight} onActive={setHighlight} />
         </ChartCard>
 
-        <ChartCard title="Assets and liabilities by owner" subtitle="Pounds at today's rates">
-          <Columns data={owners} x="owner" series={[{ key: 'assets', name: 'Assets' }, { key: 'liabilities', name: 'Liabilities' }]} label="Column chart of assets and liabilities by owner" />
-        </ChartCard>
 
         <ChartCard
           title={side === 'assets' ? 'Largest assets' : 'Debts'}
@@ -109,28 +100,6 @@ export function Dashboard() {
           <RankedBars data={byAccount} label={side === 'assets' ? 'Assets by account' : 'Debts by account'} valueLabel="Balance" limit={8} />
         </ChartCard>
 
-        <ChartCard title="By owner" subtitle="Net worth is assets less liabilities" actions={<Banknote aria-hidden className="size-4 text-slate-400" />}>
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left">
-                <th className="py-2">Owner</th>
-                <th className="py-2 text-right">Assets</th>
-                <th className="py-2 text-right">Liabilities</th>
-                <th className="py-2 text-right">Net worth</th>
-              </tr>
-            </thead>
-            <tbody className="tabular-nums">
-              {OWNERS.map((o) => (
-                <tr key={o} className="border-t border-slate-100">
-                  <td className="py-2 font-medium">{o}</td>
-                  <td className="py-2 text-right"><Money value={s.byOwner[o].assets} /></td>
-                  <td className="py-2 text-right"><Money value={s.byOwner[o].liabilities} /></td>
-                  <td className="py-2 text-right font-semibold"><Money value={s.byOwner[o].netWorth} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </ChartCard>
       </div>
     </div>
   )
