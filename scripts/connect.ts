@@ -3,6 +3,7 @@
 // Everything is read from .env.local or .env (both git-ignored; see .env.example): no prompts. It checks the database,
 // sends the function secrets, deploys the three Edge Functions, stores the Trading 212 keys (Supabase Vault),
 // schedules the six-hourly syncs and runs a first Trading 212 sync. Safe to run again after changing a value.
+// Running it is the confirmation: the CLI is given --yes, so it changes the hosted project without asking.
 // Never give a secret a VITE_ name: those are built into the web app.
 //
 //   --local   use the local stack (skips deploying and function secrets; run `supabase functions serve` yourself)
@@ -62,7 +63,7 @@ function setSecrets(ref: string, secrets: Record<string, string>): boolean {
   const file = join(dir, 'secrets.env')
   try {
     writeFileSync(file, Object.entries(secrets).map(([k, v]) => `${k}=${v}`).join('\n'), { mode: 0o600 })
-    return supabaseCli(['secrets', 'set', '--env-file', `"${file}"`, `--remote=${ref}`])
+    return supabaseCli(['secrets', 'set', '--env-file', `"${file}"`, `--remote=${ref}`, '--yes'])
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -224,7 +225,7 @@ async function main() {
   if (local) console.log('  --local: not deploying. Put CRON_SECRET (and the Monzo settings) in supabase/functions/.env and serve the functions.')
   else {
     if (!setSecrets(ref, secrets)) stop('Setting the function secrets failed (see the message above).')
-    if (!supabaseCli(['functions', 'deploy', ...FUNCTIONS, '--use-api', '--no-verify-jwt', `--remote=${ref}`])) stop('Deploying the functions failed (see the message above).')
+    if (!supabaseCli(['functions', 'deploy', ...FUNCTIONS, '--use-api', '--no-verify-jwt', `--remote=${ref}`, '--yes'])) stop('Deploying the functions failed (see the message above).')
   }
 
   heading('3. Trading 212 keys')
