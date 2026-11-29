@@ -58,6 +58,8 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
 export interface Slice {
   name: string
   value: number
+  /** A fixed colour, so a category keeps it whichever others are present. */
+  color?: string
 }
 
 const percent = (v: number, total: number) => (total === 0 ? '0%' : `${((v / total) * 100).toFixed(v / total < 0.1 ? 1 : 0)}%`)
@@ -79,7 +81,7 @@ export function ShareBar({ data, label, active, onActive }: { data: Slice[]; lab
             onMouseEnter={() => onActive?.(d.name)}
             onMouseLeave={() => onActive?.(null)}
             className="transition-opacity"
-            style={{ width: `${(d.value / total) * 100}%`, background: SERIES[i % SERIES.length], opacity: active && active !== d.name ? 0.3 : 1 }}
+            style={{ width: `${(d.value / total) * 100}%`, background: d.color ?? SERIES[i % SERIES.length], opacity: active && active !== d.name ? 0.3 : 1 }}
           />
         ))}
       </div>
@@ -94,7 +96,7 @@ export function ShareBar({ data, label, active, onActive }: { data: Slice[]; lab
               onBlur={() => onActive?.(null)}
               className={`flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-sm hover:bg-slate-100 ${active === d.name ? 'bg-slate-100' : ''}`}
             >
-              <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: SERIES[i % SERIES.length] }} />
+              <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: d.color ?? SERIES[i % SERIES.length] }} />
               <span className="min-w-0 flex-1 truncate">{d.name}</span>
               <span className="tabular-nums text-slate-700">{formatCompactGBP(d.value)}</span>
               <span className="w-12 text-right tabular-nums text-slate-500">{percent(d.value, total)}</span>

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { AssetClassExposure } from '@/components/AssetClassExposure'
 import { ChartCard, RankedBars, Segmented, ShareBar } from '@/components/charts'
 import { Card } from '@/components/ui/card'
 import { ErrorNote } from '@/components/ui/field'
@@ -10,7 +11,7 @@ import { exposures, totalBy, valueAccounts, type ExposureOptions } from '@/lib/f
 
 type View = 'assetClass' | 'owner' | 'currency'
 const VIEWS: [View, string][] = [
-  ['assetClass', 'Asset class'],
+  ['assetClass', 'Account type'],
   ['owner', 'Owner'],
   ['currency', 'Currency'],
 ]
@@ -44,6 +45,8 @@ export function InvestmentExposure({ unrealised }: { unrealised: number | null }
         <Stat label="Held elsewhere" value={<Money value={sum((c) => c !== 'Trading 212')} />} sub="outside Trading 212" />
         <Stat label="Largest single holding" value={biggest ? <Percent value={total === 0 ? 0 : biggest.value / total} /> : '—'} sub={biggest?.name} />
       </div>
+
+      <AssetClassExposure rows={rows} valued={valued} />
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <ChartCard title="Investment exposure" subtitle="Share of the total in pounds at today's rates" actions={<Segmented label="Split exposure by" value={view} options={VIEWS} onChange={setView} />}>
