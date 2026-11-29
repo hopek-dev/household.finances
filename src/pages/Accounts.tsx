@@ -10,7 +10,7 @@ import { ErrorNote, Field, Select } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { EditableText } from '@/components/ui/editable'
 import { today, useAccounts, useAddAccount, useAssumptions, useRates, useRecordBalance, usePensionPots, useProviders, useSetAccountActive, useSnapshots, useUpdateAccount } from '@/lib/data'
-import { isStale, valueAccounts, type ValuedAccount } from '@/lib/finance'
+import { API_SOURCES, isStale, valueAccounts, type ValuedAccount } from '@/lib/finance'
 
 import { Money } from '@/components/ui/money'
 
@@ -107,6 +107,7 @@ function Row({ v, stale, fromLedger, potProvider }: { v: ValuedAccount; stale: b
   const setActive = useSetAccountActive()
   const a = v.account
   const edit = useUpdateAccount()
+  const api = a.source ? API_SOURCES[a.source] : undefined
   const providers = useProviders()
   // Parts of the app look these up by name.
   const fixed = ['Mortgage', 'Hope Student Loan', 'Vanessa Student Loan'].includes(a.name)
@@ -129,7 +130,7 @@ function Row({ v, stale, fromLedger, potProvider }: { v: ValuedAccount; stale: b
         </Select>
       </td>
       <td className="py-2 pr-2">
-        {fixed || fromLedger || a.source === 'trading212' ? (
+        {fixed || fromLedger || api ? (
           typeLabels[a.type]
         ) : (
           <Select aria-label={`Type of ${a.name}`} className="w-32 text-xs" value={a.type} disabled={edit.isPending} onChange={(e) => edit.mutate({ id: a.id, type: e.target.value as 'cash' })}>
@@ -162,12 +163,12 @@ function Row({ v, stale, fromLedger, potProvider }: { v: ValuedAccount; stale: b
             From the loan ledger: <Link className="underline" to="/student-loans?tab=upload">upload statements</Link>
           </span>
         )}
-        {a.source === 'trading212' && (
+        {api && (
           <span className="text-xs text-slate-600">
-            From the Trading 212 API only: <Link className="underline" to="/investments">{v.native ? 'sync' : 'connect and sync'}</Link>
+            From the {api.name} connection only: <Link className="underline" to={api.page}>{v.native ? 'sync' : 'connect and sync'}</Link>
           </span>
         )}
-        {a.is_active && !fromLedger && a.source !== 'trading212' && (
+        {a.is_active && !fromLedger && !api && (
           <form
             className="flex gap-1"
             onSubmit={(e) => {
@@ -228,7 +229,7 @@ export function Accounts() {
       </div>
       {liveMonzo && placeholders.length > 0 && (
         <Card className="border-amber-300 bg-amber-50 p-4 text-sm" role="status">
-          Monzo is now syncing live accounts, so these placeholder cash accounts may double count your cash. Archive them once you have checked the live
+          Monzo is now syncing live accounts, so these placeholder cash accounts are no longer needed. They no longer count (only synced balances do); archive them once you have checked the live
           balances: <strong>{placeholders.map((a) => a.name).join(', ')}</strong>.
         </Card>
       )}

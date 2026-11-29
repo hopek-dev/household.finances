@@ -34,6 +34,15 @@ describe('figures derived from their single source', () => {
     expect(apiOnlyBalances(rows, [{ id: 'isa', source: 'trading212' }, { id: 'cash', source: 'manual' }]).map((r) => r.native_value)).toEqual([2, 3])
   })
 
+  it('does the same for Monzo accounts, including placeholders with only typed balances', () => {
+    const rows = [
+      { account_id: 'joint', as_of_date: '2026-11-28', native_value: 9000, source: 'workbook_import' },
+      { account_id: 'live', as_of_date: '2026-11-29', native_value: 7, source: 'monzo' },
+      { account_id: 'live', as_of_date: '2026-11-30', native_value: 8, source: 'manual' },
+    ]
+    expect(apiOnlyBalances(rows, [{ id: 'joint', source: 'monzo' }, { id: 'live', source: 'monzo' }]).map((r) => r.native_value)).toEqual([7])
+  })
+
   it('values a planned sale from its account, and leaves unplanned ones at nothing', () => {
     const r = valuePlannedSales(
       [

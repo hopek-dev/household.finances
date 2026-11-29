@@ -42,8 +42,14 @@ export function valuePlannedSales<S extends { account_id: string | null; proceed
   })
 }
 
-/** A Trading 212 account is worth only what the API reported: typed or imported balances for it are ignored. */
+/** Account sources whose balances come only from their connector. */
+export const API_SOURCES: Record<string, { name: string; page: string }> = {
+  trading212: { name: 'Trading 212', page: '/investments' },
+  monzo: { name: 'Monzo', page: '/transactions' },
+}
+
+/** A Trading 212 or Monzo account is worth only what its connector reported: typed or imported balances are ignored. */
 export function apiOnlyBalances<S extends SnapshotRow & { source?: string | null }>(snapshots: S[], accounts: { id: string; source: string }[]): S[] {
-  const synced = new Set(accounts.filter((a) => a.source === 'trading212').map((a) => a.id))
-  return snapshots.filter((s) => !synced.has(s.account_id) || s.source === 'trading212')
+  const synced = new Map(accounts.filter((a) => a.source in API_SOURCES).map((a) => [a.id, a.source]))
+  return snapshots.filter((s) => !synced.has(s.account_id) || s.source === synced.get(s.account_id))
 }

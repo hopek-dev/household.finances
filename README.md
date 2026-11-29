@@ -104,7 +104,7 @@ The page has clickable tabs (the tab is kept in the address, e.g. `/student-loan
 
 **Providers.** Chosen from a dropdown; manage the list (add, rename everywhere, remove unused) at the foot of the Accounts page.
 
-**Accounts.** Name, owner, type and provider are editable on the Accounts page (Mortgage and the two student loan accounts keep their name and type). Trading 212 accounts are valued only from the API: typed or imported balances for them are ignored.
+**Accounts.** Name, owner, type and provider are editable on the Accounts page (Mortgage and the two student loan accounts keep their name and type). Trading 212 and Monzo accounts are valued only from their connections: typed or imported balances for them are ignored.
 
 **Entered once.** Hope's student loan balance comes from the loan ledger everywhere (upload statements to change it); Vanessa's from her Accounts balance. A planned asset sale is worth its account's current value: tick it in Settings. Pension values are the Accounts balances.
 
