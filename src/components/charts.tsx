@@ -125,7 +125,7 @@ export function RankedBars({ data, label, limit = 10, valueLabel = 'Value', exac
   return (
     <div style={{ height: shown.length * 40 + 16 }} role="img" aria-label={`${label}: ${shown.map((d) => `${d.name} ${formatMoney(d.value, 'GBP')}`).join(', ')}`}>
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={shown} layout="vertical" margin={{ left: 0, right: exact ? 96 : 64, top: 0, bottom: 0 }}>
+        <BarChart data={shown} layout="vertical" margin={{ left: 0, right: exact ? 96 : 80, top: 0, bottom: 0 }}>
           <XAxis type="number" hide domain={[(min: number) => Math.min(0, min), 'dataMax']} />
           <YAxis type="category" dataKey="name" width={176} tickFormatter={short} {...axisProps} axisLine={false} interval={0} />
           <Tooltip cursor={{ fill: 'rgb(15 23 42 / 0.04)' }} {...tooltipProps} />

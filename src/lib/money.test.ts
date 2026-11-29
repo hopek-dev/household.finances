@@ -48,6 +48,11 @@ describe('chart axis amounts', () => {
     expect(formatCompactGBP(-300000)).toBe('(£300k)')
     expect(formatCompactGBP(1_234_567)).toBe('£1.2m')
     expect(formatCompactGBP(-2_500_000)).toBe('(£2.5m)')
-    expect(formatCompactGBP(0)).toBe('£0k')
+    expect(formatCompactGBP(0)).toBe('£0')
+  })
+  it('shows the actual figure below £10,000', () => {
+    expect([6050, 950.5, -1932.5, 9999.99].map(formatCompactGBP)).toEqual(['£6,050', '£950.50', '(£1,932.50)', '£9,999.99'])
+    expect([10000, 9999.999, -10400].map(formatCompactGBP)).toEqual(['£10k', '£10k', '(£10k)'])
+    expect(formatCompactGBP(-0.001)).toBe('£0')
   })
 })

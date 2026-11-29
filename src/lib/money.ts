@@ -39,9 +39,18 @@ export function formatPercent(fraction: number | Decimal, decimals = 1): string 
   return d.isNegative() && !d.isZero() ? `(${text})` : text
 }
 
-/** Short pound amounts for chart axes: £250k, £1.2m, and (£300k) for negatives. */
+/**
+ * Pound amounts for chart axes and labels: the actual figure below £10,000 (pence only when there are some), shortened
+ * from there up (£250k, £1.2m). Negatives are bracketed.
+ */
 export function formatCompactGBP(v: number): string {
   const abs = Math.abs(v)
-  const text = abs >= 1e6 ? `£${(abs / 1e6).toFixed(1)}m` : `£${Math.round(abs / 1000)}k`
-  return v < 0 && Math.round(abs / 1000) !== 0 ? `(${text})` : text
+  const pence = Math.round(abs * 100)
+  const text =
+    pence < 1_000_000
+      ? `£${(pence / 100).toLocaleString('en-GB', { minimumFractionDigits: pence % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 })}`
+      : abs >= 1e6
+        ? `£${(abs / 1e6).toFixed(1)}m`
+        : `£${Math.round(abs / 1000)}k`
+  return v < 0 && pence !== 0 ? `(${text})` : text
 }
