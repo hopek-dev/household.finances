@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const CLI = 'supabase@3.4.0'
-const FUNCTIONS = ['t212-sync', 'monzo-oauth', 'monzo-sync', 'lunchflow-sync']
+const FUNCTIONS = ['t212-sync', 'monzo-oauth', 'monzo-sync', 'lunchflow-sync', 'fx-sync']
 const local = process.argv.includes('--local')
 
 // ------------------------------------------------------------------ settings
@@ -246,6 +246,14 @@ async function main() {
   heading('4. Six-hourly schedule')
   const schedule = await db.rpc('configure_sync', { p_functions_url: local ? 'http://kong:8000/functions/v1' : `${url}/functions/v1`, p_cron_secret: cronSecret })
   console.log(schedule.error ? `  Could not schedule: ${schedule.error.message}` : '  Syncs will run every six hours.')
+
+  heading('Exchange rates')
+  const fx = await fetch(`${url}/functions/v1/fx-sync`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-cron-secret': cronSecret }, body: '{}' }).catch((e: unknown) => String(e))
+  if (typeof fx !== 'string' && fx.ok) {
+    const body = (await fx.json()) as { results: { status: string; saved: number; message?: string }[] }
+    for (const x of body.results) console.log(`  ${x.status}: ${x.saved} rates saved${x.message ? ` (${x.message})` : ''}`)
+  } else console.log('  The rate update did not answer yet: press "Update now" on the FX page.')
+  console.log('  Scheduled updates need supabase/migrations/20260101000016_fx_feed.sql, run once in the SQL editor.')
 
   heading('5. First Trading 212 sync')
   await firstSync(url, cronSecret)

@@ -1,3 +1,4 @@
+import { format, parseISO } from 'date-fns'
 import { PageHeader, PageTabs, usePageTab } from '@/components/page'
 import { Stat } from '@/components/ui/stat'
 import { useForm } from 'react-hook-form'
@@ -9,7 +10,7 @@ import { Card } from '@/components/ui/card'
 import { ErrorNote, Field } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { EditableDate, EditableNumber } from '@/components/ui/editable'
-import { today, useAssumptions, useDeleteFx, useFxRows, useRates, useSaveFx, useUpdateFx } from '@/lib/data'
+import { today, useAssumptions, useDeleteFx, useFxFeedRun, useFxRows, useRates, useSaveFx, useUpdateFx, useUpdateRates } from '@/lib/data'
 import { isStale } from '@/lib/finance'
 
 const schema = z.object({
@@ -39,6 +40,8 @@ export function Fx() {
   const save = useSaveFx()
   const del = useDeleteFx()
   const update = useUpdateFx()
+  const feed = useUpdateRates()
+  const lastRun = useFxFeedRun()
   const form = useForm<FormIn, unknown, z.output<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { currency: '', rate_to_gbp: '', as_of: today(), is_override: true } })
   const { errors } = form.formState
   const threshold = Number(assumptions.data?.get('stale_balance_days')?.value_numeric ?? 30)
@@ -51,8 +54,29 @@ export function Fx() {
   const setRate = (id: string, rate: number) => rate > 0 && update.mutate({ id, rate_to_gbp: Number(rate.toFixed(8)), is_override: true })
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="FX rates" description="Pounds per one unit of each currency. A manual rate stays in force until a newer one; type over any rate or date to correct it." />
-      <ErrorNote error={update.error} />
+      <PageHeader
+        title="FX rates"
+        description="Pounds per one unit of each currency, updated from Frankfurter. The newest rate is used; a rate you type is never replaced for its day."
+        actions={
+          <Button onClick={() => feed.mutate()} disabled={feed.isPending}>
+            {feed.isPending ? 'Updating…' : 'Update now'}
+          </Button>
+        }
+      />
+      <ErrorNote error={update.error ?? feed.error} />
+      {feed.data && (
+        <p role="status" className={`text-sm ${feed.data.status === 'ok' ? 'text-green-800' : 'text-amber-900'}`}>
+          {feed.data.saved} rate{feed.data.saved === 1 ? '' : 's'} updated{feed.data.kept > 0 ? `, ${feed.data.kept} typed or imported for the day kept` : ''}.{' '}
+          {feed.data.message}
+        </p>
+      )}
+      {!feed.data && lastRun.data && (
+        <p role={lastRun.data.status === 'error' ? 'alert' : undefined} className={`text-sm ${lastRun.data.status === 'ok' ? 'text-slate-500' : 'text-amber-900'}`}>
+          Feed {lastRun.data.status === 'error' ? 'failed' : 'last ran'}
+          {lastRun.data.finished_at ? ` ${format(parseISO(lastRun.data.finished_at), 'd MMM yyyy, HH:mm')}` : ''}
+          {lastRun.data.error ? `: ${lastRun.data.error}` : '.'}
+        </p>
+      )}
 
 
 
@@ -122,7 +146,7 @@ export function Fx() {
                 <Input {...form.register('as_of')} />
               </Field>
               <label className="flex items-end gap-2 pb-2 text-sm">
-                <input type="checkbox" {...form.register('is_override')} /> Manual override
+                <input type="checkbox" {...form.register('is_override')} /> Keep for this day (the feed will not replace it)
               </label>
               <div className="sm:col-span-2 lg:col-span-4">
                 <Button type="submit" disabled={save.isPending}>

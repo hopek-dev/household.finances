@@ -179,6 +179,13 @@ npm run connect
 
 **Several accounts:** add one `T212_<NAME>_API_KEY` / `_API_SECRET` pair per Trading 212 account (`HOPE_ISA`, `HOPE_INVEST`, `VANESSA_ISA`...) and one `MONZO_<NAME>_CLIENT_ID` / `_CLIENT_SECRET` per Monzo login (`HOPE`, `VANESSA`, `HOPE_BUSINESS`...); each Monzo login gets its own Connect button. It reads everything from `.env.local` / `.env` without prompting, sends the function secrets, deploys the three functions, stores the Trading 212 keys in Vault, schedules the six-hourly syncs and runs a first sync. Anything not filled in is skipped. Re-run it after changing a value. For Monzo, register the redirect URL it prints on your confidential client, then press **Connect** on **Transactions > Monzo** and approve in the Monzo app.
 
+### Exchange rates
+
+Rates for every currency you hold come from [Frankfurter](https://frankfurter.dev) (free, no key; a blend of official
+reference rates, so not any one bank's rate). Run `supabase/migrations/20260101000016_fx_feed.sql` once, then
+`npm run connect`. Rates update every six hours and on **FX > Update now**. The newest rate is the one in force; a rate
+typed or imported for a day is never replaced for that day. The GBP to USD forwards tool is not fed by this.
+
 ### Student loan check through Lunch Flow
 
 If the loan servicer is connected in Lunch Flow, **Student Loans > Overview > Check against the servicer** compares each

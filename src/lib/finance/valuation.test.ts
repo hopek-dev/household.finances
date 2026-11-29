@@ -3,7 +3,7 @@ import { summariseNetWorth } from './networth'
 import { currentRates, isStale, latestSnapshots, rateTable, toBalances, valueAccounts, type AccountRow } from './valuation'
 
 describe('currentRates', () => {
-  it('takes the most recent rate, and the latest override over any automatic rate', () => {
+  it('takes the most recent rate, whether typed or fetched', () => {
     const r = currentRates([
       { currency: 'USD', rate_to_gbp: 0.74, as_of: '2026-08-01', is_override: false },
       { currency: 'USD', rate_to_gbp: 0.75, as_of: '2026-08-13', is_override: false },
@@ -11,8 +11,8 @@ describe('currentRates', () => {
       { currency: 'GHS', rate_to_gbp: 0.07, as_of: '2026-08-13', is_override: false },
     ])
     expect(r.USD?.rate.toNumber()).toBe(0.75)
-    expect(r.GHS?.rate.toNumber()).toBe(0.066)
-    expect(r.GHS?.isOverride).toBe(true)
+    expect(r.GHS?.rate.toNumber()).toBe(0.07)
+    expect(r.GHS?.isOverride).toBe(false)
     expect(r.GBP?.rate.toNumber()).toBe(1)
   })
 })

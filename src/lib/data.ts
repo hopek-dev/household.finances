@@ -1004,3 +1004,22 @@ export const useLinkLoanFeed = () => {
   })
 }
 
+// ------------------------------------------------------------------ exchange rate feed
+export const useFxFeedRun = () =>
+  useQuery({
+    queryKey: ['fx-runs'],
+    queryFn: async () => unwrap(await supabase.from('sync_runs').select('status, error, finished_at').eq('provider', 'fx').order('started_at', { ascending: false }).limit(1))[0] ?? null,
+  })
+
+export const useUpdateRates = () => {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase.functions.invoke<{ results: { status: 'ok' | 'partial' | 'error'; saved: number; kept: number; message?: string }[] }>('fx-sync', { body: {} })
+      if (error || !data?.results[0]) throw new Error(error?.message ?? 'The rate update did not answer')
+      return data.results[0]
+    },
+    onSettled: () => Promise.all(['fx', 'fx-runs'].map((k) => qc.invalidateQueries({ queryKey: [k] }))),
+  })
+}
+

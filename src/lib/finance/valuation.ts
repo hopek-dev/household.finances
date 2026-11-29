@@ -18,17 +18,15 @@ export interface CurrentRate {
 }
 
 /**
- * The rate in force per currency. The latest manual override wins over every automatic rate;
- * without an override, the most recent rate wins. GBP is always 1.
+ * The rate in force per currency: the most recent one stored. GBP is always 1.
  */
 export function currentRates(rows: RateRow[]): Record<string, CurrentRate> {
   const out: Record<string, CurrentRate> = {}
   const by = new Map<string, RateRow[]>()
   for (const r of rows) by.set(r.currency, [...(by.get(r.currency) ?? []), r])
   for (const [currency, list] of by) {
-    const newest = (xs: RateRow[]) => xs.reduce((a, b) => (b.as_of > a.as_of ? b : a))
-    const overrides = list.filter((r) => r.is_override)
-    const pick = overrides.length > 0 ? newest(overrides) : newest(list)
+    // The newest date wins. One rate is stored per day, and the feed never replaces one typed for that day.
+    const pick = list.reduce((x, y) => (y.as_of > x.as_of ? y : x))
     out[currency] = { rate: money(pick.rate_to_gbp), asOf: pick.as_of, isOverride: pick.is_override }
   }
   out.GBP = { rate: money(1), asOf: out.GBP?.asOf ?? '', isOverride: false }
