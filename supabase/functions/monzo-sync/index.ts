@@ -38,6 +38,8 @@ interface Outcome {
 
 const OVERLAP_MS = 7 * 24 * 60 * 60 * 1000 // re-read a week so pending items that later settle are updated
 const REFRESH_MARGIN_MS = 5 * 60 * 1000
+/** Nothing before 2026 is imported (the app ignores it). */
+const HISTORY_START = Date.parse('2026-01-01T00:00:00Z')
 /** One request per new shop, so a run is capped to stay inside the function's time limit. */
 const MAX_MERCHANT_LOOKUPS = 100
 
@@ -242,7 +244,8 @@ async function syncConnection(admin: SupabaseClient, c: ConnectionRow): Promise<
         if (snapErr) throw new MonzoError(`Could not save balance: ${snapErr.message}`)
 
         // transactions
-        const from = c.sync_cursor ? new Date(new Date(c.sync_cursor).getTime() - OVERLAP_MS) : new Date(a.created)
+        const resumeAt = c.sync_cursor ? new Date(c.sync_cursor).getTime() - OVERLAP_MS : new Date(a.created).getTime()
+        const from = new Date(Math.max(resumeAt, HISTORY_START))
         const fetched = await fetchTransactions(client, a.id, from, to)
         if (fetched.saturatedWindows.length > 0) issues.push(`${a.description}: ${fetched.saturatedWindows.length} busy window(s) may be incomplete`)
 

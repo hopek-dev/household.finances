@@ -31,6 +31,7 @@ import {
   categoryOutlook,
   currentAssumptions,
   effectiveBudget,
+  HISTORY_START,
   isSetAside,
   isSpending,
   loanPaymentTxns,
@@ -278,7 +279,7 @@ export function Budget() {
         <label className="flex items-center gap-2 text-sm">
           <span className="font-medium text-slate-700">Budget year</span>
           <Select className="w-72" value={year} onChange={(e) => setYear(Number(e.target.value))}>
-            {[thisYear - 1, thisYear, thisYear + 1].map((y) => (
+            {[thisYear - 1, thisYear, thisYear + 1].filter((y) => y >= Number(HISTORY_START.slice(0, 4))).map((y) => (
               <option key={y} value={y}>
                 {y} ({format(parseISO(periodStart(`${y}-01`, monthConfig)), 'd MMM yy')} – {format(parseISO(periodEnd(`${y}-12`, monthConfig)), 'd MMM yy')})
               </option>

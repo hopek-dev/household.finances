@@ -3,7 +3,7 @@ import { format } from 'date-fns'
 import { supabase } from '@/lib/supabase/client'
 import type { Database, Json } from '@/types/database'
 import { storedKey } from '@/lib/loan-statement'
-import { type HistoryTxn, categorise, currentRates, type AccountRow, type RateRow, type RuleRow, type SnapshotRow, valueAccounts, valuePlannedSales, withLedgerBalances, apiOnlyBalances, currentAssumptions, linkedBudget, parseBudgetOverrides, type MonthlyAmounts } from '@/lib/finance'
+import { HISTORY_START, type HistoryTxn, categorise, currentRates, type AccountRow, type RateRow, type RuleRow, type SnapshotRow, valueAccounts, valuePlannedSales, withLedgerBalances, apiOnlyBalances, currentAssumptions, linkedBudget, parseBudgetOverrides, type MonthlyAmounts } from '@/lib/finance'
 
 type Tables = Database['public']['Tables']
 export type AccountInsert = Tables['accounts']['Insert']
@@ -248,7 +248,7 @@ export const useTransactions = (f: TxnFilter) =>
     queryKey: ['transactions', f],
     queryFn: async () => {
       let q = supabase.from('transactions').select('*').order('date', { ascending: false }).order('created_at', { ascending: false }).limit(TXN_LIMIT)
-      if (f.from) q = q.gte('date', f.from)
+      q = q.gte('date', f.from && f.from > HISTORY_START ? f.from : HISTORY_START)
       if (f.to) q = q.lte('date', f.to)
       if (f.accountId) q = q.eq('account_id', f.accountId)
       if (f.category === 'none') q = q.is('category_id', null).eq('is_transfer', false)
@@ -270,7 +270,7 @@ export const useBudgetTransactions = (from: string, to: string) =>
       // Pages of 1000 rows (the API's default cap) until exhausted.
       for (let offset = 0; ; offset += 1000) {
         const page = unwrap(
-          await supabase.from('transactions').select('date, amount, currency, category_id, is_transfer').gte('date', from).lte('date', to).order('date').range(offset, offset + 999),
+          await supabase.from('transactions').select('date, amount, currency, category_id, is_transfer').gte('date', from > HISTORY_START ? from : HISTORY_START).lte('date', to).order('date').range(offset, offset + 999),
         )
         rows.push(...page)
         if (page.length < 1000) break
@@ -324,7 +324,7 @@ export const useRuleHistory = () =>
       const rows: HistoryTxn[] = []
       for (let offset = 0; ; offset += 1000) {
         const page = unwrap(
-          await supabase.from('transactions').select('*').order('date', { ascending: false }).order('id').range(offset, offset + 999),
+          await supabase.from('transactions').select('*').gte('date', HISTORY_START).order('date', { ascending: false }).order('id').range(offset, offset + 999),
         )
         rows.push(...page)
         if (page.length < 1000) break
@@ -410,6 +410,7 @@ export const useApplyRules = () => {
             .select('*')
             .is('category_id', null)
             .eq('is_transfer', false)
+            .gte('date', HISTORY_START)
             .order('date')
             .range(offset, offset + 999),
         )

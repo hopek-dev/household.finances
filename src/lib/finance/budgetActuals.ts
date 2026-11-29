@@ -1,6 +1,9 @@
 import Decimal from 'decimal.js'
 import { money, type MoneyInput } from '@/lib/money'
 
+/** Bank and card transactions before this date are ignored everywhere (the loan ledger keeps its full history). */
+export const HISTORY_START = '2026-01-01'
+
 /** The 12 months of a budget year, January to December, as YYYY-MM. */
 export function budgetMonths(budgetYear: number): string[] {
   return Array.from({ length: 12 }, (_, i) => `${budgetYear}-${String(i + 1).padStart(2, '0')}`)
