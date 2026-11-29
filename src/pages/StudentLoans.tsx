@@ -8,6 +8,7 @@ import { TabPanel, Tabs, type TabDef } from '@/components/ui/tabs'
 import { LoanLedger, LoanMonthly, LoanSchedule } from '@/components/LoanTables'
 import { LoanStatements } from '@/components/LoanStatements'
 import { loanLabel } from '@/lib/loan-statement'
+import { LoanNumbers } from '@/components/LoanNumbers'
 import { LoanWhatIf } from '@/components/LoanWhatIf'
 import {
   today,
@@ -205,6 +206,8 @@ export function StudentLoans() {
                   sub={!vanessa ? undefined : vanessaStartMonth ? `paying from ${scheduleMonthLabel(start, vanessaStartMonth)}` : 'interest adds to her balance until a start is set'}
                 />
               </div>
+
+              <LoanNumbers loans={tableLoans} />
 
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <Card>

@@ -322,6 +322,9 @@ export const useUpdatePension = () =>
     unwrap(await supabase.from('pension_pots').update(v).eq('id', id).select().single()),
   )
 
+export const useUpdateLoanNumber = () =>
+  useInvalidating<{ id: string; loan_number: string | null }>(['loans'], async ({ id, loan_number }) => unwrap(await supabase.from('loans').update({ loan_number }).eq('id', id).select().single()))
+
 export const useLoans = () => useQuery({ queryKey: ['loans'], queryFn: async () => unwrap(await supabase.from('loans').select('*').order('name')) })
 
 export const useLoanTransactions = () =>
