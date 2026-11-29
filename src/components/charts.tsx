@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Bar, BarChart, CartesianGrid, Cell, LabelList, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, LabelList, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Card } from '@/components/ui/card'
 import { formatCompactGBP, formatMoney } from '@/lib/money'
 
@@ -7,19 +7,19 @@ import { formatCompactGBP, formatMoney } from '@/lib/money'
 export const SERIES = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)', 'var(--series-5)', 'var(--series-6)']
 
 /** Shared axis, grid, tooltip and legend settings, so every chart reads the same. */
-export const axisProps = { tick: { fontSize: 11, fill: 'var(--chart-ink)' }, stroke: 'var(--chart-axis)', tickLine: false } as const
+export const axisProps = { tick: { fontSize: 12, fill: '#52525b' }, stroke: 'var(--chart-axis)', tickLine: false } as const
 export const gridProps = { stroke: 'var(--chart-grid)', vertical: false } as const
 export const tooltipProps = {
-  contentStyle: { borderRadius: 10, border: '1px solid #e2e8f0', boxShadow: '0 8px 24px rgb(15 23 42 / 0.10)', fontSize: 12 },
+  contentStyle: { borderRadius: 10, border: '1px solid #e2e8f0', boxShadow: '0 8px 24px rgb(15 23 42 / 0.10)', fontSize: 13, padding: '8px 12px' },
   labelStyle: { fontWeight: 600, marginBottom: 4 },
   itemStyle: { color: '#191919', padding: 0 },
   formatter: (v: unknown) => formatMoney(Number(v), 'GBP'),
 } as const
-export const legendProps = { verticalAlign: 'top', align: 'right', height: 28, iconType: 'circle', iconSize: 8, wrapperStyle: { fontSize: 12 }, formatter: (value: string) => <span style={{ color: '#475569' }}>{value}</span> } as const
+export const legendProps = { verticalAlign: 'top', align: 'right', height: 28, iconType: 'circle', iconSize: 8, wrapperStyle: { fontSize: 13 }, formatter: (value: string) => <span style={{ color: '#475569' }}>{value}</span> } as const
 export const axisTitle = (value: string, side: 'x' | 'y') =>
   side === 'x'
-    ? { value, position: 'insideBottom' as const, offset: 4, style: { fontSize: 11, fill: 'var(--chart-ink)' } }
-    : { value, angle: -90, position: 'insideLeft' as const, style: { fontSize: 11, fill: 'var(--chart-ink)', textAnchor: 'middle' as const } }
+    ? { value, position: 'insideBottom' as const, offset: 4, style: { fontSize: 12, fill: '#52525b' } }
+    : { value, angle: -90, position: 'insideLeft' as const, style: { fontSize: 12, fill: '#52525b', textAnchor: 'middle' as const } }
 
 export function ChartCard({ title, subtitle, actions, children, className }: { title: string; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
@@ -73,7 +73,7 @@ export function ShareBar({ data, label, active, onActive }: { data: Slice[]; lab
   const total = shown.reduce((a, d) => a + d.value, 0)
   return (
     <div>
-      <div className="flex h-6 w-full gap-0.5 overflow-hidden rounded-md" role="img" aria-label={`${label}: ${shown.map((d) => `${d.name} ${percent(d.value, total)}`).join(', ')}`}>
+      <div className="flex h-9 w-full gap-0.5 overflow-hidden rounded-lg" role="img" aria-label={`${label}: ${shown.map((d) => `${d.name} ${percent(d.value, total)}`).join(', ')}`}>
         {shown.map((d, i) => (
           <div
             key={d.name}
@@ -85,7 +85,7 @@ export function ShareBar({ data, label, active, onActive }: { data: Slice[]; lab
           />
         ))}
       </div>
-      <ul className="mt-3 grid gap-1 sm:grid-cols-2">
+      <ul className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))] gap-x-6 gap-y-1">
         {shown.map((d, i) => (
           <li key={d.name}>
             <button
@@ -115,21 +115,22 @@ export function RankedBars({ data, label, limit = 10, valueLabel = 'Value' }: { 
   if (shown.length === 0) return <p className="text-sm text-slate-500">Nothing to show yet.</p>
   // Account names share long prefixes, so abbreviate those first: two ISAs must not truncate to the same label.
   const short = (s: string) => {
-    const t = s.replace('Stocks & Shares', 'S&S')
-    return t.length > 22 ? `${t.slice(0, 10)}…${t.slice(-11)}` : t
+    // Drop a bracketed aside first; then keep both ends, which is where similar names differ.
+    const t = s.replace('Stocks & Shares', 'S&S').replace(/\s*\([^)]*\)\s*$/, '')
+    return t.length > 24 ? `${t.slice(0, 11)}…${t.slice(-12)}` : t
   }
   return (
-    <div style={{ height: shown.length * 34 + 24 }} role="img" aria-label={`${label}: ${shown.map((d) => `${d.name} ${formatMoney(d.value, 'GBP')}`).join(', ')}`}>
+    <div style={{ height: shown.length * 40 + 16 }} role="img" aria-label={`${label}: ${shown.map((d) => `${d.name} ${formatMoney(d.value, 'GBP')}`).join(', ')}`}>
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={shown} layout="vertical" margin={{ left: 0, right: 56, top: 0, bottom: 0 }}>
+        <BarChart data={shown} layout="vertical" margin={{ left: 0, right: 64, top: 0, bottom: 0 }}>
           <XAxis type="number" hide domain={[(min: number) => Math.min(0, min), 'dataMax']} />
-          <YAxis type="category" dataKey="name" width={132} tickFormatter={short} {...axisProps} axisLine={false} interval={0} />
+          <YAxis type="category" dataKey="name" width={176} tickFormatter={short} {...axisProps} axisLine={false} interval={0} />
           <Tooltip cursor={{ fill: 'rgb(15 23 42 / 0.04)' }} {...tooltipProps} />
-          <Bar dataKey="value" name={valueLabel} fill="var(--series-1)" radius={[0, 4, 4, 0]} barSize={18} isAnimationActive={false}>
+          <Bar dataKey="value" name={valueLabel} fill="var(--series-1)" radius={[0, 4, 4, 0]} barSize={22} isAnimationActive={false}>
             {shown.map((d) => (
               <Cell key={d.name} fill={d.value < 0 ? '#ec4647' : 'var(--series-1)'} />
             ))}
-            <LabelList dataKey="value" position="right" formatter={(v) => formatCompactGBP(Number(v))} style={{ fontSize: 11, fill: '#475569' }} />
+            <LabelList dataKey="value" position="right" formatter={(v) => formatCompactGBP(Number(v))} style={{ fontSize: 12, fontWeight: 600, fill: '#334155' }} />
           </Bar>
         </BarChart>
       </ResponsiveContainer>
@@ -149,9 +150,65 @@ export function Columns({ data, x, series, label, yTitle = 'Pounds', height = 26
           <Tooltip cursor={{ fill: 'rgb(15 23 42 / 0.04)' }} {...tooltipProps} />
           <Legend {...legendProps} />
           {series.map((s, i) => (
-            <Bar key={s.key} dataKey={s.key} name={s.name} fill={SERIES[i]} radius={[4, 4, 0, 0]} maxBarSize={22} isAnimationActive={false} />
+            <Bar key={s.key} dataKey={s.key} name={s.name} fill={SERIES[i]} radius={[4, 4, 0, 0]} maxBarSize={32} isAnimationActive={false} />
           ))}
         </BarChart>
+      </ResponsiveContainer>
+    </div>
+  )
+}
+
+/** Money over time. `stacked` areas show what a total is made of; otherwise lines compare series. */
+export function Trend({
+  data,
+  x,
+  series,
+  label,
+  xTitle,
+  stacked = false,
+  height = 320,
+  yTitle = 'Pounds',
+  format,
+}: {
+  data: Record<string, string | number | null>[]
+  x: string
+  series: { key: string; name: string; color?: string; dashed?: boolean }[]
+  label: string
+  xTitle: string
+  stacked?: boolean
+  height?: number
+  yTitle?: string
+  /** For figures that are not money, such as an exchange rate; the axis then starts near the data. */
+  format?: (v: number) => string
+}) {
+  const common = (
+    <>
+      <CartesianGrid {...gridProps} />
+      <XAxis dataKey={x} {...axisProps} minTickGap={24} height={44} label={axisTitle(xTitle, 'x')} />
+      <YAxis tickFormatter={format ?? formatCompactGBP} width={72} {...axisProps} axisLine={false} label={axisTitle(yTitle, 'y')} {...(format ? { domain: ['auto', 'auto'] as const } : {})} />
+      <Tooltip {...tooltipProps} {...(format ? { formatter: (v: unknown) => format(Number(v)) } : {})} />
+      <Legend {...legendProps} />
+    </>
+  )
+  const colour = (s: { color?: string }, i: number) => s.color ?? SERIES[i % SERIES.length]!
+  return (
+    <div style={{ height }} role="img" aria-label={label}>
+      <ResponsiveContainer width="100%" height="100%">
+        {stacked ? (
+          <AreaChart data={data} margin={{ left: 4, right: 8, top: 4 }}>
+            {common}
+            {series.map((s, i) => (
+              <Area key={s.key} type="monotone" dataKey={s.key} name={s.name} stackId="a" stroke={colour(s, i)} strokeWidth={1} fill={colour(s, i)} fillOpacity={0.9} isAnimationActive={false} />
+            ))}
+          </AreaChart>
+        ) : (
+          <LineChart data={data} margin={{ left: 4, right: 8, top: 4 }}>
+            {common}
+            {series.map((s, i) => (
+              <Line key={s.key} type="monotone" dataKey={s.key} name={s.name} stroke={colour(s, i)} strokeWidth={2.5} {...(s.dashed ? { strokeDasharray: '6 4' } : {})} dot={false} isAnimationActive={false} />
+            ))}
+          </LineChart>
+        )}
       </ResponsiveContainer>
     </div>
   )

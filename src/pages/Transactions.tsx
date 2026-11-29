@@ -1,3 +1,6 @@
+import { PageHeader, PageTabs, usePageTab } from '@/components/page'
+import { Stat } from '@/components/ui/stat'
+import { ChartCard, RankedBars } from '@/components/charts'
 import { useState } from 'react'
 import { endOfMonth, format, formatDistanceToNow, parseISO } from 'date-fns'
 import { useSearchParams } from 'react-router-dom'
@@ -146,7 +149,14 @@ function RulesPanel({ rules, categories }: { rules: RuleRow[]; categories: { id:
   )
 }
 
+const TABS = [
+  { key: 'list', label: 'Transactions' },
+  { key: 'rules', label: 'Categorisation rules' },
+  { key: 'bank', label: 'Monzo' },
+] as const
+
 export function Transactions() {
+  const [tab, setTab] = usePageTab(TABS)
   const [params, setParams] = useSearchParams()
   const [month, setMonth] = useState('')
   const [accountId, setAccountId] = useState('')
@@ -178,25 +188,28 @@ export function Transactions() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1>Transactions</h1>
-        <div className="flex gap-2">
-          {(profiles.data ?? []).length === 0 ? (
-            <Button variant="outline" onClick={() => connect.mutate(undefined)} disabled={connect.isPending}>
-              {monzo.length > 0 ? 'Reconnect Monzo' : 'Connect Monzo'}
-            </Button>
-          ) : (
-            profiles.data!.map((p) => (
-              <Button key={p.id} variant="outline" onClick={() => connect.mutate(p.id)} disabled={connect.isPending}>
-                {monzo.some((m) => m.label === p.label) ? 'Reconnect' : 'Connect'} {p.label.replace('Monzo - ', 'Monzo: ')}
+      <PageHeader
+        title="Transactions"
+        description="Every bank and card line, the rules that categorise them, and the bank connection."
+        actions={
+          <>
+            {(profiles.data ?? []).length === 0 ? (
+              <Button variant="outline" onClick={() => connect.mutate(undefined)} disabled={connect.isPending}>
+                {monzo.length > 0 ? 'Reconnect Monzo' : 'Connect Monzo'}
               </Button>
-            ))
-          )}
-          <Button onClick={() => sync.mutate()} disabled={sync.isPending || monzo.length === 0}>
-            {sync.isPending ? 'Syncing…' : 'Sync Monzo now'}
-          </Button>
-        </div>
-      </div>
+            ) : (
+              profiles.data!.map((p) => (
+                <Button key={p.id} variant="outline" onClick={() => connect.mutate(p.id)} disabled={connect.isPending}>
+                  {monzo.some((m) => m.label === p.label) ? 'Reconnect' : 'Connect'} {p.label.replace('Monzo - ', 'Monzo: ')}
+                </Button>
+              ))
+            )}
+            <Button onClick={() => sync.mutate()} disabled={sync.isPending || monzo.length === 0}>
+              {sync.isPending ? 'Syncing…' : 'Sync Monzo now'}
+            </Button>
+          </>
+        }
+      />
 
       {status === 'connected' && (
         <Card className="border-green-300 bg-green-50 p-4 text-sm" role="status">
@@ -227,145 +240,185 @@ export function Transactions() {
         </ul>
       )}
 
-      {monzo.length > 0 && (
-        <Card className="p-4 text-sm">
-          {monzo.map((c) => (
-            <p key={c.id}>
-              <strong>{c.label}</strong>{' '}
-              <span className={`rounded px-1.5 py-0.5 text-xs ${c.status === 'active' ? 'bg-green-100 text-green-900' : 'bg-red-100 text-red-900'}`}>{c.status}</span>{' '}
-              {c.last_synced_at ? `synced ${formatDistanceToNow(new Date(c.last_synced_at), { addSuffix: true })}` : 'not synced yet'}
-              {c.last_error && <span className="ml-2 text-slate-700">{c.last_error}</span>}
-            </p>
-          ))}
-        </Card>
-      )}
 
-      <RuleSuggestions rules={(rules.data ?? []) as RuleRow[]} categories={cats} />
 
-      <RulesPanel rules={(rules.data ?? []) as RuleRow[]} categories={cats} />
 
-      <Card className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium text-slate-700">Month</span>
-          <Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium text-slate-700">Account</span>
-          <Select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-            <option value="">All accounts</option>
-            {(accounts.data ?? []).map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </Select>
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium text-slate-700">Category</span>
-          <Select value={category} onChange={(e) => setCategory(e.target.value)}>
-            <option value="">All</option>
-            <option value="none">Uncategorised</option>
-            <option value="transfer">Transfers (excluded)</option>
-            {cats.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium text-slate-700">Search shop, description or note</span>
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} />
-        </label>
-      </Card>
 
-      <ErrorNote error={error ?? setCat.error ?? addRule.error} />
-      <Card className="overflow-x-auto">
-        {txns.isLoading ? (
-          <p>Loading…</p>
-        ) : (txns.data?.rows ?? []).length === 0 ? (
-          <p className="text-slate-600">No transactions{month || accountId || category || search ? ' match these filters' : ' yet. Connect Monzo to import them'}.</p>
-        ) : (
-          <table className="w-full min-w-[56rem] text-sm">
-            <thead>
-              <tr className="text-left text-slate-600">
-                <th className="py-1 pr-2">Date</th>
-                <th className="py-1 pr-2">Description</th>
-                <th className="py-1 pr-2">Account</th>
-                <th className="py-1 pr-2 text-right">Amount</th>
-                <th className="py-1 pr-2">Category</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody className="tabular-nums">
-              {(txns.data?.rows ?? []).map((t) => (
-                <tr key={t.id} className="border-t border-slate-100">
-                  <td className="py-1 pr-2">{t.date}</td>
-                  <td className="py-1 pr-2">
-                    {t.merchant_name ? (
-                      <>
-                        <span className="font-medium">
-                          {t.merchant_emoji} {t.merchant_name}
-                        </span>
-                        <span className="block text-xs text-slate-500">{t.description}</span>
-                      </>
-                    ) : (
-                      t.description
-                    )}
-                    {t.monzo_notes && <span className="block text-xs italic text-slate-600">Note: {t.monzo_notes}</span>}
-                    {t.monzo_category && <span className="block text-xs text-slate-400">Monzo: {t.monzo_category.replaceAll('_', ' ')}</span>}
-                  </td>
-                  <td className="py-1 pr-2">{accountName(t.account_id)}</td>
-                  <td className={`py-1 pr-2 text-right ${t.amount < 0 ? '' : 'text-green-800'}`}><Money value={t.amount} currency={t.currency.trim()} /></td>
-                  <td className="py-1 pr-2">
-                    <Select
-                      aria-label={`Category for ${t.description ?? 'transaction'} on ${t.date}`}
-                      className="h-8"
-                      value={t.is_transfer ? TRANSFER : (t.category_id ?? '')}
-                      onChange={(e) => {
-                        const v = e.target.value
-                        setCat.mutate({ id: t.id, category_id: v === '' || v === TRANSFER ? null : v, is_transfer: v === TRANSFER })
-                      }}
-                    >
-                      <option value="">Uncategorised</option>
-                      <option value={TRANSFER}>Transfer (excluded)</option>
-                      {cats.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </Select>
-                  </td>
-                  <td className="py-1 text-right">
-                    {(t.category_id || t.is_transfer) && t.description && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        title="Suggest a rule for transactions like this (applies once you approve it)"
-                        onClick={() =>
-                          addRule.mutate({
-                            match_field: 'description',
-                            match_type: 'contains',
-                            match_value: (t.merchant_name ?? t.description!).trim(),
-                            category_id: t.is_transfer ? null : t.category_id,
-                            is_transfer: t.is_transfer,
-                            is_suggestion: true,
-                          })
-                        }
-                      >
-                        Suggest rule
-                      </Button>
-                    )}
-                  </td>
-                </tr>
+      <PageTabs tabs={TABS} active={tab} onChange={setTab} label="Transaction views">
+        {tab === 'list' && (
+          <>
+          <Card className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="font-medium text-slate-700">Month</span>
+              <Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
+            </label>
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="font-medium text-slate-700">Account</span>
+              <Select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+                <option value="">All accounts</option>
+                {(accounts.data ?? []).map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="font-medium text-slate-700">Category</span>
+              <Select value={category} onChange={(e) => setCategory(e.target.value)}>
+                <option value="">All</option>
+                <option value="none">Uncategorised</option>
+                <option value="transfer">Transfers (excluded)</option>
+                {cats.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="font-medium text-slate-700">Search shop, description or note</span>
+              <Input value={search} onChange={(e) => setSearch(e.target.value)} />
+            </label>
+          </Card>
+          <ErrorNote error={error ?? setCat.error ?? addRule.error} />
+          {(txns.data?.rows ?? []).length > 0 && (
+            <>
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <Stat label="Shown" value={txns.data!.rows.length} sub="transactions matching the filters" />
+                <Stat label="Money in" value={<Money value={txns.data!.rows.filter((t) => !t.is_transfer && t.amount > 0).reduce((a, t) => a + t.amount, 0)} />} sub="transfers left out" />
+                <Stat label="Money out" value={<Money value={-txns.data!.rows.filter((t) => !t.is_transfer && t.amount < 0).reduce((a, t) => a + t.amount, 0)} />} sub="transfers left out" />
+                <Stat label="Uncategorised" value={txns.data!.rows.filter((t) => !t.category_id && !t.is_transfer).length} sub="not yet in the budget" />
+              </div>
+              <ChartCard title="Spending by category" subtitle="Money out among the transactions shown, in their own currency">
+                <RankedBars
+                  data={[
+                    ...txns.data!.rows
+                      .filter((t) => !t.is_transfer && t.amount < 0)
+                      .reduce((m, t) => {
+                        const name = cats.find((c) => c.id === t.category_id)?.name ?? 'Uncategorised'
+                        return m.set(name, (m.get(name) ?? 0) - t.amount)
+                      }, new Map<string, number>()),
+                  ].map(([name, value]) => ({ name, value: Math.round(value) }))}
+                  label="Spending by category"
+                  valueLabel="Spending"
+                  limit={8}
+                />
+              </ChartCard>
+            </>
+          )}
+          <Card className="overflow-x-auto">
+            {txns.isLoading ? (
+              <p>Loading…</p>
+            ) : (txns.data?.rows ?? []).length === 0 ? (
+              <p className="text-slate-600">No transactions{month || accountId || category || search ? ' match these filters' : ' yet. Connect Monzo to import them'}.</p>
+            ) : (
+              <table className="w-full min-w-[56rem] text-sm">
+                <thead>
+                  <tr className="text-left text-slate-600">
+                    <th className="py-1 pr-2">Date</th>
+                    <th className="py-1 pr-2">Description</th>
+                    <th className="py-1 pr-2">Account</th>
+                    <th className="py-1 pr-2 text-right">Amount</th>
+                    <th className="py-1 pr-2">Category</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody className="tabular-nums">
+                  {(txns.data?.rows ?? []).map((t) => (
+                    <tr key={t.id} className="border-t border-slate-100">
+                      <td className="py-1 pr-2">{t.date}</td>
+                      <td className="py-1 pr-2">
+                        {t.merchant_name ? (
+                          <>
+                            <span className="font-medium">
+                              {t.merchant_emoji} {t.merchant_name}
+                            </span>
+                            <span className="block text-xs text-slate-500">{t.description}</span>
+                          </>
+                        ) : (
+                          t.description
+                        )}
+                        {t.monzo_notes && <span className="block text-xs italic text-slate-600">Note: {t.monzo_notes}</span>}
+                        {t.monzo_category && <span className="block text-xs text-slate-400">Monzo: {t.monzo_category.replaceAll('_', ' ')}</span>}
+                      </td>
+                      <td className="py-1 pr-2">{accountName(t.account_id)}</td>
+                      <td className={`py-1 pr-2 text-right ${t.amount < 0 ? '' : 'text-green-800'}`}><Money value={t.amount} currency={t.currency.trim()} /></td>
+                      <td className="py-1 pr-2">
+                        <Select
+                          aria-label={`Category for ${t.description ?? 'transaction'} on ${t.date}`}
+                          className="h-8"
+                          value={t.is_transfer ? TRANSFER : (t.category_id ?? '')}
+                          onChange={(e) => {
+                            const v = e.target.value
+                            setCat.mutate({ id: t.id, category_id: v === '' || v === TRANSFER ? null : v, is_transfer: v === TRANSFER })
+                          }}
+                        >
+                          <option value="">Uncategorised</option>
+                          <option value={TRANSFER}>Transfer (excluded)</option>
+                          {cats.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </Select>
+                      </td>
+                      <td className="py-1 text-right">
+                        {(t.category_id || t.is_transfer) && t.description && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            title="Suggest a rule for transactions like this (applies once you approve it)"
+                            onClick={() =>
+                              addRule.mutate({
+                                match_field: 'description',
+                                match_type: 'contains',
+                                match_value: (t.merchant_name ?? t.description!).trim(),
+                                category_id: t.is_transfer ? null : t.category_id,
+                                is_transfer: t.is_transfer,
+                                is_suggestion: true,
+                              })
+                            }
+                          >
+                            Suggest rule
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {txns.data && txns.data.rows.length >= txns.data.limit && (
+              <p className="mt-2 text-xs text-slate-500">Showing the latest {txns.data.limit}. Narrow the month or filters to see others.</p>
+            )}
+          </Card>
+          </>
+        )}
+        {tab === 'rules' && (
+          <>
+          <RuleSuggestions rules={(rules.data ?? []) as RuleRow[]} categories={cats} />
+          <RulesPanel rules={(rules.data ?? []) as RuleRow[]} categories={cats} />
+          </>
+        )}
+        {tab === 'bank' && (
+          <>
+          {monzo.length > 0 && (
+            <Card className="p-4 text-sm">
+              {monzo.map((c) => (
+                <p key={c.id}>
+                  <strong>{c.label}</strong>{' '}
+                  <span className={`rounded px-1.5 py-0.5 text-xs ${c.status === 'active' ? 'bg-green-100 text-green-900' : 'bg-red-100 text-red-900'}`}>{c.status}</span>{' '}
+                  {c.last_synced_at ? `synced ${formatDistanceToNow(new Date(c.last_synced_at), { addSuffix: true })}` : 'not synced yet'}
+                  {c.last_error && <span className="ml-2 text-slate-700">{c.last_error}</span>}
+                </p>
               ))}
-            </tbody>
-          </table>
+            </Card>
+          )}
+          {monzo.length === 0 && <Card className="text-sm text-slate-500">No Monzo connection yet. Use Connect Monzo above.</Card>}
+          </>
         )}
-        {txns.data && txns.data.rows.length >= txns.data.limit && (
-          <p className="mt-2 text-xs text-slate-500">Showing the latest {txns.data.limit}. Narrow the month or filters to see others.</p>
-        )}
-      </Card>
+      </PageTabs>
     </div>
   )
 }

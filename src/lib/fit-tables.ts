@@ -9,7 +9,8 @@ function fit(table: HTMLTableElement) {
   const box = table.parentElement
   if (!box || box.clientWidth === 0) return // inside something closed: measured when it opens
   const headings = [...(table.tHead?.rows[table.tHead.rows.length - 1]?.cells ?? [])].map((c) => c.textContent?.trim() ?? '')
-  if (headings.length > MAX_COLUMNS) return
+  // Without headings there is nothing to label a card's values with, and such lists wrap well as they are.
+  if (headings.length === 0 || headings.length > MAX_COLUMNS) return
 
   for (const row of table.querySelectorAll(':scope > tbody > tr')) {
     const cells = (row as HTMLTableRowElement).cells

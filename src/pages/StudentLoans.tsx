@@ -210,8 +210,23 @@ export function StudentLoans() {
                 />
               </div>
 
-              <LoanNumbers loans={tableLoans} />
 
+              <Card>
+                <h2 className="mb-3 text-base font-semibold">Balance over time</h2>
+                <div className="h-80" role="img" aria-label="Line chart of Hope's and Vanessa's student loan balances by month">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={chart} margin={{ left: 8, right: 8 }}>
+                      <CartesianGrid {...gridProps} />
+                      <XAxis dataKey="month" {...axisProps} minTickGap={32} height={40} label={axisTitle('Month', 'x')} />
+                      <YAxis tickFormatter={formatCompactGBP} width={68} {...axisProps} axisLine={false} label={axisTitle('Pounds', 'y')} />
+                      <Tooltip {...tooltipProps} />
+                      <Legend {...legendProps} />
+                      <Line strokeWidth={2} type="monotone" dataKey="Hope" stroke="var(--series-1)" dot={false} />
+                      <Line type="monotone" dataKey="Vanessa" stroke="var(--series-2)" dot={false} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              </Card>
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <Card>
                   <h2 className="mb-3 text-base font-semibold">Interest rate</h2>
@@ -276,22 +291,6 @@ export function StudentLoans() {
                 </Card>
               </div>
 
-              <Card>
-                <h2 className="mb-3 text-base font-semibold">Balance over time</h2>
-                <div className="h-64" role="img" aria-label="Line chart of Hope's and Vanessa's student loan balances by month">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={chart} margin={{ left: 8, right: 8 }}>
-                      <CartesianGrid {...gridProps} />
-                      <XAxis dataKey="month" {...axisProps} minTickGap={32} height={40} label={axisTitle('Month', 'x')} />
-                      <YAxis tickFormatter={formatCompactGBP} width={68} {...axisProps} axisLine={false} label={axisTitle('Pounds', 'y')} />
-                      <Tooltip {...tooltipProps} />
-                      <Legend {...legendProps} />
-                      <Line strokeWidth={2} type="monotone" dataKey="Hope" stroke="var(--series-1)" dot={false} />
-                      <Line type="monotone" dataKey="Vanessa" stroke="var(--series-2)" dot={false} />
-                    </LineChart>
-                  </ResponsiveContainer>
-                </div>
-              </Card>
 
               <Card className="overflow-x-auto">
                 <h2 className="mb-3 text-base font-semibold">Clearing Hope&apos;s loans in {numAssumption(a, 'loan_payoff_target_months').toString()} months</h2>
@@ -332,6 +331,7 @@ export function StudentLoans() {
                   <strong><Money value={scenarios.extraCash.extraPerYear} /></strong> (<Money value={scenarios.extraCash.extraPerMonth} /> a month) more than today&apos;s <Money value={scenarios.extraCash.currentOutlay} />.
                 </p>
               </Card>
+              <LoanNumbers loans={tableLoans} />
             </>
           )}
           {tab === 'ledger' && <LoanLedger loans={tableLoans} txns={allTxns} />}

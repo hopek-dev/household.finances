@@ -1,3 +1,5 @@
+import { PageHeader, PageTabs, usePageTab } from '@/components/page'
+import { Stat } from '@/components/ui/stat'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -23,7 +25,14 @@ const schema = z.object({
 })
 type FormIn = z.input<typeof schema>
 
+const TABS = [
+  { key: 'rates', label: 'Rates' },
+  { key: 'tool', label: 'GBP to USD forwards' },
+  { key: 'history', label: 'History' },
+] as const
+
 export function Fx() {
+  const [tab, setTab] = usePageTab(TABS)
   const rows = useFxRows()
   const { rates } = useRates()
   const assumptions = useAssumptions()
@@ -42,114 +51,132 @@ export function Fx() {
   const setRate = (id: string, rate: number) => rate > 0 && update.mutate({ id, rate_to_gbp: Number(rate.toFixed(8)), is_override: true })
   return (
     <div className="flex flex-col gap-4">
-      <h1>FX rates</h1>
-      <p className="text-sm text-slate-600">
-        Rates are GBP per one unit of the currency (RateToGBP). A manual override stays in force until you add a newer one. Type over any rate or date and press Save to correct it.
-      </p>
-
+      <PageHeader title="FX rates" description="Pounds per one unit of each currency. A manual rate stays in force until a newer one; type over any rate or date to correct it." />
       <ErrorNote error={update.error} />
 
-      <Card className="overflow-x-auto">
-        <h2 className="mb-2 font-semibold">In force</h2>
-        {current.length === 0 ? (
-          <p className="text-slate-600">No rates yet.</p>
-        ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-slate-600">
-                <th className="py-1">Currency</th>
-                <th className="py-1 text-right">GBP per unit</th>
-                <th className="py-1 text-right">Units per GBP</th>
-                <th className="py-1 pl-4">As of</th>
-              </tr>
-            </thead>
-            <tbody className="tabular-nums">
+
+
+
+
+      <PageTabs tabs={TABS} active={tab} onChange={setTab} label="FX views">
+        {tab === 'rates' && (
+          <>
+          {current.length > 0 && (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
               {current.map(([c, r]) => (
-                <tr key={c} className="border-t border-slate-100">
-                  <td className="py-1">{c}</td>
-                  <td className="py-1 text-right">
-                    <EditableNumber label={`${c} GBP per unit`} value={Number(r.rate.toSignificantDigits(8))} onSave={(v) => setRate(rowFor(c, r.asOf)!.id, v)} />
-                  </td>
-                  <td className="py-1 text-right">
-                    <EditableNumber label={`${c} units per GBP`} value={Number(r.rate.pow(-1).toSignificantDigits(6))} onSave={(v) => v > 0 && setRate(rowFor(c, r.asOf)!.id, 1 / v)} />
-                  </td>
-                  <td className="py-1 pl-4">
-                    {r.asOf}
-                    {r.isOverride && <span className="ml-1 rounded bg-slate-100 px-1 text-xs">override</span>}
-                    {isStale(r.asOf, today(), threshold) && <span className="ml-1 rounded bg-amber-100 px-1 text-xs text-amber-900">stale</span>}
-                  </td>
-                </tr>
+                <Stat key={c} label={`1 ${c} in pounds`} value={`£${r.rate.toSignificantDigits(5).toString()}`} sub={`£1 = ${r.rate.pow(-1).toSignificantDigits(5).toString()} ${c} · ${r.asOf}`} />
               ))}
-            </tbody>
-          </table>
+            </div>
+          )}
+          <Card className="overflow-x-auto">
+            <h2 className="mb-2 font-semibold">In force</h2>
+            {current.length === 0 ? (
+              <p className="text-slate-600">No rates yet.</p>
+            ) : (
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-slate-600">
+                    <th className="py-1">Currency</th>
+                    <th className="py-1 text-right">GBP per unit</th>
+                    <th className="py-1 text-right">Units per GBP</th>
+                    <th className="py-1 pl-4">As of</th>
+                  </tr>
+                </thead>
+                <tbody className="tabular-nums">
+                  {current.map(([c, r]) => (
+                    <tr key={c} className="border-t border-slate-100">
+                      <td className="py-1">{c}</td>
+                      <td className="py-1 text-right">
+                        <EditableNumber label={`${c} GBP per unit`} value={Number(r.rate.toSignificantDigits(8))} onSave={(v) => setRate(rowFor(c, r.asOf)!.id, v)} />
+                      </td>
+                      <td className="py-1 text-right">
+                        <EditableNumber label={`${c} units per GBP`} value={Number(r.rate.pow(-1).toSignificantDigits(6))} onSave={(v) => v > 0 && setRate(rowFor(c, r.asOf)!.id, 1 / v)} />
+                      </td>
+                      <td className="py-1 pl-4">
+                        {r.asOf}
+                        {r.isOverride && <span className="ml-1 rounded bg-slate-100 px-1 text-xs">override</span>}
+                        {isStale(r.asOf, today(), threshold) && <span className="ml-1 rounded bg-amber-100 px-1 text-xs text-amber-900">stale</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </Card>
+          <Card>
+            <h2 className="mb-2 font-semibold">Set a rate</h2>
+            <form
+              className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+              onSubmit={form.handleSubmit(async (v) => {
+                await save.mutateAsync(v)
+                form.reset({ currency: '', rate_to_gbp: '', as_of: today(), is_override: true })
+              })}
+            >
+              <Field label="Currency" error={errors.currency?.message}>
+                <Input maxLength={3} {...form.register('currency')} />
+              </Field>
+              <Field label="GBP per unit" error={errors.rate_to_gbp?.message}>
+                <Input inputMode="decimal" {...form.register('rate_to_gbp')} />
+              </Field>
+              <Field label="As of" error={errors.as_of?.message}>
+                <Input {...form.register('as_of')} />
+              </Field>
+              <label className="flex items-end gap-2 pb-2 text-sm">
+                <input type="checkbox" {...form.register('is_override')} /> Manual override
+              </label>
+              <div className="sm:col-span-2 lg:col-span-4">
+                <Button type="submit" disabled={save.isPending}>
+                  Save rate
+                </Button>
+              </div>
+              <div className="sm:col-span-2 lg:col-span-4">
+                <ErrorNote error={save.error} />
+              </div>
+            </form>
+          </Card>
+          </>
         )}
-      </Card>
-
-      <Card>
-        <h2 className="mb-2 font-semibold">Set a rate</h2>
-        <form
-          className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
-          onSubmit={form.handleSubmit(async (v) => {
-            await save.mutateAsync(v)
-            form.reset({ currency: '', rate_to_gbp: '', as_of: today(), is_override: true })
-          })}
-        >
-          <Field label="Currency" error={errors.currency?.message}>
-            <Input maxLength={3} {...form.register('currency')} />
-          </Field>
-          <Field label="GBP per unit" error={errors.rate_to_gbp?.message}>
-            <Input inputMode="decimal" {...form.register('rate_to_gbp')} />
-          </Field>
-          <Field label="As of" error={errors.as_of?.message}>
-            <Input {...form.register('as_of')} />
-          </Field>
-          <label className="flex items-end gap-2 pb-2 text-sm">
-            <input type="checkbox" {...form.register('is_override')} /> Manual override
-          </label>
-          <div className="sm:col-span-2 lg:col-span-4">
-            <Button type="submit" disabled={save.isPending}>
-              Save rate
-            </Button>
-          </div>
-          <div className="sm:col-span-2 lg:col-span-4">
-            <ErrorNote error={save.error} />
-          </div>
-        </form>
-      </Card>
-
-      <GbpUsdTool />
-
-      <Card className="overflow-x-auto">
-        <h2 className="mb-2 font-semibold">History</h2>
-        <table className="w-full text-sm">
-          <tbody className="tabular-nums">
-            {(rows.data ?? []).map((r) => (
-              <tr key={r.id} className="border-t border-slate-100">
-                <td className="py-1">{r.currency}</td>
-                <td className="py-1">
-                  {r.currency.trim() === 'GBP' ? (
-                    r.rate_to_gbp
-                  ) : (
-                    <EditableNumber label={`${r.currency.trim()} rate on ${r.as_of}`} value={r.rate_to_gbp} onSave={(v) => setRate(r.id, v)} />
-                  )}
-                </td>
-                <td className="py-1">
-                  <EditableDate label={`${r.currency.trim()} date ${r.as_of}`} value={r.as_of} onSave={(v) => update.mutate({ id: r.id, as_of: v })} />
-                </td>
-                <td className="py-1">{r.source}{r.is_override ? ' (override)' : ''}</td>
-                <td className="py-1 text-right">
-                  {r.currency !== 'GBP' && (
-                    <Button size="sm" variant="ghost" onClick={() => del.mutate(r.id)}>
-                      Delete
-                    </Button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <ErrorNote error={del.error} />
-      </Card>
+        {tab === 'tool' && (
+          <>
+          <GbpUsdTool />
+          </>
+        )}
+        {tab === 'history' && (
+          <>
+          <Card className="overflow-x-auto">
+            <h2 className="mb-2 font-semibold">History</h2>
+            <table className="w-full text-sm">
+              <tbody className="tabular-nums">
+                {(rows.data ?? []).map((r) => (
+                  <tr key={r.id} className="border-t border-slate-100">
+                    <td className="py-1">{r.currency}</td>
+                    <td className="py-1">
+                      {r.currency.trim() === 'GBP' ? (
+                        r.rate_to_gbp
+                      ) : (
+                        <EditableNumber label={`${r.currency.trim()} rate on ${r.as_of}`} value={r.rate_to_gbp} onSave={(v) => setRate(r.id, v)} />
+                      )}
+                    </td>
+                    <td className="py-1">
+                      <EditableDate label={`${r.currency.trim()} date ${r.as_of}`} value={r.as_of} onSave={(v) => update.mutate({ id: r.id, as_of: v })} />
+                    </td>
+                    <td className="py-1">{r.source}{r.is_override ? ' (override)' : ''}</td>
+                    <td className="py-1 text-right">
+                      {r.currency !== 'GBP' && (
+                        <Button size="sm" variant="ghost" onClick={() => del.mutate(r.id)}>
+                          Delete
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <ErrorNote error={del.error} />
+          </Card>
+          </>
+        )}
+      </PageTabs>
     </div>
   )
 }

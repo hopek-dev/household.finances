@@ -1,3 +1,5 @@
+import { PageHeader, PageTabs, usePageTab } from '@/components/page'
+import { ChartCard, Trend } from '@/components/charts'
 import { axisProps, axisTitle, gridProps, legendProps, tooltipProps } from '@/components/charts'
 import { useState, type ReactNode } from 'react'
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -159,7 +161,15 @@ function computeWealth(i: Inputs) {
 
 const asRow = (y: WealthYear) => ({ year: y.year, nw: y.netWorth.toDecimalPlaces(0).toNumber(), real: y.realNetWorth.toDecimalPlaces(0).toNumber() })
 
+const TABS = [
+  { key: 'projection', label: 'Projection' },
+  { key: 'assumptions', label: 'What if' },
+  { key: 'table', label: 'Year by year' },
+  { key: 'scenarios', label: 'Scenarios' },
+] as const
+
 export function Wealth() {
+  const [tab, setTab] = usePageTab(TABS)
   const accounts = useAccounts()
   const snapshots = useSnapshots()
   const { rates, isLoading: ratesLoading, error: ratesError } = useRates()
@@ -237,213 +247,269 @@ export function Wealth() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1>Wealth model</h1>
+      <PageHeader title="Wealth model" description="Where net worth could be, from today's balances, your budget and the growth assumptions." />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[5, 10, 20, 30].map((y) => (
-          <Card key={y} className="p-4">
-            <p className="text-sm text-slate-600">Net worth in {y} years</p>
-            <p className="mt-1 text-2xl font-semibold tabular-nums"><Money value={years[y]!.netWorth} /></p>
-            <p className="text-xs text-slate-500"><Money value={years[y]!.realNetWorth} /> in today&apos;s money</p>
-          </Card>
-        ))}
-      </div>
 
-      <Card>
-        <h2 className="mb-2 font-semibold">What if…</h2>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          {(
-            [
-              ['investment_growth', 'Investment growth (fraction, 0.10 = 10%)'],
-              ['income_growth', 'Income growth'],
-              ['inflation', 'Inflation'],
-              ['cash_buffer_months', 'Cash buffer (months)'],
-            ] as const
-          ).map(([key, label]) => (
-            <label key={key} className="flex flex-col gap-1 text-sm">
-              <span className="font-medium text-slate-700">{label}</span>
-              <Input inputMode="decimal" value={shown[key]} onChange={(e) => set(key, e.target.value)} />
-            </label>
-          ))}
-          <div className="flex items-end">
-            <Button variant="outline" disabled={knobs === null} onClick={() => setKnobs(null)}>
-              Reset to settings
-            </Button>
-          </div>
-        </div>
-        <p className="mt-2 text-xs text-slate-500">
-          Changing investment growth also changes pension growth in the projection (the workbook links them). Other rates and the budget come from Settings and the budget plan.
-        </p>
-        <form
-          className="mt-3 flex flex-wrap items-end gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (!name.trim()) return
-            save.mutate({ name: name.trim(), assumptions: { ...shown, saleScenario: plan.scenario }, results: { netWorth: nwByYear } }, { onSuccess: () => setName('') })
-          }}
-        >
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="font-medium text-slate-700">Save this projection as a scenario</span>
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Cautious 6% growth" className="w-72" />
-          </label>
-          <Button type="submit" disabled={!name.trim() || save.isPending}>
-            Save scenario
-          </Button>
-        </form>
-        <label className="mt-3 flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={useBudget}
-            disabled={setAssumption.isPending || (!useBudget && investmentBudget <= 0)}
-            onChange={(e) => setAssumption.mutate({ key: 'wealth_investments_from_budget', value_type: 'text', value_text: e.target.checked ? 'yes' : 'no', notes: 'Planned investments come from the budget' })}
-          />
-          Take planned investments from the budget’s savings and investments section (<Money value={investmentBudget} /> a year)
-        </label>
-        <ErrorNote error={save.error ?? del.error ?? setAssumption.error} />
-      </Card>
 
-      <Card>
-        <h2 className="mb-2 font-semibold">Net worth over time</h2>
-        <div className="h-72" role="img" aria-label="Line chart of projected net worth, nominal and in today's money, over 30 years">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={chart} margin={{ left: 8, right: 8 }}>
-              <CartesianGrid {...gridProps} />
-              <XAxis dataKey="year" {...axisProps} height={40} label={axisTitle('Years from now', 'x')} />
-              <YAxis tickFormatter={formatCompactGBP} width={68} {...axisProps} axisLine={false} label={axisTitle('Pounds', 'y')} />
-              <Tooltip {...tooltipProps} labelFormatter={(y) => `Year ${y}`} />
-              <Legend {...legendProps} />
-              <Line type="monotone" dataKey="nw" name="Net worth" stroke="var(--series-1)" dot={false} />
-              <Line type="monotone" dataKey="real" name="In today's money" stroke="var(--series-3)" dot={false} />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-        <p className="mt-2 text-xs text-slate-500">
-          Planned savings <Money value={totals.annualNetSavings} /> a year (of which <Money value={planned} /> invested), spending <Money value={totals.monthlyExpenses} /> a month, pension contributions{' '}
-          <Money value={pensionMonthly} /> a month. Cash is held at the buffer and the surplus is invested. Hope&apos;s loan clears in {plan.hope.monthsToPayoff} months and the freed-up payment
-          then goes to savings (the workbook dropped it after year 14). Planned asset sales {plan.scenario === 'debt_paydown' ? 'repay the loan' : 'are invested'}.
-        </p>
-      </Card>
 
-      <Card className="overflow-x-auto text-sm">
-        <h2 className="mb-2 font-semibold">Student loans now: what the figure is made of</h2>
-        <table className="w-full max-w-3xl tabular-nums" aria-label="Student loans today">
-          <thead>
-            <tr className="text-left text-slate-600">
-              <th className="py-1">Loan</th>
-              <th className="py-1">From</th>
-              <th className="py-1 text-right">Dollars</th>
-              <th className="py-1 text-right">Pounds</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loanParts.map((l) => (
-              <tr key={l.name} className="border-t border-slate-100">
-                <td className="py-1">{l.name}</td>
-                <td className="py-1">Loan ledger{l.asOf ? ` to ${l.asOf}` : ''}</td>
-                <td className="py-1 text-right"><Money value={l.usd} currency="USD" /></td>
-                <td className="py-1 text-right"><Money value={l.gbp} /></td>
-              </tr>
+
+
+      <PageTabs tabs={TABS} active={tab} onChange={setTab} label="Wealth model views">
+        {tab === 'projection' && (
+          <>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {[5, 10, 20, 30].map((y) => (
+              <Card key={y} className="p-4">
+                <p className="text-sm text-slate-600">Net worth in {y} years</p>
+                <p className="mt-1 text-lg font-semibold tracking-tight tabular-nums break-words sm:text-2xl"><Money value={years[y]!.netWorth.toDecimalPlaces(0)} compact /></p>
+                <p className="text-xs text-slate-500"><Money value={years[y]!.realNetWorth} /> in today&apos;s money</p>
+              </Card>
             ))}
-            <tr className="border-t border-slate-100">
-              <td className="py-1">Vanessa Student Loan</td>
-              <td className="py-1">Accounts balance{vanessaAccount?.asOf ? ` of ${vanessaAccount.asOf}` : ''}</td>
-              <td />
-              <td className="py-1 text-right"><Money value={vanessaAccount?.gbp ?? 0} /></td>
-            </tr>
-            <tr className="border-t border-slate-300 font-semibold">
-              <td className="py-1" colSpan={3}>Total used in “Now”</td>
-              <td className="py-1 text-right"><Money value={years[0]!.studentLoans} /></td>
-            </tr>
-          </tbody>
-        </table>
-        <p className="mt-2 text-xs text-slate-500">
-          Dollars are converted at £{usdRate.rate.toString()} per $, set on {usdRate.asOf} (change it on the FX page).
-        </p>
-      </Card>
-
-      <Card className="overflow-x-auto">
-        <table className="w-full min-w-[56rem] text-sm tabular-nums">
-          <thead>
-            <tr className="text-left text-slate-600">
-              <th className="py-1">Year</th>
-              {['Cash', 'Investments', 'Pensions', 'Home', 'Other property', 'Mortgage', 'Student loans', 'Net worth'].map((h) => (
-                <th key={h} className="py-1 text-right">
-                  {h}
-                </th>
+          </div>
+          <Card>
+            <h2 className="mb-2 font-semibold">Net worth over time</h2>
+            <div className="h-72" role="img" aria-label="Line chart of projected net worth, nominal and in today's money, over 30 years">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={chart} margin={{ left: 8, right: 8 }}>
+                  <CartesianGrid {...gridProps} />
+                  <XAxis dataKey="year" {...axisProps} height={40} label={axisTitle('Years from now', 'x')} />
+                  <YAxis tickFormatter={formatCompactGBP} width={68} {...axisProps} axisLine={false} label={axisTitle('Pounds', 'y')} />
+                  <Tooltip {...tooltipProps} labelFormatter={(y) => `Year ${y}`} />
+                  <Legend {...legendProps} />
+                  <Line type="monotone" dataKey="nw" name="Net worth" stroke="var(--series-1)" strokeWidth={2.5} dot={false} />
+                  <Line type="monotone" dataKey="real" name="In today's money" stroke="var(--series-3)" strokeWidth={2.5} dot={false} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+            <p className="mt-2 text-xs text-slate-500">
+              Planned savings <Money value={totals.annualNetSavings} /> a year (of which <Money value={planned} /> invested), spending <Money value={totals.monthlyExpenses} /> a month, pension contributions{' '}
+              <Money value={pensionMonthly} /> a month. Cash is held at the buffer and the surplus is invested. Hope&apos;s loan clears in {plan.hope.monthsToPayoff} months and the freed-up payment
+              then goes to savings (the workbook dropped it after year 14). Planned asset sales {plan.scenario === 'debt_paydown' ? 'repay the loan' : 'are invested'}.
+            </p>
+          </Card>
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+            <ChartCard title="What your assets are made of" subtitle="Projected value of each kind of asset">
+              <Trend
+                stacked
+                data={years.map((y) => ({
+                  year: y.year,
+                  home: y.home.toDecimalPlaces(0).toNumber(),
+                  pensions: y.pensions.toDecimalPlaces(0).toNumber(),
+                  investments: y.investments.toDecimalPlaces(0).toNumber(),
+                  other: y.otherProperty.toDecimalPlaces(0).toNumber(),
+                  cash: y.cash.toDecimalPlaces(0).toNumber(),
+                }))}
+                x="year"
+                xTitle="Years from now"
+                series={[
+                  { key: 'home', name: 'Home' },
+                  { key: 'pensions', name: 'Pensions' },
+                  { key: 'investments', name: 'Investments' },
+                  { key: 'other', name: 'Other property' },
+                  { key: 'cash', name: 'Cash' },
+                ]}
+                label="Stacked area chart of projected assets by kind over 30 years"
+              />
+            </ChartCard>
+            <ChartCard title="Debts running down" subtitle="Mortgage and student loans">
+              <Trend
+                data={years.map((y) => ({ year: y.year, mortgage: y.mortgage.toDecimalPlaces(0).toNumber(), loans: y.studentLoans.toDecimalPlaces(0).toNumber() }))}
+                x="year"
+                xTitle="Years from now"
+                series={[
+                  { key: 'mortgage', name: 'Mortgage' },
+                  { key: 'loans', name: 'Student loans' },
+                ]}
+                label="Line chart of projected mortgage and student loan balances"
+              />
+            </ChartCard>
+          </div>
+          </>
+        )}
+        {tab === 'assumptions' && (
+          <>
+          <Card>
+            <h2 className="mb-2 font-semibold">What if…</h2>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              {(
+                [
+                  ['investment_growth', 'Investment growth (fraction, 0.10 = 10%)'],
+                  ['income_growth', 'Income growth'],
+                  ['inflation', 'Inflation'],
+                  ['cash_buffer_months', 'Cash buffer (months)'],
+                ] as const
+              ).map(([key, label]) => (
+                <label key={key} className="flex flex-col gap-1 text-sm">
+                  <span className="font-medium text-slate-700">{label}</span>
+                  <Input inputMode="decimal" value={shown[key]} onChange={(e) => set(key, e.target.value)} />
+                </label>
               ))}
-            </tr>
-          </thead>
-          <tbody>
-            {MILESTONES.map((m) => {
-              const y = years[m]!
-              return (
-                <tr key={m} className="border-t border-slate-100">
-                  <td className="py-1">{m === 0 ? 'Now' : m}</td>
-                  {[y.cash, y.investments, y.pensions, y.home, y.otherProperty, y.mortgage, y.studentLoans].map((v, idx) => (
-                    <td key={idx} className="py-1 text-right">
-                      <Money value={v} />
-                    </td>
+              <div className="flex items-end">
+                <Button variant="outline" disabled={knobs === null} onClick={() => setKnobs(null)}>
+                  Reset to settings
+                </Button>
+              </div>
+            </div>
+            <p className="mt-2 text-xs text-slate-500">
+              Changing investment growth also changes pension growth in the projection (the workbook links them). Other rates and the budget come from Settings and the budget plan.
+            </p>
+            <form
+              className="mt-3 flex flex-wrap items-end gap-2"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (!name.trim()) return
+                save.mutate({ name: name.trim(), assumptions: { ...shown, saleScenario: plan.scenario }, results: { netWorth: nwByYear } }, { onSuccess: () => setName('') })
+              }}
+            >
+              <label className="flex flex-col gap-1 text-sm">
+                <span className="font-medium text-slate-700">Save this projection as a scenario</span>
+                <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Cautious 6% growth" className="w-72" />
+              </label>
+              <Button type="submit" disabled={!name.trim() || save.isPending}>
+                Save scenario
+              </Button>
+            </form>
+            <label className="mt-3 flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={useBudget}
+                disabled={setAssumption.isPending || (!useBudget && investmentBudget <= 0)}
+                onChange={(e) => setAssumption.mutate({ key: 'wealth_investments_from_budget', value_type: 'text', value_text: e.target.checked ? 'yes' : 'no', notes: 'Planned investments come from the budget' })}
+              />
+              Take planned investments from the budget’s savings and investments section (<Money value={investmentBudget} /> a year)
+            </label>
+            <ErrorNote error={save.error ?? del.error ?? setAssumption.error} />
+          </Card>
+          </>
+        )}
+        {tab === 'table' && (
+          <>
+          <Card className="overflow-x-auto">
+            <table className="w-full min-w-[56rem] text-sm tabular-nums">
+              <thead>
+                <tr className="text-left text-slate-600">
+                  <th className="py-1">Year</th>
+                  {['Cash', 'Investments', 'Pensions', 'Home', 'Other property', 'Mortgage', 'Student loans', 'Net worth'].map((h) => (
+                    <th key={h} className="py-1 text-right">
+                      {h}
+                    </th>
                   ))}
-                  <td className="py-1 text-right font-medium"><Money value={y.netWorth} /></td>
                 </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </Card>
-
-      {saved.length > 0 && (
-        <Card className="overflow-x-auto">
-          <h2 className="mb-2 font-semibold">Saved scenarios</h2>
-          <table className="w-full min-w-[40rem] text-sm tabular-nums">
-            <thead>
-              <tr className="text-left text-slate-600">
-                <th className="py-1">Scenario</th>
-                {[5, 10, 20, 30].map((y) => (
-                  <th key={y} className="py-1 text-right">
-                    Year {y}
-                  </th>
+              </thead>
+              <tbody>
+                {MILESTONES.map((m) => {
+                  const y = years[m]!
+                  return (
+                    <tr key={m} className="border-t border-slate-100">
+                      <td className="py-1">{m === 0 ? 'Now' : m}</td>
+                      {[y.cash, y.investments, y.pensions, y.home, y.otherProperty, y.mortgage, y.studentLoans].map((v, idx) => (
+                        <td key={idx} className="py-1 text-right">
+                          <Money value={v} />
+                        </td>
+                      ))}
+                      <td className="py-1 text-right font-medium"><Money value={y.netWorth} /></td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </Card>
+          <Card className="overflow-x-auto text-sm">
+            <h2 className="mb-2 font-semibold">Student loans now: what the figure is made of</h2>
+            <table className="w-full max-w-3xl tabular-nums" aria-label="Student loans today">
+              <thead>
+                <tr className="text-left text-slate-600">
+                  <th className="py-1">Loan</th>
+                  <th className="py-1">From</th>
+                  <th className="py-1 text-right">Dollars</th>
+                  <th className="py-1 text-right">Pounds</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loanParts.map((l) => (
+                  <tr key={l.name} className="border-t border-slate-100">
+                    <td className="py-1">{l.name}</td>
+                    <td className="py-1">Loan ledger{l.asOf ? ` to ${l.asOf}` : ''}</td>
+                    <td className="py-1 text-right"><Money value={l.usd} currency="USD" /></td>
+                    <td className="py-1 text-right"><Money value={l.gbp} /></td>
+                  </tr>
                 ))}
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              <tr className="border-t border-slate-100 font-medium">
-                <td className="py-1">This projection</td>
-                {[5, 10, 20, 30].map((y) => (
-                  <td key={y} className="py-1 text-right">
-                    <Money value={nwByYear[y] ?? 0} />
-                  </td>
-                ))}
-                <td />
-              </tr>
-              {saved.map((s) => {
-                const nw = ((s.results as { netWorth?: Record<string, number> } | null)?.netWorth ?? {}) as Record<string, number>
-                return (
-                  <tr key={s.id} className="border-t border-slate-100">
-                    <td className="py-1">
-                      {s.name}
-                      <span className="block text-xs text-slate-500">{summarise(s.assumptions)}</span>
-                    </td>
+                <tr className="border-t border-slate-100">
+                  <td className="py-1">Vanessa Student Loan</td>
+                  <td className="py-1">Accounts balance{vanessaAccount?.asOf ? ` of ${vanessaAccount.asOf}` : ''}</td>
+                  <td />
+                  <td className="py-1 text-right"><Money value={vanessaAccount?.gbp ?? 0} /></td>
+                </tr>
+                <tr className="border-t border-slate-300 font-semibold">
+                  <td className="py-1" colSpan={3}>Total used in “Now”</td>
+                  <td className="py-1 text-right"><Money value={years[0]!.studentLoans} /></td>
+                </tr>
+              </tbody>
+            </table>
+            <p className="mt-2 text-xs text-slate-500">
+              Dollars are converted at £{usdRate.rate.toString()} per $, set on {usdRate.asOf} (change it on the FX page).
+            </p>
+          </Card>
+          </>
+        )}
+        {tab === 'scenarios' && (
+          <>
+          {saved.length > 0 && (
+            <Card className="overflow-x-auto">
+              <h2 className="mb-2 font-semibold">Saved scenarios</h2>
+              <table className="w-full min-w-[40rem] text-sm tabular-nums">
+                <thead>
+                  <tr className="text-left text-slate-600">
+                    <th className="py-1">Scenario</th>
+                    {[5, 10, 20, 30].map((y) => (
+                      <th key={y} className="py-1 text-right">
+                        Year {y}
+                      </th>
+                    ))}
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr className="border-t border-slate-100 font-medium">
+                    <td className="py-1">This projection</td>
                     {[5, 10, 20, 30].map((y) => (
                       <td key={y} className="py-1 text-right">
-                        {nw[String(y)] !== undefined ? <Money value={nw[String(y)]!} /> : '—'}
-                        {nw[String(y)] !== undefined && <span className="block text-xs text-slate-500">{diff(nw[String(y)]!, nwByYear[y] ?? 0)}</span>}
+                        <Money value={nwByYear[y] ?? 0} />
                       </td>
                     ))}
-                    <td className="py-1 text-right">
-                      <Button size="sm" variant="ghost" onClick={() => del.mutate(s.id)}>
-                        Delete
-                      </Button>
-                    </td>
+                    <td />
                   </tr>
-                )
-              })}
-            </tbody>
-          </table>
-          <p className="mt-2 text-xs text-slate-500">Small differences under each saved figure are against this projection. A scenario keeps the results it was saved with, not the inputs of today.</p>
-        </Card>
-      )}
+                  {saved.map((s) => {
+                    const nw = ((s.results as { netWorth?: Record<string, number> } | null)?.netWorth ?? {}) as Record<string, number>
+                    return (
+                      <tr key={s.id} className="border-t border-slate-100">
+                        <td className="py-1">
+                          {s.name}
+                          <span className="block text-xs text-slate-500">{summarise(s.assumptions)}</span>
+                        </td>
+                        {[5, 10, 20, 30].map((y) => (
+                          <td key={y} className="py-1 text-right">
+                            {nw[String(y)] !== undefined ? <Money value={nw[String(y)]!} /> : '—'}
+                            {nw[String(y)] !== undefined && <span className="block text-xs text-slate-500">{diff(nw[String(y)]!, nwByYear[y] ?? 0)}</span>}
+                          </td>
+                        ))}
+                        <td className="py-1 text-right">
+                          <Button size="sm" variant="ghost" onClick={() => del.mutate(s.id)}>
+                            Delete
+                          </Button>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+              <p className="mt-2 text-xs text-slate-500">Small differences under each saved figure are against this projection. A scenario keeps the results it was saved with, not the inputs of today.</p>
+            </Card>
+          )}
+          {saved.length === 0 && <Card className="text-sm text-slate-500">No saved scenarios yet. Save one from the What if tab.</Card>}
+          </>
+        )}
+      </PageTabs>
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { PageHeader, PageTabs, usePageTab } from '@/components/page'
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -348,7 +349,14 @@ function FileCard({
   )
 }
 
+const TABS = [
+  { key: 'upload', label: 'Upload' },
+  { key: 'accounts', label: 'Cards and accounts' },
+  { key: 'history', label: 'Import history' },
+] as const
+
 export function Statements() {
+  const [tab, setTab] = usePageTab(TABS)
   const sources = useStatementSources()
   const rules = useRules()
   const imports = useStatementImports()
@@ -408,91 +416,103 @@ export function Statements() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1>Statements</h1>
-      <p className="text-sm text-slate-600">
-        Upload CSV statements for your credit cards and Wise. Pick the card for each file, check the preview, and import. Statements may overlap: anything already stored is skipped.
-      </p>
+      <PageHeader title="Statements" description="Upload card and Wise CSV statements. Overlaps are safe: anything already stored is skipped." />
 
-      <AddSource sources={list} />
 
-      <Card>
-        <h2 className="mb-2 font-semibold">Upload statements</h2>
-        {list.length === 0 ? (
-          <p className="text-sm text-slate-600">Add a card or account above first.</p>
-        ) : (
+
+
+      <PageTabs tabs={TABS} active={tab} onChange={setTab} label="Statement views">
+        {tab === 'upload' && (
           <>
-            <input type="file" multiple accept=".csv,text/csv" aria-label="Statement files" onChange={(e) => void onFiles(e)} className="text-sm" />
-            {files.length > 1 && (
-              <div className="mt-3 flex items-center gap-3">
-                <Button variant="outline" disabled={bulkBusy} onClick={() => void importAll()}>
-                  Import all ready files
-                </Button>
-                <Button variant="ghost" onClick={() => { setFiles([]); setBulk(null) }}>
-                  Clear files
-                </Button>
-              </div>
+          <Card>
+            <h2 className="mb-2 font-semibold">Upload statements</h2>
+            {list.length === 0 ? (
+              <p className="text-sm text-slate-600">Add a card or account on the “Cards and accounts” tab first.</p>
+            ) : (
+              <>
+                <input type="file" multiple accept=".csv,text/csv" aria-label="Statement files" onChange={(e) => void onFiles(e)} className="text-sm" />
+                {files.length > 1 && (
+                  <div className="mt-3 flex items-center gap-3">
+                    <Button variant="outline" disabled={bulkBusy} onClick={() => void importAll()}>
+                      Import all ready files
+                    </Button>
+                    <Button variant="ghost" onClick={() => { setFiles([]); setBulk(null) }}>
+                      Clear files
+                    </Button>
+                  </div>
+                )}
+                {bulk && <p className="mt-2 text-sm" role="status">{bulk}</p>}
+              </>
             )}
-            {bulk && <p className="mt-2 text-sm" role="status">{bulk}</p>}
+          </Card>
+          {files.map((f) => {
+            const sid = assign[f.id] ?? ''
+            const m = mappingFor(sid, f)
+            return (
+              <FileCard
+                key={f.id}
+                file={f}
+                sources={list}
+                sourceId={sid}
+                onSource={(id) => setAssign((cur) => ({ ...cur, [f.id]: id }))}
+                mapping={m}
+                onMapping={(next) => setMappings((cur) => ({ ...cur, [sid]: next }))}
+                rules={(rules.data ?? []) as RuleRow[]}
+                register={register}
+              />
+            )
+          })}
+
+          <Card className="text-sm">
+            <h2 className="mb-1 font-semibold">After importing a card</h2>
+            <p className="text-slate-600">
+              Card purchases count as spending in the budget once they are categorised (add rules on the Transactions page). The payment from your bank to the card is the same money, so mark it as a
+              transfer to avoid counting it twice: on Transactions, add a rule such as description contains &quot;PAYMENT RECEIVED&quot; (on the card) and the matching &quot;AMEX&quot; payment
+              (on the bank) with the category &quot;Transfer (excluded)&quot;.
+            </p>
+          </Card>
           </>
         )}
-      </Card>
-
-      {files.map((f) => {
-        const sid = assign[f.id] ?? ''
-        const m = mappingFor(sid, f)
-        return (
-          <FileCard
-            key={f.id}
-            file={f}
-            sources={list}
-            sourceId={sid}
-            onSource={(id) => setAssign((cur) => ({ ...cur, [f.id]: id }))}
-            mapping={m}
-            onMapping={(next) => setMappings((cur) => ({ ...cur, [sid]: next }))}
-            rules={(rules.data ?? []) as RuleRow[]}
-            register={register}
-          />
-        )
-      })}
-
-      <Card className="text-sm">
-        <h2 className="mb-1 font-semibold">After importing a card</h2>
-        <p className="text-slate-600">
-          Card purchases count as spending in the budget once they are categorised (add rules on the Transactions page). The payment from your bank to the card is the same money, so mark it as a
-          transfer to avoid counting it twice: on Transactions, add a rule such as description contains &quot;PAYMENT RECEIVED&quot; (on the card) and the matching &quot;AMEX&quot; payment
-          (on the bank) with the category &quot;Transfer (excluded)&quot;.
-        </p>
-      </Card>
-
-      {(imports.data ?? []).length > 0 && (
-        <Card className="overflow-x-auto">
-          <h2 className="mb-2 font-semibold">Recent imports</h2>
-          <table className="w-full min-w-[40rem] text-sm tabular-nums">
-            <thead>
-              <tr className="text-left text-slate-600">
-                <th className="py-1">When</th>
-                <th className="py-1">File</th>
-                <th className="py-1">Card / account</th>
-                <th className="py-1">Period</th>
-                <th className="py-1 text-right">New</th>
-                <th className="py-1 text-right">Skipped</th>
-              </tr>
-            </thead>
-            <tbody>
-              {imports.data!.map((i) => (
-                <tr key={i.id} className="border-t border-slate-100">
-                  <td className="py-1">{i.imported_at.slice(0, 16).replace('T', ' ')}</td>
-                  <td className="py-1">{i.file_name}</td>
-                  <td className="py-1">{list.find((s) => s.id === i.source_id)?.name ?? '—'}</td>
-                  <td className="py-1">{i.period_start ?? '—'} to {i.period_end ?? '—'}</td>
-                  <td className="py-1 text-right">{i.inserted_count}</td>
-                  <td className="py-1 text-right">{i.skipped_count}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
-      )}
+        {tab === 'accounts' && (
+          <>
+          <AddSource sources={list} />
+          </>
+        )}
+        {tab === 'history' && (
+          <>
+          {(imports.data ?? []).length > 0 && (
+            <Card className="overflow-x-auto">
+              <h2 className="mb-2 font-semibold">Recent imports</h2>
+              <table className="w-full min-w-[40rem] text-sm tabular-nums">
+                <thead>
+                  <tr className="text-left text-slate-600">
+                    <th className="py-1">When</th>
+                    <th className="py-1">File</th>
+                    <th className="py-1">Card / account</th>
+                    <th className="py-1">Period</th>
+                    <th className="py-1 text-right">New</th>
+                    <th className="py-1 text-right">Skipped</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {imports.data!.map((i) => (
+                    <tr key={i.id} className="border-t border-slate-100">
+                      <td className="py-1">{i.imported_at.slice(0, 16).replace('T', ' ')}</td>
+                      <td className="py-1">{i.file_name}</td>
+                      <td className="py-1">{list.find((s) => s.id === i.source_id)?.name ?? '—'}</td>
+                      <td className="py-1">{i.period_start ?? '—'} to {i.period_end ?? '—'}</td>
+                      <td className="py-1 text-right">{i.inserted_count}</td>
+                      <td className="py-1 text-right">{i.skipped_count}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+          )}
+          {(imports.data ?? []).length === 0 && <Card className="text-sm text-slate-500">Nothing imported yet.</Card>}
+          </>
+        )}
+      </PageTabs>
     </div>
   )
 }

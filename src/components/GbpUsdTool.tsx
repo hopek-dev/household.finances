@@ -1,3 +1,4 @@
+import { Trend } from '@/components/charts'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -138,6 +139,22 @@ export function GbpUsdTool() {
           <p className="mb-2 text-sm text-slate-600">
             Spot {fmt(spot, 4)}. Forward at month 12: {fmt(forwardAt(12), 4)}; at month 60: {fmt(forwardAt(60), 4)}.
           </p>
+          <div className="mb-4">
+            <h3 className="mb-1 text-sm font-semibold">Forward curve</h3>
+            <Trend
+              data={result.rows.map((r) => ({ month: r.month, forward: Number(r.forward.toFixed(4)), spot: Number(spot.toFixed(4)) }))}
+              x="month"
+              xTitle="Months ahead"
+              yTitle="USD per GBP"
+              format={(v) => v.toFixed(4)}
+              series={[
+                { key: 'forward', name: 'Forward rate' },
+                { key: 'spot', name: 'Spot today', color: '#94a3b8', dashed: true },
+              ]}
+              label="Line chart of the forward rate for each month against today's spot"
+              height={260}
+            />
+          </div>
           <details open={showAll} onToggle={(e) => setShowAll(e.currentTarget.open)}>
             <summary className="cursor-pointer text-sm font-medium">Forward rates month by month (editable)</summary>
             <table className="mt-2 w-full max-w-xl text-sm tabular-nums">
