@@ -80,6 +80,15 @@ function stop(message: string): never {
 }
 
 // ------------------------------------------------------------------ project
+/** A setting from .env.local or .env (both git-ignored). Never give a secret a VITE_ name: those reach the browser. */
+function fromEnvFiles(name: string): string {
+  for (const file of ['.env.local', '.env']) {
+    const line = existsSync(file) ? new RegExp(`^${name}=(.+)$`, 'm').exec(readFileSync(file, 'utf8')) : null
+    if (line) return line[1]!.trim().replace(/^["']|["']$/g, '')
+  }
+  return ''
+}
+
 function projectUrl(): string {
   if (process.env.SUPABASE_URL) return process.env.SUPABASE_URL
   if (local) return 'http://127.0.0.1:58321'
@@ -194,7 +203,9 @@ async function main() {
 
   if (!local && !supabaseCli(['projects', 'list'], true)) stop(`Sign in to Supabase first:  npx ${CLI} login   then run this again.`)
 
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || (await askHidden('Supabase service_role (secret) key, from Project settings > API keys'))
+  const saved = process.env.SUPABASE_SERVICE_ROLE_KEY || fromEnvFiles('SUPABASE_SERVICE_ROLE_KEY')
+  if (saved) console.log('Using the service_role key from your environment or .env file.')
+  const serviceKey = saved || (await askHidden('Supabase service_role (secret) key, from Project settings > API keys'))
   if (!serviceKey) stop('The service_role key is needed.')
   const db = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } })
 

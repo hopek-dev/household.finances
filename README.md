@@ -155,7 +155,7 @@ npm run connect
 
 Run it in PowerShell or the VS Code terminal. It checks the database has the tables it needs, sets the function secrets, deploys the three functions, asks for each Trading 212 key and secret at hidden prompts, schedules the six-hourly syncs and runs a first Trading 212 sync. Have ready:
 
-- the project's **service_role (secret) key** (Project settings > API keys);
+- the project's **service_role (secret) key** (Project settings > API keys): paste it at the prompt, or add `SUPABASE_SERVICE_ROLE_KEY=...` to `.env.local` (git-ignored). Never prefix it with `VITE_`, which would send it to the browser;
 - for each Invest / Stocks ISA account, a Trading 212 **API key and secret** with read permissions only;
 - for Monzo, a **confidential client** at https://developers.monzo.com with the redirect URL the command prints (Monzo has no API key). Then press **Connect Monzo** on the Transactions page and approve in the Monzo app.
 
