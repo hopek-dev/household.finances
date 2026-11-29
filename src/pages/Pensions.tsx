@@ -17,7 +17,7 @@ import {
   useSnapshots,
   useUpdatePension,
 } from '@/lib/data'
-import { currentAssumptions, numAssumption, potEmployerMonthly, projectPension, valueAccounts } from '@/lib/finance'
+import { currentAssumptions, numAssumption, packageAt, parsePayChanges, potEmployerMonthly, projectPension, valueAccounts } from '@/lib/finance'
 import { money } from '@/lib/money'
 import { Money, Percent } from '@/components/ui/money'
 
@@ -50,7 +50,8 @@ export function Pensions() {
     return <ErrorNote error={e} />
   }
   const valued = valueAccounts(accounts.data ?? [], snapshots.data ?? [], rates)
-  const baseSalary = (person: string) => income.data?.find((i) => i.person === person && i.type === 'salary')?.gross_annual ?? 0
+  const changes = parsePayChanges(a.get('pay_changes'))
+  const baseSalary = (person: string) => packageAt(income.data ?? [], changes, person, today().slice(0, 7)).salary
 
   // A pension whose account has been archived (Accounts page) drops off this list.
   const livePots = (pots.data ?? []).filter((p) => valued.find((v) => v.account.id === p.account_id)?.account.is_active !== false)

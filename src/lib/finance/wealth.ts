@@ -40,6 +40,8 @@ export interface WealthInput {
   /** Annual net savings (Budget!B59) and the part of it planned for investment (Budget!B63). */
   annualNetSavings: MoneyInput
   plannedInvestments: MoneyInput
+  /** Change to each projection year's savings (year 1 first) from pay changes already known; the last repeats. */
+  payChangeSavings?: MoneyInput[]
   /** Sum of your and employer pension contributions per month across all pots. */
   pensionContributionMonthly: MoneyInput
   mortgagePayment: MoneyInput
@@ -114,7 +116,8 @@ export function projectWealth(input: WealthInput): WealthYear[] {
     const loanFreed = !late && 12 * t >= PL
     const buffer = money(input.cashBufferMonths).times(E.times(infl.plus(1).pow(t - 1)).minus(loanFreed ? L : 0))
     const freedMonths = late ? 0 : Math.max(0, Math.min(12, 12 * t - PL))
-    const monthlyCash = S.minus(PI).times(growth).plus(L.times(freedMonths)).div(12)
+    const payChange = money(input.payChangeSavings?.[Math.min(t, input.payChangeSavings.length) - 1] ?? 0)
+    const monthlyCash = S.plus(payChange).minus(PI).times(growth).plus(L.times(freedMonths)).div(12)
 
     const cashFv = fv(money(rates.cash).div(12), 12, monthlyCash, cash)
     const newCash = Decimal.min(buffer, cashFv)

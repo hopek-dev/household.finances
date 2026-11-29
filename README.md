@@ -175,6 +175,17 @@ npm run connect
 
 **Several accounts:** add one `T212_<NAME>_API_KEY` / `_API_SECRET` pair per Trading 212 account (`HOPE_ISA`, `HOPE_INVEST`, `VANESSA_ISA`...) and one `MONZO_<NAME>_CLIENT_ID` / `_CLIENT_SECRET` per Monzo login (`HOPE`, `VANESSA`, `HOPE_BUSINESS`...); each Monzo login gets its own Connect button. It reads everything from `.env.local` / `.env` without prompting, sends the function secrets, deploys the three functions, stores the Trading 212 keys in Vault, schedules the six-hourly syncs and runs a first sync. Anything not filled in is skipped. Re-run it after changing a value. For Monzo, register the redirect URL it prints on your confidential client, then press **Connect** on **Transactions > Monzo** and approve in the Monzo app.
 
+### Income, pay changes and the UK tax year
+
+**Income & Tax** shows one UK tax year (April to March, chosen at the top). Each person has starting pay, the month the
+bonus is paid, and any number of **pay changes**, each from the first month paid at the new figures. Everything that uses
+pay reads these: the budget's salary and bonus lines (by calendar month), pension contributions set as a percentage of
+salary (the salary in force today) and the wealth projection (later years move by the difference the change makes).
+
+Tax is worked out on each tax year's actual totals; a month's share of the deductions follows the salary in force that
+month, so months add up to the year. Real payslips can differ month to month (PAYE codes, pro-rata part months, NI by
+pay period).
+
 ### Auto-categorise
 
 **Transactions > Auto-categorise** proposes a category for each uncategorised transaction since January 2026: from your

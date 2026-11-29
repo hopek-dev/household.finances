@@ -477,8 +477,14 @@ export const useSetAssumption = () =>
 export const useIncomeSources = () => useQuery({ queryKey: ['income'], queryFn: async () => unwrap(await supabase.from('income_sources').select('*').order('person').order('type')) })
 
 export const useUpdateIncome = () =>
-  useInvalidating<{ id: string; gross_annual?: number; salary_sacrifice_monthly?: number; bonus_sacrifice_annual?: number }>(['income'], async ({ id, ...v }) =>
+  useInvalidating<{ id: string; gross_annual?: number; salary_sacrifice_monthly?: number; bonus_sacrifice_annual?: number; pay_month?: number }>(['income'], async ({ id, ...v }) =>
     unwrap(await supabase.from('income_sources').update(v).eq('id', id).select().single()),
+  )
+
+/** Creates a person's salary or bonus record the first time one of its figures is typed. */
+export const useAddIncome = () =>
+  useInvalidating<{ person: 'Hope' | 'Vanessa'; type: 'salary' | 'bonus'; gross_annual?: number; salary_sacrifice_monthly?: number; bonus_sacrifice_annual?: number; pay_month?: number }>(['income'], async (v) =>
+    unwrap(await supabase.from('income_sources').insert({ ...v, source: v.type === 'salary' ? 'Salary' : 'Bonus', frequency: v.type === 'salary' ? 'monthly' : 'annual' }).select().single()),
   )
 
 export interface TaxYearRow {

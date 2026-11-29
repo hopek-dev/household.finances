@@ -1,9 +1,9 @@
 import Decimal from 'decimal.js'
 import { money, type MoneyInput } from '@/lib/money'
-import { computeTax } from './tax'
+import { parsePayChanges, payByMonth } from './pay'
 import { budgetMonths } from './budgetActuals'
 import { parseLumpOverrides } from './loanPlan'
-import { pickTaxYear, taxParams } from './model'
+import type { taxParams } from './model'
 
 /**
  * Budget lines that are worked out from where the figure is entered, so nothing is typed twice: pay from the Income &
@@ -33,23 +33,15 @@ export function linkedBudget(i: BudgetLinkInput): Map<string, MonthlyAmounts> {
     if (id) out.set(id, new Map(months.map((m) => [m, money(amount(m))])))
   }
 
-  // The tax year that starts in this budget year (or the latest before it).
-  const taxYear = pickTaxYear(i.taxYears as (Parameters<typeof taxParams>[0] & { start_year: number })[], `${i.year}-06-01`)
-  if (taxYear) {
-    for (const person of ['Hope', 'Vanessa']) {
-      const salary = i.income.find((r) => r.person === person && r.type === 'salary')
-      const bonus = i.income.find((r) => r.person === person && r.type === 'bonus')
-      if (!salary && !bonus) continue
-      const result = computeTax(taxParams(taxYear), {
-        salary: salary?.gross_annual ?? 0,
-        bonus: bonus?.gross_annual ?? 0,
-        salarySacrificeMonthly: salary?.salary_sacrifice_monthly ?? 0,
-        bonusSacrifice: bonus?.bonus_sacrifice_annual ?? 0,
-      })
-      set(`Salary - ${person}`, () => result.netSalary.div(12))
-      const payMonth = bonus?.pay_month ?? 6
-      set(`Bonus - ${person}`, (m) => (Number(m.slice(5, 7)) === payMonth ? result.netBonus : 0))
-    }
+  // Pay is worked out by UK tax year, so a calendar year draws on two of them; dated pay changes apply from their month.
+  const taxYears = i.taxYears as (Parameters<typeof taxParams>[0] & { start_year: number })[]
+  const changes = parsePayChanges(i.assumptions.get('pay_changes'))
+  for (const person of ['Hope', 'Vanessa']) {
+    if (!i.income.some((r) => r.person === person && (r.type === 'salary' || r.type === 'bonus')) && !changes.some((c) => c.person === person)) continue
+    const pay = payByMonth(months, i.income, changes, person, taxYears)
+    if (pay.size === 0) continue
+    set(`Salary - ${person}`, (m) => pay.get(m)?.netSalary ?? 0)
+    set(`Bonus - ${person}`, (m) => pay.get(m)?.netBonus ?? 0)
   }
 
   const number = (key: string) => {

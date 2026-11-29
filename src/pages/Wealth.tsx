@@ -25,9 +25,15 @@ import {
   useSaveScenario,
   useScenarios,
   useSnapshots,
+  useTaxYears,
 } from '@/lib/data'
 import {
   addMonthsToYm,
+  budgetMonths,
+  packageAt,
+  parsePayChanges,
+  payByMonth,
+  type IncomeRow,
   isSetAside,
   effectiveBudget,
   budgetYearOf,
@@ -66,7 +72,8 @@ type Inputs = {
   loanTxns: { loan_id: string; date?: string; principal: number; interest: number; fees: number }[]
   sales: { proceeds: number; sale_month: number }[]
   pots: { owner: string; your_monthly: number; employer_monthly: number; employer_pct_of_base: number | null }[]
-  income: { person: string; type: string; gross_annual: number }[]
+  income: IncomeRow[]
+  taxYears: Parameters<typeof payByMonth>[4]
   planLines: { kind: 'income' | 'expense'; plan_annual: number }[]
   /** The budget's mortgage line for the year, when there is one. */
   budgetMortgage: number | null
@@ -99,7 +106,17 @@ function computeWealth(i: Inputs) {
   const loanBalances = studentLoanYearEnds(plan, YEARS)
 
   const totals = planTotals(i.planLines)
-  const baseSalary = (person: string) => i.income.find((r) => r.person === person && r.type === 'salary')?.gross_annual ?? 0
+  const changes = parsePayChanges(a.get('pay_changes'))
+  const thisMonth = today().slice(0, 7)
+  const baseSalary = (person: string) => packageAt(i.income, changes, person, thisMonth).salary
+  // The budget gives this year's take-home. A pay change makes later years differ from it by this much.
+  const payOver = (months: string[]) =>
+    ['Hope', 'Vanessa'].reduce(
+      (total, person) => [...payByMonth(months, i.income, changes, person, i.taxYears).values()].reduce((s, m) => s.plus(m.netSalary).plus(m.netBonus), total),
+      money(0),
+    )
+  const budgetYearPay = payOver(budgetMonths(budgetYearOf(today())))
+  const payChangeSavings = changes.length === 0 ? [] : Array.from({ length: YEARS }, (_, y) => payOver(Array.from({ length: 12 }, (_, m) => addMonthsToYm(thisMonth, 12 * y + m + 1))).minus(budgetYearPay))
   const pensionMonthly = i.pots.reduce((s, p) => s.plus(p.your_monthly).plus(potEmployerMonthly(p, baseSalary(p.owner))), money(0))
   const planned = i.plannedInvestments.reduce((s, m) => s.plus(m.amount), money(0))
 
@@ -136,6 +153,7 @@ function computeWealth(i: Inputs) {
     monthlyExpenses: totals.monthlyExpenses,
     annualNetSavings: totals.annualNetSavings,
     plannedInvestments: planned,
+    payChangeSavings,
     pensionContributionMonthly: pensionMonthly,
     mortgagePayment: i.budgetMortgage !== null ? money(i.budgetMortgage).div(12) : numAssumption(a, 'mortgage_monthly_payment'),
     hopeLoanPayment: plan.monthlyPayment,
@@ -179,6 +197,7 @@ export function Wealth() {
   const sales = usePlannedSales()
   const pots = usePensionPots()
   const income = useIncomeSources()
+  const taxYears = useTaxYears()
   const planLines = useBudgetPlanLines(budgetYearOf(today()))
   const plannedInvestments = usePlannedInvestments()
   const scenarios = useScenarios()
@@ -189,7 +208,7 @@ export function Wealth() {
   const [knobs, setKnobs] = useState<Knobs | null>(null)
   const [name, setName] = useState('')
 
-  const queries = [accounts, snapshots, assumptionRows, loans, loanTxns, sales, pots, income, planLines, plannedInvestments, scenarios]
+  const queries = [accounts, snapshots, assumptionRows, loans, loanTxns, sales, pots, income, taxYears, planLines, plannedInvestments, scenarios]
   const error = queries.find((q) => q.error)?.error ?? ratesError ?? links.error
   if (queries.some((q) => q.isLoading) || ratesLoading || links.isLoading) return <p>Loading…</p>
   if (error) return <ErrorNote error={error} />
@@ -221,6 +240,7 @@ export function Wealth() {
       // An archived pension's contributions stop counting.
       pots: (pots.data ?? []).filter((p) => accounts.data?.find((a) => a.id === p.account_id)?.is_active !== false),
       income: income.data ?? [],
+      taxYears: taxYears.data ?? [],
       planLines: (planLines.data ?? []).length > 0 ? lines : [],
       budgetMortgage: mortgageId ? (effective.get(mortgageId)?.plan_annual ?? null) : null,
       plannedInvestments: useBudget ? [{ month: `${year}-01-01`, amount: investmentBudget }] : (plannedInvestments.data ?? []).filter((m) => monthSet.has(m.month)),
