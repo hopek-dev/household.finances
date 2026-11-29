@@ -71,6 +71,9 @@ function mentions(description: string, text: string): boolean {
 }
 
 export interface HistoryTxn {
+  date?: string
+  account_id?: string
+  monzo_notes?: string | null
   description: string | null
   merchant_name?: string | null
   merchant: string | null
@@ -87,6 +90,8 @@ export interface RuleSuggestion {
   /** Net of the matching transactions (negative = money out). */
   total: number
   example: string
+  /** The uncategorised transactions behind the suggestion, newest first. */
+  txns: HistoryTxn[]
   /** Category id, "transfer", or "" when nothing fits and the person has to choose. */
   target: string
   reason: 'your earlier choices' | 'known payee' | 'Monzo category' | 'no match'
@@ -148,7 +153,7 @@ export function suggestRules(txns: HistoryTxn[], categories: { id: string; name:
       }
       // A pay-in must not be filed as spending unless the person has done so before.
       if (incoming && reason === 'known payee' && target !== 'transfer' && spending.has(target)) [target, reason] = ['', 'no match']
-      return { match, count: group.length, total: total.toNumber(), example: group[0]!.description ?? '', target, reason }
+      return { match, count: group.length, total: total.toNumber(), example: group[0]!.description ?? '', txns: [...group].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')), target, reason }
     })
     .sort((a, b) => b.count - a.count || a.match.localeCompare(b.match))
 }
