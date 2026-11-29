@@ -137,6 +137,22 @@ main table[data-stacked] tbody td:empty {
 main table[data-stacked] tbody td:first-child {
   font-weight: 600;
 }
+/* A heading row spanning the table stays a plain heading, and a card's title needs no label beside it. */
+main table[data-stacked] tbody tr[data-group] {
+  grid-column: 1 / -1;
+  border: 0;
+  padding: 0;
+}
+main table[data-stacked] tbody tr[data-group] td {
+  padding: 0.5rem 0 0;
+  text-align: left;
+}
+main table[data-stacked] tbody td[data-title] {
+  text-align: left;
+}
+main table[data-stacked] tbody td[data-title]::before {
+  content: none;
+}
 main table[data-stacked] tbody td input:not([type="checkbox"]),
 main table[data-stacked] tbody td select {
   display: inline-flex;

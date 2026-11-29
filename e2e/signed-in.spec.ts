@@ -134,8 +134,10 @@ test('pensions: projects each pot to retirement', async ({ page }) => {
   await signIn(page)
   await page.getByRole('link', { name: 'Pensions' }).click()
   await expect(page.getByRole('heading', { name: 'Pensions' })).toBeVisible()
-  await expect(page.getByRole('cell', { name: /Pension - BofA/ })).toBeVisible()
-  await expect(page.getByText('£383,037.08')).toBeVisible() // 86,000 grown 15 years at 10%
+  await page.getByRole('tab', { name: 'Pots and contributions' }).click()
+  await expect(page.getByRole('cell', { name: /BofA/ })).toBeVisible()
+  await expect(page.getByText('£383,037.08').first()).toBeVisible() // 86,000 grown 15 years at 10%
+  await page.getByRole('button', { name: 'Edit' }).click()
   await expect(page.getByLabel(/employer percentage of base salary/)).toHaveValue('12.5')
 })
 
@@ -447,7 +449,8 @@ test('pensions: add one, change its value on Accounts', async ({ page }) => {
   await page.getByLabel('Current value', { exact: true }).fill('1000')
   await page.getByLabel('Years to retirement', { exact: true }).fill('10')
   await page.getByRole('button', { name: 'Add pension' }).last().click()
-  await expect(page.getByRole('row', { name: new RegExp(name) })).toContainText('£1,000.00')
+  await page.getByRole('tab', { name: 'Pots and contributions' }).click()
+  await expect(page.getByRole('row', { name: new RegExp(name.replace('Pension - ', '')) })).toContainText('£1,000.00')
   // Values are changed on the Accounts page and flow through to here.
   await page.goto('/accounts')
   const balance = page.getByLabel(`New balance for ${name}`)
@@ -455,7 +458,8 @@ test('pensions: add one, change its value on Accounts', async ({ page }) => {
   await balance.press('Enter')
   await expect(balance).toHaveValue('')
   await page.goto('/pensions')
-  await expect(page.getByRole('row', { name: new RegExp(name) })).toContainText('£2,500.00')
+  await page.getByRole('tab', { name: 'Pots and contributions' }).click()
+  await expect(page.getByRole('row', { name: new RegExp(name.replace('Pension - ', '')) })).toContainText('£2,500.00')
   // Tidy up: archiving the account takes it off the pensions list.
   await page.goto('/accounts')
   await page.getByRole('button', { name: `Edit ${name}` }).click()

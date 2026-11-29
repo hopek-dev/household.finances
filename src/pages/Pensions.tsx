@@ -1,11 +1,10 @@
 import { PageHeader, PageTabs, usePageTab } from '@/components/page'
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import { AddPension } from '@/components/AddPension'
+import { PensionPots } from '@/components/PensionPots'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ChartCard, Columns, Trend } from '@/components/charts'
-import { EditableNumber } from '@/components/ui/editable'
 import { ErrorNote } from '@/components/ui/field'
 import {
   today,
@@ -142,62 +141,22 @@ export function Pensions() {
           </>
         )}
         {tab === 'pots' && (
-          <>
-          <Card className="overflow-x-auto">
-            <table className="w-full min-w-[56rem] text-sm">
-              <thead>
-                <tr className="text-left text-slate-600">
-                  <th className="py-1 pr-2">Pot</th>
-                  <th className="py-1 pr-2">Owner</th>
-                  <th className="py-1 pr-2 text-right">Value</th>
-                  <th className="py-1 pr-2">You / month</th>
-                  <th className="py-1 pr-2">Employer</th>
-                  <th className="py-1 pr-2">Years to retirement</th>
-                  <th className="py-1 text-right">Projected</th>
-                </tr>
-              </thead>
-              <tbody className="tabular-nums">
-                {rows.map(({ p, acct, value, employer, projected }) => (
-                  <tr key={p.id} className="border-t border-slate-100 align-top">
-                    <td className="py-2 pr-2">
-                      {acct?.account.name ?? 'Unlinked'}
-                      {(acct?.account.provider ?? p.provider) && <span className="block text-xs text-slate-500">{acct?.account.provider ?? p.provider}</span>}
-                    </td>
-                    <td className="py-2 pr-2">{p.owner}</td>
-                    <td className="py-2 pr-2 text-right"><Money value={value} /></td>
-                    <td className="py-2 pr-2">
-                      <EditableNumber label={`${acct?.account.name} your monthly contribution`} value={p.your_monthly} onSave={(v) => update.mutate({ id: p.id, your_monthly: v })} />
-                    </td>
-                    <td className="py-2 pr-2">
-                      {p.employer_pct_of_base !== null ? (
-                        <>
-                          <EditableNumber
-                            label={`${acct?.account.name} employer percentage of base salary`}
-                            value={p.employer_pct_of_base}
-                            percent
-                            className="w-20"
-                            onSave={(v) => update.mutate({ id: p.id, employer_pct_of_base: v })}
-                          />
-                          <span className="block text-xs text-slate-500"><Money value={employer} /> / month from base salary</span>
-                        </>
-                      ) : (
-                        <EditableNumber label={`${acct?.account.name} employer monthly contribution`} value={p.employer_monthly} onSave={(v) => update.mutate({ id: p.id, employer_monthly: v })} />
-                      )}
-                    </td>
-                    <td className="py-2 pr-2">
-                      <EditableNumber label={`${acct?.account.name} years to retirement`} value={p.years_to_retirement} className="w-16" onSave={(v) => update.mutate({ id: p.id, years_to_retirement: Math.max(0, Math.round(v)) })} />
-                    </td>
-                    <td className="py-2 text-right font-medium"><Money value={projected} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="mt-3 text-xs text-slate-500">
-              To change a pot&apos;s value, record a new balance on the <Link className="underline" to="/accounts">Accounts</Link> page. Contributions are monthly and grow once a year at the contribution growth rate; the pot grows monthly. The employer figure comes from a percentage of base salary when one
-              is set. Change growth rates in Settings. Vanessa&apos;s retirement age and employer contribution are placeholders carried over from the workbook.
-            </p>
-          </Card>
-          </>
+          <PensionPots
+            rows={rows.map(({ p, acct, value, employer, projected }) => ({
+              id: p.id,
+              owner: p.owner,
+              name: (acct?.account.name ?? 'Unlinked').replace(/^Pension - /, ''),
+              provider: acct?.account.provider ?? p.provider,
+              value,
+              yourMonthly: p.your_monthly,
+              employer,
+              employerPct: p.employer_pct_of_base,
+              employerMonthly: p.employer_monthly,
+              years: p.years_to_retirement,
+              projected,
+            }))}
+            onChange={(change) => update.mutate(change)}
+          />
         )}
       </PageTabs>
     </div>
