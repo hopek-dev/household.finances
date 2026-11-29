@@ -22,6 +22,7 @@ import {
   type TxnFilter,
 } from '@/lib/data'
 import type { RuleRow } from '@/lib/finance'
+import { RuleSuggestions } from '@/components/RuleSuggestions'
 
 import { Money } from '@/components/ui/money'
 
@@ -238,6 +239,8 @@ export function Transactions() {
           ))}
         </Card>
       )}
+
+      <RuleSuggestions rules={(rules.data ?? []) as RuleRow[]} categories={cats} />
 
       <RulesPanel rules={(rules.data ?? []) as RuleRow[]} categories={cats} />
 

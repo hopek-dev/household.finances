@@ -3,7 +3,7 @@ import { format } from 'date-fns'
 import { supabase } from '@/lib/supabase/client'
 import type { Database, Json } from '@/types/database'
 import { storedKey } from '@/lib/loan-statement'
-import { categorise, currentRates, type AccountRow, type RateRow, type RuleRow, type SnapshotRow, valueAccounts, valuePlannedSales, withLedgerBalances, apiOnlyBalances, currentAssumptions, linkedBudget, parseBudgetOverrides, type MonthlyAmounts } from '@/lib/finance'
+import { type HistoryTxn, categorise, currentRates, type AccountRow, type RateRow, type RuleRow, type SnapshotRow, valueAccounts, valuePlannedSales, withLedgerBalances, apiOnlyBalances, currentAssumptions, linkedBudget, parseBudgetOverrides, type MonthlyAmounts } from '@/lib/finance'
 
 type Tables = Database['public']['Tables']
 export type AccountInsert = Tables['accounts']['Insert']
@@ -271,6 +271,31 @@ export const useSetTxnCategory = () =>
 
 export const useAddRule = () =>
   useInvalidating<Tables['category_rules']['Insert']>(['rules'], async (r) => unwrap(await supabase.from('category_rules').insert(r).select().single()))
+
+export const useAddRules = () => {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (rows: Tables['category_rules']['Insert'][]) => unwrap(await supabase.from('category_rules').insert(rows).select()) as RuleRow[],
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['rules'] }),
+  })
+}
+
+/** Every transaction, categorised or not: what rule suggestions are worked out from. */
+export const useRuleHistory = () =>
+  useQuery({
+    queryKey: ['transactions', 'rule-history'],
+    queryFn: async () => {
+      const rows: HistoryTxn[] = []
+      for (let offset = 0; ; offset += 1000) {
+        const page = unwrap(
+          await supabase.from('transactions').select('description, merchant, monzo_category, amount, category_id, is_transfer').order('date', { ascending: false }).order('id').range(offset, offset + 999),
+        )
+        rows.push(...page)
+        if (page.length < 1000) break
+      }
+      return rows
+    },
+  })
 
 export const useUpdateRule = () =>
   useInvalidating<{ id: string; is_suggestion: boolean }>(['rules'], async ({ id, ...v }) =>
