@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { budgetMonths, budgetRows, budgetYearOf, completedMonths, isSetAside, isSpending, monthlyActuals, monthlyPlan } from './budgetActuals'
+import { budgetMonths, budgetRows, budgetYearOf, completedMonths, isSetAside, isSpending, loanPaymentTxns, monthlyActuals, monthlyPlan } from './budgetActuals'
 import { categorise, ruleMatches, type RuleRow } from './categorise'
 import { savingsRate } from './budget'
 
@@ -119,5 +119,24 @@ describe('money set aside', () => {
       [{ id: 'inv', kind: 'expense' }],
     )
     expect(actuals.get('inv')!.get('2026-05')!.toNumber()).toBe(300)
+  })
+})
+
+describe('student loan payments from the ledger', () => {
+  it('counts payment lines only, in pounds at the rate for their date, netting reversals', () => {
+    const line = (date: string, description: string, principal: number, interest = 0) => ({ date, description, principal, interest, fees: 0 })
+    const txns = loanPaymentTxns(
+      [
+        line('2026-05-26', 'Payment Received via ACH - Thank You!', -700, -300),
+        line('2026-05-27', 'Interest Accrual', 0, 9),
+        line('2026-05-28', 'Disbursement', 40000),
+        line('2026-06-26', 'Payment Received via ACH - Thank You!', -100),
+        line('2026-06-27', 'Reversal: Payment Received', 100),
+      ],
+      'loan',
+      (d) => (d < '2026-06-01' ? 0.8 : 0.5),
+    )
+    const actuals = monthlyActuals(txns, [{ id: 'loan', kind: 'expense' }]).get('loan')!
+    expect([actuals.get('2026-05')!.toNumber(), actuals.get('2026-06')!.toNumber()]).toEqual([800, 0])
   })
 })

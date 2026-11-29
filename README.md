@@ -104,6 +104,8 @@ The page has clickable tabs (the tab is kept in the address, e.g. `/student-loan
 
 **Savings and capital** (needs migration `20260101000013_savings_capital.sql`). Categories in these two sections are money set aside, not spending: investments are net (paid in less taken out), then capital purchases such as a deposit. The Budget page shows disposable income, less these, as cash left over. Money borrowed (a mortgage advance) and moves between your own bank accounts stay as transfers. The Wealth model can optionally take its planned investments from the savings budget.
 
+**Student loan repayments** on the Budget come from the loan ledger's payment lines (converted at the dollar rate in force on each date), not from bank transactions, so upload loan statements to bring them up to date.
+
 **Budget year.** January to December. A year with no budget of its own carries the latest earlier one forward. The workbook's records start in May 2026, so January to April 2026 show "No data". The Wealth model still takes planned investments as the twelve months from May.
 
 **Budget.** Finished months show actuals, taken automatically from categorised transactions (other currencies at today's rate); the rest of the year is a forecast, shaded and in italics. Forecasts come from the budget or recent actuals, with an income and a spending percentage change; bonuses fall in their pay month. Click any cell to type over it (an actual for a finished month, otherwise a forecast), and Reset to go back to the automatic figure. A typed actual, including those from the workbook import, takes the place of transactions for that month until reset.

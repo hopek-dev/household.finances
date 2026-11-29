@@ -14,6 +14,8 @@ import {
   useBudgetLinks,
   useBudgetPlans,
   useBudgetTransactions,
+  useFxRows,
+  useLoanTransactions,
   useCategories,
   useDeleteOverride,
   useIncomeSources,
@@ -31,6 +33,7 @@ import {
   effectiveBudget,
   isSetAside,
   isSpending,
+  loanPaymentTxns,
   monthlyActuals,
   monthOfDate,
   parseMonthConfig,
@@ -89,6 +92,8 @@ export function Budget() {
   // Typed actuals are stored against the month's name (its first calendar day), not its dates.
   const overrides = useOverrides(`${months[0]}-01`, `${months[11]}-01`)
   const income = useIncomeSources()
+  const ledger = useLoanTransactions()
+  const fxRows = useFxRows()
   const { rates, isLoading: ratesLoading, error: ratesError } = useRates()
   const setOverride = useSetOverride()
   const delOverride = useDeleteOverride()
@@ -96,7 +101,7 @@ export function Budget() {
   const links = useBudgetLinks(year)
   const setAssumption = useSetAssumption()
 
-  const queries = [categories, plans, txns, overrides, assumptionRows, income]
+  const queries = [categories, plans, txns, overrides, assumptionRows, income, ledger, fxRows]
   const error = queries.find((q) => q.error)?.error ?? ratesError ?? links.error
   if (ratesLoading || links.isLoading || queries.some((q) => q.isLoading)) return <p>Loading…</p>
   if (error) return <ErrorNote error={error} />
@@ -122,13 +127,20 @@ export function Budget() {
   // With hand-typed figures off, the transactions are the only source of actuals; what was typed is kept, not shown.
   const typed = manualOn ? (overrides.data ?? []) : []
   const typedActuals = typed.map((o) => ({ month: o.month, category_id: o.category_id, amount: o.amount }))
-  const actuals = monthlyActuals(
-    inPounds.map((t) => ({ ...t, date: `${monthOfDate(t.date, monthConfig)}-01` })),
-    cats,
-    typedActuals,
-  )
+  // Student loan repayments come from the loan ledger (statements uploaded on Student Loans), not the bank feed.
+  const loanCategory = cats.find((c) => c.name === 'Student Loan Repayment')?.id
+  const usdRows = (fxRows.data ?? []).filter((r) => r.currency.trim() === 'USD').sort((a, b) => a.as_of.localeCompare(b.as_of))
+  // The rate in force on the payment date, or the earliest one held for payments before it.
+  const usdOn = (date: string) => ([...usdRows].reverse().find((r) => r.as_of <= date) ?? usdRows[0])?.rate_to_gbp ?? 0
+  const loanTxns = loanCategory && usdRows.length > 0 ? loanPaymentTxns(ledger.data ?? [], loanCategory, usdOn) : []
+  const ledgerTo = (ledger.data ?? []).reduce((a, t) => (t.date > a ? t.date : a), '')
+  const byMonth = <T extends { date: string }>(list: T[]) => list.map((t) => ({ ...t, date: `${monthOfDate(t.date, monthConfig)}-01` }))
+  const bankTxns = loanTxns.length > 0 ? inPounds.filter((t) => t.category_id !== loanCategory) : inPounds
+  const actuals = monthlyActuals(byMonth([...bankTxns, ...loanTxns]), cats, typedActuals)
+  // Which months have records is judged on the bank feed (and typed figures): loan history alone does not make a month complete.
+  const recorded = monthlyActuals(byMonth(bankTxns), cats, typedActuals)
   const overrideId = new Map(typed.map((o) => [`${o.category_id}|${o.month.slice(0, 7)}`, o.id]))
-  const dataMonths = done.filter((m) => [...actuals.values()].some((per) => per.has(m)))
+  const dataMonths = done.filter((m) => [...recorded.values()].some((per) => per.has(m)))
 
   const settings = parseForecastSettings(assumptions.get('budget_forecast_settings'))
   const typedForecasts = manualOn ? parseForecastOverrides(assumptions.get('budget_forecast_overrides')) : {}
@@ -185,7 +197,9 @@ export function Budget() {
     const outlook = sum(months.map((m) => cells.get(m)?.value))
     // A bonus is paid in one month, so it has no meaningful "so far" budget.
     // Months with nothing recorded are left out, so a gap in the records does not read as an underspend.
-    const ytdBudget = schedule ? sum(dataMonths.map((m) => schedule.get(m))) : isBonus(c.name) ? null : planAnnual.times(dataMonths.length).div(12)
+    // The loan line has its own records, so it is compared over the months its ledger covers too.
+    const covered = c.id === loanCategory ? done.filter((m) => dataMonths.includes(m) || perMonth.has(m)) : dataMonths
+    const ytdBudget = schedule ? sum(covered.map((m) => schedule.get(m))) : isBonus(c.name) ? null : planAnnual.times(dataMonths.length).div(12)
     const manualPlan = !schedule
     const reset = line?.linked && manualPlan ? () => setOverrideFlag(c.id, false) : undefined
     return { c, perMonth, cells, planAnnual, ytdActual, soFar, ytdBudget, outlook, manualPlan, reset }
@@ -369,7 +383,7 @@ export function Budget() {
         </table>
         <p className="mt-2 text-xs text-slate-500">
           Complete months: {done.length === 0 ? 'none yet' : `${shortDay(periodStart(done[0]!, monthConfig))} to ${shortDay(periodEnd(done[done.length - 1]!, monthConfig))}`}. A month becomes an actual only
-          after its last day.{showForecast ? ' The outlook is complete months, this month’s forecast and the months to come.' : ' Forecasts are hidden.'}
+          after its last day.{ledgerTo ? ` Student loan repayments come from the loan ledger, which runs to ${format(parseISO(ledgerTo), 'd MMM yyyy')}.` : ''}{showForecast ? ' The outlook is complete months, this month’s forecast and the months to come.' : ' Forecasts are hidden.'}
         </p>
       </Card>
 

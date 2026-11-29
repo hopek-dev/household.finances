@@ -98,3 +98,18 @@ export function budgetRows(lines: BudgetLine[], actuals: Map<string, Map<string,
 /** Money saved, invested or put into a capital purchase: it leaves the bank but is not spending. */
 export const isSetAside = (c: { group?: string | null }): boolean => c.group === 'savings' || c.group === 'capital'
 export const isSpending = (c: { kind: string; group?: string | null }): boolean => c.kind === 'expense' && !isSetAside(c)
+
+/**
+ * The student loan ledger's payments as budget transactions: money out is negative, in pounds. Only payment lines count
+ * (disbursements, interest, fees and capitalisation are not money from the bank); a reversed payment nets off.
+ */
+export function loanPaymentTxns(
+  ledger: { date: string; description: string; principal: number; interest: number; fees: number }[],
+  category_id: string,
+  /** Pounds per dollar on a date. */
+  rateOn: (date: string) => MoneyInput,
+): ActualTxn[] {
+  return ledger
+    .filter((t) => /payment/i.test(t.description))
+    .map((t) => ({ date: t.date, amount: money(t.principal).plus(t.interest).plus(t.fees).times(rateOn(t.date)).toNumber(), category_id, is_transfer: false }))
+}
