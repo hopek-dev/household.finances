@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type Decimal from 'decimal.js'
 import { Button } from '@/components/ui/button'
 import { Money } from '@/components/ui/money'
 import type { OutlookCell } from '@/lib/finance'
@@ -21,8 +22,8 @@ export function BudgetCell({
   /** A finished month with nothing recorded for this category. */
   empty: boolean
   manual: boolean
-  /** Actual so far in the month in progress. */
-  soFar?: string | undefined
+  /** For the month in progress: what has happened so far (an incomplete actual). */
+  soFar?: Decimal | undefined
   onSave: (v: number) => void
   onReset: () => void
 }) {
@@ -34,11 +35,24 @@ export function BudgetCell({
       <button
         type="button"
         aria-label={`${label}: edit`}
-        title={[manual ? 'Typed by hand' : actual ? 'From transactions' : 'Calculated forecast', soFar].filter(Boolean).join('. ')}
+        title={soFar ? `Month not finished: ${soFar.toFixed(2)} so far, ${manual ? 'typed' : 'calculated'} forecast ${cell.value.toFixed(2)}` : manual ? 'Typed by hand' : actual ? 'From transactions' : 'Calculated forecast'}
         className={`w-full rounded px-1 py-0.5 text-right hover:ring-1 hover:ring-slate-400 ${actual ? 'text-slate-900' : 'italic text-slate-600'} ${manual ? 'bg-amber-100' : ''}`}
         onClick={() => setText(empty ? '' : String(cell.value.toDecimalPlaces(2).toNumber()))}
       >
-        {empty ? <span className="text-slate-400">–</span> : <Money value={cell.value.toDecimalPlaces(0)} compact />}
+        {empty ? (
+          <span className="text-slate-400">–</span>
+        ) : soFar ? (
+          <>
+            <span className="block not-italic font-medium text-slate-900">
+              <Money value={soFar.toDecimalPlaces(0)} compact />
+            </span>
+            <span className="block text-xs">
+              of <Money value={cell.value.toDecimalPlaces(0)} compact />
+            </span>
+          </>
+        ) : (
+          <Money value={cell.value.toDecimalPlaces(0)} compact />
+        )}
       </button>
     )
   }

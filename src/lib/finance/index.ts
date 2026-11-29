@@ -1,6 +1,7 @@
 // Pure TypeScript finance maths (no UI/React imports). Ported from the workbook; see docs/workbook-logic.md.
 export * from './budget'
 export * from './forecast'
+export * from './periods'
 export * from './fv'
 export * from './fx'
 export * from './fxCurve'

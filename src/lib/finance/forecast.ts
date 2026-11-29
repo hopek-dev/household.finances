@@ -74,7 +74,7 @@ export function categoryOutlook(i: OutlookInput): Map<string, OutlookCell> {
       const actual = i.actuals.get(m)
       if (i.completed.includes(m)) return [m, { value: actual ?? money(0), source: 'actual' }]
       const typed = i.overrides[m]
-      if (typed !== undefined) return [m, { value: money(typed), source: 'override' }]
+      if (typed !== undefined) return [m, { value: actual ? Decimal.max(typed, actual) : money(typed), source: 'override' }]
       const base = i.payMonth
         ? money(Number(m.slice(5, 7)) === i.payMonth ? i.planAnnual : 0)
         : (runRate ?? money(i.planAnnual).div(12))

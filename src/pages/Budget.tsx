@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { format, parseISO } from 'date-fns'
+import { differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { BudgetCell } from '@/components/BudgetCell'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { MonthSettings } from '@/components/MonthSettings'
 import { EditableNumber } from '@/components/ui/editable'
 import { ErrorNote, Field, Select } from '@/components/ui/field'
 import {
@@ -22,9 +23,13 @@ import {
   budgetMonths,
   budgetYearOf,
   categoryOutlook,
-  completedMonths,
   currentAssumptions,
   monthlyActuals,
+  monthOfDate,
+  parseMonthConfig,
+  periodEnd,
+  periodStart,
+  periodStatus,
   parseForecastOverrides,
   parseForecastSettings,
   savingsRate,
@@ -35,21 +40,29 @@ import {
 import { money } from '@/lib/money'
 import { Money, Percent } from '@/components/ui/money'
 
-const lastDayOf = (month: string) => format(new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0), 'yyyy-MM-dd')
+const shortDay = (d: string) => format(parseISO(d), 'd MMM')
 const monthLabel = (m: string) => format(parseISO(`${m}-01`), 'MMM')
 const sum = (values: (Parameters<typeof money>[0] | undefined)[]) => values.reduce<ReturnType<typeof money>>((a, v) => a.plus(v ?? 0), money(0))
 
 export function Budget() {
-  const [year, setYear] = useState(budgetYearOf(today()))
+  const assumptionRows = useAssumptionRows()
+  const assumptions = currentAssumptions(assumptionRows.data ?? [], today())
+  const monthConfig = parseMonthConfig(assumptions.get('month_start_rules'))
+  const thisMonth = monthOfDate(today(), monthConfig)
+  const thisYear = budgetYearOf(`${thisMonth}-01`)
+
+  const [chosenYear, setYear] = useState<number | null>(null)
+  const year = chosenYear ?? thisYear
   const months = budgetMonths(year)
-  const from = `${months[0]}-01`
-  const to = lastDayOf(months[11]!)
+  // Transactions are fetched for the whole budget year as the household defines its months.
+  const from = periodStart(months[0]!, monthConfig)
+  const to = periodEnd(months[11]!, monthConfig)
 
   const categories = useCategories()
   const plans = useBudgetPlans(year)
   const txns = useBudgetTransactions(from, to)
-  const overrides = useOverrides(from, to)
-  const assumptionRows = useAssumptionRows()
+  // Typed actuals are stored against the month's name (its first calendar day), not its dates.
+  const overrides = useOverrides(`${months[0]}-01`, `${months[11]}-01`)
   const income = useIncomeSources()
   const { rates, isLoading: ratesLoading, error: ratesError } = useRates()
   const setOverride = useSetOverride()
@@ -62,8 +75,10 @@ export function Budget() {
   if (error) return <ErrorNote error={error} />
 
   const cats = categories.data ?? []
-  const done = completedMonths(year, today())
-  const thisMonth = today().slice(0, 7)
+  const statusOf = new Map(months.map((m) => [m, periodStatus(m, monthConfig, today())]))
+  const done = months.filter((m) => statusOf.get(m) === 'complete')
+  const current = months.find((m) => statusOf.get(m) === 'current')
+  const lastTxn = (txns.data ?? []).reduce((a, t) => (t.date > a ? t.date : a), '')
   // Card and Wise lines can be in other currencies: they count in pounds at today's rate.
   const unrated = new Set<string>()
   const inPounds = (txns.data ?? []).flatMap((t) => {
@@ -77,11 +92,14 @@ export function Budget() {
     return [{ ...t, amount: rate.rate.times(t.amount).toNumber() }]
   })
   const typedActuals = (overrides.data ?? []).map((o) => ({ month: o.month, category_id: o.category_id, amount: o.amount }))
-  const actuals = monthlyActuals(inPounds, cats, typedActuals)
+  const actuals = monthlyActuals(
+    inPounds.map((t) => ({ ...t, date: `${monthOfDate(t.date, monthConfig)}-01` })),
+    cats,
+    typedActuals,
+  )
   const overrideId = new Map((overrides.data ?? []).map((o) => [`${o.category_id}|${o.month.slice(0, 7)}`, o.id]))
   const dataMonths = done.filter((m) => [...actuals.values()].some((per) => per.has(m)))
 
-  const assumptions = currentAssumptions(assumptionRows.data ?? [], today())
   const settings = parseForecastSettings(assumptions.get('budget_forecast_settings'))
   const typedForecasts = parseForecastOverrides(assumptions.get('budget_forecast_overrides'))
   const saveSettings = (next: ForecastSettings) =>
@@ -113,17 +131,19 @@ export function Budget() {
       payMonth: bonusMonth(c.name),
     })
     const ytdActual = sum(done.map((m) => cells.get(m)?.value))
+    const soFar = money(current ? (perMonth.get(current) ?? 0) : 0)
     const outlook = sum(months.map((m) => cells.get(m)?.value))
     // A bonus is paid in one month, so it has no meaningful "so far" budget.
     const ytdBudget = isBonus(c.name) ? null : planAnnual.times(done.length).div(12)
-    return { c, perMonth, cells, planAnnual, ytdActual, ytdBudget, outlook }
+    return { c, perMonth, cells, planAnnual, ytdActual, soFar, ytdBudget, outlook }
   })
 
   const totals = (kind: 'income' | 'expense') => {
     const r = rows.filter((x) => x.c.kind === kind)
     return {
       actual: sum(r.map((x) => x.ytdActual)),
-      toGo: sum(r.map((x) => x.outlook.minus(x.ytdActual))),
+      soFar: sum(r.map((x) => x.soFar)),
+      toGo: sum(r.map((x) => x.outlook.minus(x.ytdActual).minus(x.soFar))),
       outlook: sum(r.map((x) => x.outlook)),
       budget: sum(r.map((x) => x.planAnnual)),
     }
@@ -131,8 +151,9 @@ export function Budget() {
   const inc = totals('income')
   const exp = totals('expense')
   const columns = [
-    ['Actual to date', 'actual'],
-    ['Forecast to go', 'toGo'],
+    ['Complete months', 'actual'],
+    ['This month so far (incomplete)', 'soFar'],
+    ['Still to come (forecast)', 'toGo'],
     ['Full-year outlook', 'outlook'],
     ['Full-year budget', 'budget'],
   ] as const
@@ -142,8 +163,14 @@ export function Budget() {
     { title: 'Required spending', rows: rows.filter((r) => r.c.kind === 'expense' && r.c.group === 'required') },
     { title: 'Discretionary spending', rows: rows.filter((r) => r.c.kind === 'expense' && r.c.group === 'discretionary') },
   ]
-  const kindOfMonth = (m: string) => (done.includes(m) ? (dataMonths.includes(m) ? 'Actual' : 'No data') : 'Forecast')
-  const monthShade = (m: string) => (done.includes(m) ? '' : 'bg-sky-50')
+  const kindOfMonth = (m: string) => {
+    if (statusOf.get(m) === 'current') return 'In progress'
+    if (statusOf.get(m) === 'future') return 'Forecast'
+    // A finished month whose transactions stop part-way through is not yet a full actual.
+    if (lastTxn !== '' && lastTxn >= periodStart(m, monthConfig) && lastTxn < periodEnd(m, monthConfig)) return `Data to ${shortDay(lastTxn)}`
+    return dataMonths.includes(m) ? 'Actual' : 'No data'
+  }
+  const monthShade = (m: string) => (statusOf.get(m) === 'complete' ? '' : statusOf.get(m) === 'current' ? 'bg-amber-50' : 'bg-sky-50')
 
   return (
     <div className="flex flex-col gap-4">
@@ -152,7 +179,7 @@ export function Budget() {
         <label className="flex items-center gap-2 text-sm">
           <span className="font-medium text-slate-700">Budget year</span>
           <Select className="w-44" value={year} onChange={(e) => setYear(Number(e.target.value))}>
-            {[budgetYearOf(today()) - 1, budgetYearOf(today()), budgetYearOf(today()) + 1].map((y) => (
+            {[thisYear - 1, thisYear, thisYear + 1].map((y) => (
               <option key={y} value={y}>
                 May {y} – Apr {y + 1}
               </option>
@@ -163,6 +190,22 @@ export function Budget() {
 
       {(plans.data ?? []).length === 0 && <Card className="text-sm text-slate-600">No budget plan for this year yet. Import the workbook (README) or add plan lines.</Card>}
       <ErrorNote error={setOverride.error ?? delOverride.error ?? setAssumption.error} />
+
+      <MonthSettings
+        config={monthConfig}
+        currentMonth={thisMonth}
+        saving={setAssumption.isPending}
+        onSave={(next) => setAssumption.mutate({ key: 'month_start_rules', value_type: 'text', value_text: JSON.stringify(next), notes: 'When the household month starts' })}
+      />
+
+      {current && (
+        <Card className="border-amber-300 bg-amber-50 text-sm" aria-label="Month in progress">
+          <strong>{format(parseISO(`${current}-01`), 'MMMM')} is not complete.</strong> It runs {shortDay(periodStart(current, monthConfig))} to {shortDay(periodEnd(current, monthConfig))} (day{' '}
+          {differenceInCalendarDays(parseISO(today()), parseISO(periodStart(current, monthConfig))) + 1} of{' '}
+          {differenceInCalendarDays(parseISO(periodEnd(current, monthConfig)), parseISO(periodStart(current, monthConfig))) + 1}). Its figures are partial until then:{' '}
+          {lastTxn >= periodStart(current, monthConfig) ? `the latest transaction is ${shortDay(lastTxn)}.` : 'no transactions have arrived for it yet.'}
+        </Card>
+      )}
       {unrated.size > 0 && <ErrorNote error={new Error(`Transactions in ${[...unrated].join(', ')} are left out: add an FX rate for them.`)} />}
 
       <Card className="overflow-x-auto">
@@ -197,8 +240,8 @@ export function Budget() {
           </tbody>
         </table>
         <p className="mt-2 text-xs text-slate-500">
-          Actuals cover finished months ({done.length === 0 ? 'none yet' : `${monthLabel(done[0]!)} – ${monthLabel(done[done.length - 1]!)}`}); each month moves from forecast to actual once it ends. The
-          outlook is actuals plus the forecast.
+          Complete months: {done.length === 0 ? 'none yet' : `${shortDay(periodStart(done[0]!, monthConfig))} to ${shortDay(periodEnd(done[done.length - 1]!, monthConfig))}`}. A month becomes an actual only
+          after its last day. The outlook is complete months, this month&apos;s forecast and the months to come.
         </p>
       </Card>
 
@@ -236,6 +279,7 @@ export function Budget() {
       <p className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
         <span className="rounded border border-slate-200 px-2 py-0.5">Actual: from transactions</span>
         <span className="rounded border border-slate-200 bg-sky-50 px-2 py-0.5 italic">Forecast</span>
+        <span className="rounded border border-slate-200 bg-amber-50 px-2 py-0.5">In progress: so far, of the month&apos;s forecast</span>
         <span className="rounded bg-amber-100 px-2 py-0.5">Typed by hand</span>
         <span>
           Click any figure to change it. Transfers and uncategorised transactions do not count; <a className="underline" href="/transactions">categorise them</a>.
@@ -251,14 +295,15 @@ export function Budget() {
                 <th className="py-1 pr-2">Category</th>
                 <th className="py-1 pr-2 text-right">Budget / month</th>
                 {months.map((m) => (
-                  <th key={m} className={`px-1 py-1 text-right ${monthShade(m)}`}>
+                  <th key={m} title={`${shortDay(periodStart(m, monthConfig))} to ${shortDay(periodEnd(m, monthConfig))}`} className={`px-1 py-1 text-right ${monthShade(m)}`}>
                     {monthLabel(m)}
+                    <span className="block whitespace-nowrap text-[10px] font-normal">to {shortDay(periodEnd(m, monthConfig))}</span>
                     <span className="block text-[10px] font-normal uppercase">{kindOfMonth(m)}</span>
                   </th>
                 ))}
-                <th className="py-1 pl-2 text-right">Actual to date</th>
-                <th className="py-1 pl-2 text-right" title="Actual to date minus the budget for the same months: in brackets means below budget">
-                  vs budget to date
+                <th className="py-1 pl-2 text-right">Complete months</th>
+                <th className="py-1 pl-2 text-right" title="Complete months' actuals minus their budget: in brackets means below budget">
+                  vs their budget
                 </th>
                 <th className="py-1 pl-2 text-right">Full-year outlook</th>
                 <th className="py-1 pl-2 text-right">Full-year budget</th>
@@ -274,7 +319,7 @@ export function Budget() {
                     const cell = cells.get(m) as OutlookCell
                     const finished = done.includes(m)
                     const id = overrideId.get(key)
-                    const soFar = m === thisMonth && perMonth.get(m) ? `So far this month: ${perMonth.get(m)!.toFixed(2)}` : undefined
+                    const soFar = m === current ? money(perMonth.get(m) ?? 0) : undefined
                     return (
                       <td key={m} className={`px-0.5 py-0.5 text-right ${monthShade(m)}`}>
                         <BudgetCell
