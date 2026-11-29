@@ -99,8 +99,7 @@ export function IncomeTax() {
               ))}
           </div>
           <p className="text-xs text-slate-500">
-            One calculation for both people, with salary and bonus sacrifice applied (the workbook used a simpler, sacrifice-free figure for its dashboard rate, which showed 40.7% for
-            the same income). The effective rate is tax and NI divided by gross pay before sacrifice.
+            The effective rate is tax and NI divided by gross pay before sacrifice.
           </p>
           </>
         )}

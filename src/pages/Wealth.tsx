@@ -306,7 +306,7 @@ export function Wealth() {
             <p className="mt-2 text-xs text-slate-500">
               Planned savings <Money value={totals.annualNetSavings} /> a year (of which <Money value={planned} /> invested), spending <Money value={totals.monthlyExpenses} /> a month, pension contributions{' '}
               <Money value={pensionMonthly} /> a month. Cash is held at the buffer and the surplus is invested. Hope&apos;s loan clears in {plan.hope.monthsToPayoff} months and the freed-up payment
-              then goes to savings (the workbook dropped it after year 14). Planned asset sales {plan.scenario === 'debt_paydown' ? 'repay the loan' : 'are invested'}.
+              then goes to savings. Planned asset sales {plan.scenario === 'debt_paydown' ? 'repay the loan' : 'are invested'}.
             </p>
           </Card>
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
@@ -373,7 +373,7 @@ export function Wealth() {
               </div>
             </div>
             <p className="mt-2 text-xs text-slate-500">
-              Changing investment growth also changes pension growth in the projection (the workbook links them). Other rates and the budget come from Settings and the budget plan.
+              Changing investment growth also changes pension growth in the projection. Other rates and the budget come from Settings and the budget plan.
             </p>
             <form
               className="mt-3 flex flex-wrap items-end gap-2"

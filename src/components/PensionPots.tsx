@@ -165,7 +165,6 @@ export function PensionPots({ rows, onChange }: { rows: PotRow[]; onChange: (cha
           page: record a new balance there.
         </li>
         <li>Contributions rise once a year at the contribution growth rate, and pots grow monthly. Change both rates in Settings.</li>
-        <li>Vanessa’s retirement age and employer contribution are placeholders carried over from the workbook.</li>
         {editing && <li>Press Save beside a figure to keep a change.</li>}
       </ul>
     </Card>

@@ -266,7 +266,6 @@ export function StudentLoans() {
                     </Button>
                   )}
                   <ErrorNote error={setAssumption.error} />
-                  <p className="mt-2 text-xs text-slate-500">The workbook averaged loan 1&apos;s 12 months with an empty cell for loan 2; this weights both loans by balance.</p>
                 </Card>
 
                 <Card>

@@ -21,7 +21,6 @@ const labels: Record<string, string> = {
   mortgage_rate: 'Mortgage interest rate',
   inflation: 'Inflation',
   income_growth: 'Income growth',
-  bonus_growth: 'Bonus growth',
   cash_buffer_months: 'Cash buffer (months of spending)',
   mortgage_monthly_payment: 'Mortgage payment per month (£)',
   hope_loan_rate: "Hope's student loan rate",
@@ -32,10 +31,6 @@ const labels: Record<string, string> = {
   loan1_payment_after_sales: 'Loan 1 payment after asset sales (£)',
   loan2_payment_after_sales: 'Loan 2 payment after asset sales (£)',
   loan_payoff_target_months: 'Target months to clear Hope’s loan',
-  hope_employer_pension_pct: "Hope's employer pension (% of base salary)",
-  vanessa_employer_pension_pct: "Vanessa's employer pension (% of base salary)",
-  hope_years_to_retirement: "Hope's years to retirement",
-  vanessa_years_to_retirement: "Vanessa's years to retirement",
   asset_sale_scenario: 'Planned asset sale proceeds go to',
   stale_balance_days: 'Flag balances older than (days)',
 }
@@ -78,9 +73,15 @@ function VanessaStart({ current }: { current: string }) {
   )
 }
 
+/**
+ * Carried over from the spreadsheet and read by nothing: bonuses are set on Income & Tax, and each pension pot holds its
+ * own employer share and years to retirement. Not shown; any stored values are kept.
+ */
+const RETIRED = new Set(['bonus_growth', 'hope_employer_pension_pct', 'vanessa_employer_pension_pct', 'hope_years_to_retirement', 'vanessa_years_to_retirement'])
+
 /** Assumptions by what they drive; anything not listed appears under "Other". */
 const GROUPS: [string, string[]][] = [
-  ['Growth and inflation', ['investment_growth', 'pension_growth', 'cash_growth', 'income_growth', 'bonus_growth', 'inflation']],
+  ['Growth and inflation', ['investment_growth', 'pension_growth', 'cash_growth', 'income_growth', 'inflation']],
   ['Property and mortgage', ['home_growth', 'other_property_growth', 'mortgage_rate', 'asset_sale_scenario']],
   ['Student loans', ['hope_loan_rate', 'hope_loan_monthly_payment', 'hope_loan_annual_lump', 'loan_payoff_target_months', 'loan1_payment_after_sales', 'loan2_payment_after_sales', 'vanessa_loan_rate', 'vanessa_loan_monthly_payment']],
   ['Cash and housekeeping', ['cash_buffer_months', 'stale_balance_days']],
@@ -112,7 +113,7 @@ export function Settings() {
     const cur = latest.get(r.key)
     if (!cur || r.effective_from > cur.effective_from) latest.set(r.key, r)
   }
-  const keys = [...latest.keys()].filter((k) => k !== 'vanessa_loan_start' && k !== 'hope_lump_overrides' && !k.startsWith('gbpusd_') && !k.startsWith('budget_') && k !== 'mortgage_monthly_payment' && k !== 'provider_list' && !k.startsWith('wealth_') && k !== 'holdings_mix' && k !== 'month_start_rules' && k !== 'pay_changes').sort((a, b) => (labels[a] ?? a).localeCompare(labels[b] ?? b))
+  const keys = [...latest.keys()].filter((k) => !RETIRED.has(k) && k !== 'vanessa_loan_start' && k !== 'hope_lump_overrides' && !k.startsWith('gbpusd_') && !k.startsWith('budget_') && k !== 'mortgage_monthly_payment' && k !== 'provider_list' && !k.startsWith('wealth_') && k !== 'holdings_mix' && k !== 'month_start_rules' && k !== 'pay_changes').sort((a, b) => (labels[a] ?? a).localeCompare(labels[b] ?? b))
 
   return (
     <div className="flex flex-col gap-4">
