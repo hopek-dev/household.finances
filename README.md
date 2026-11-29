@@ -84,7 +84,7 @@ The page has clickable tabs (the tab is kept in the address, e.g. `/student-loan
 
 **Vanessa's repayments** start on a date you decide, not when Hope's loans clear. Set it in **Settings > Vanessa's loan repayments** (a month); from then her payments are triggered whatever Hope is doing. Until a start date is set, no payments are assumed and her interest is added to her balance at 5% a year, so her loan (and the wealth model's liabilities) grows. Choose "Not decided yet" to clear it again. The What-if tab can try another start date, or none, without saving it. (Its extra levers sit under "More options"; the one-off savings grid and saved scenarios are collapsed until you open them.)
 
-**Pensions.** "Add pension" creates the account, today's value and its contribution settings in one step. Type over a pot's current value to record today's balance. To remove a pension from the list, Archive its account on the Accounts page.
+**Pensions.** "Add pension" creates the account, today's value and its contribution settings in one step. To change a pot's value, record a new balance on the Accounts page. To remove a pension from the list, Archive its account on the Accounts page.
 
 ### Student loan statements (CSV upload)
 

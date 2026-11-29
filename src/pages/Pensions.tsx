@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { AddPension } from '@/components/AddPension'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -11,7 +12,6 @@ import {
   useIncomeSources,
   usePensionPots,
   useRates,
-  useRecordBalance,
   useSnapshots,
   useUpdatePension,
 } from '@/lib/data'
@@ -27,7 +27,6 @@ export function Pensions() {
   const assumptionRows = useAssumptionRows()
   const income = useIncomeSources()
   const update = useUpdatePension()
-  const record = useRecordBalance()
   const [adding, setAdding] = useState(false)
 
   const error = pots.error ?? accounts.error ?? snapshots.error ?? ratesError ?? assumptionRows.error ?? income.error
@@ -71,7 +70,7 @@ export function Pensions() {
         <Button onClick={() => setAdding(!adding)}>{adding ? 'Close' : 'Add pension'}</Button>
       </div>
       {adding && <AddPension rates={rates} onDone={() => setAdding(false)} />}
-      <ErrorNote error={update.error ?? record.error} />
+      <ErrorNote error={update.error} />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         {[
           ['Current value', <Money key="c" value={current} />],
@@ -91,7 +90,7 @@ export function Pensions() {
             <tr className="text-left text-slate-600">
               <th className="py-1 pr-2">Pot</th>
               <th className="py-1 pr-2">Owner</th>
-              <th className="py-1 pr-2 text-right">Current value</th>
+              <th className="py-1 pr-2 text-right">Value</th>
               <th className="py-1 pr-2">You / month</th>
               <th className="py-1 pr-2">Employer</th>
               <th className="py-1 pr-2">Years to retirement</th>
@@ -106,23 +105,7 @@ export function Pensions() {
                   {p.provider && <span className="block text-xs text-slate-500">{p.provider}</span>}
                 </td>
                 <td className="py-2 pr-2">{p.owner}</td>
-                <td className="py-2 pr-2 text-right">
-                  {acct?.rate ? (
-                    <>
-                      <EditableNumber
-                        label={`${acct.account.name} current value`}
-                        value={acct.native?.toNumber() ?? 0}
-                        onSave={(v) => v >= 0 && record.mutate({ account_id: p.account_id, native_value: v, fx_rate_to_gbp: acct.rate!.rate.toNumber() })}
-                      />
-                      <span className="block text-xs text-slate-500">
-                        {acct.account.currency.trim() === 'GBP' ? '' : <>{acct.account.currency} = <Money value={value} />; </>}
-                        {acct.asOf ? `as of ${acct.asOf}` : 'no value yet'}
-                      </span>
-                    </>
-                  ) : (
-                    <Money value={value} />
-                  )}
-                </td>
+                <td className="py-2 pr-2 text-right"><Money value={value} /></td>
                 <td className="py-2 pr-2">
                   <EditableNumber label={`${acct?.account.name} your monthly contribution`} value={p.your_monthly} onSave={(v) => update.mutate({ id: p.id, your_monthly: v })} />
                 </td>
@@ -151,7 +134,7 @@ export function Pensions() {
           </tbody>
         </table>
         <p className="mt-3 text-xs text-slate-500">
-          Saving a new current value records it as today&apos;s balance (earlier values are kept). Contributions are monthly and grow once a year at the contribution growth rate; the pot grows monthly. The employer figure comes from a percentage of base salary when one
+          To change a pot&apos;s value, record a new balance on the <Link className="underline" to="/accounts">Accounts</Link> page. Contributions are monthly and grow once a year at the contribution growth rate; the pot grows monthly. The employer figure comes from a percentage of base salary when one
           is set. Change growth rates in Settings. Vanessa&apos;s retirement age and employer contribution are placeholders carried over from the workbook.
         </p>
       </Card>

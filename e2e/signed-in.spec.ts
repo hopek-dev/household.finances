@@ -434,7 +434,7 @@ test('repayment schedule: a lump sum can be set for one month and reset', async 
   await expect(reset).toHaveCount(0)
 })
 
-test('pensions: add one, change its value', async ({ page }) => {
+test('pensions: add one, change its value on Accounts', async ({ page }) => {
   await signIn(page)
   await page.goto('/pensions')
   const name = `Pension - e2e ${Date.now()}`
@@ -443,12 +443,15 @@ test('pensions: add one, change its value', async ({ page }) => {
   await page.getByLabel('Current value', { exact: true }).fill('1000')
   await page.getByLabel('Years to retirement', { exact: true }).fill('10')
   await page.getByRole('button', { name: 'Add pension' }).last().click()
-  const value = page.getByLabel(`${name} current value`)
-  await expect(value).toHaveValue('1000')
-  await value.fill('2500')
-  await value.press('Enter')
-  await page.reload()
-  await expect(page.getByLabel(`${name} current value`)).toHaveValue('2500')
+  await expect(page.getByRole('row', { name: new RegExp(name) })).toContainText('£1,000.00')
+  // Values are changed on the Accounts page and flow through to here.
+  await page.goto('/accounts')
+  const balance = page.getByLabel(`New balance for ${name}`)
+  await balance.fill('2500')
+  await balance.press('Enter')
+  await expect(balance).toHaveValue('')
+  await page.goto('/pensions')
+  await expect(page.getByRole('row', { name: new RegExp(name) })).toContainText('£2,500.00')
   // Tidy up: archiving the account takes it off the pensions list.
   await page.goto('/accounts')
   await page.getByRole('row', { name: new RegExp(name) }).getByRole('button', { name: 'Archive' }).click()
