@@ -146,6 +146,21 @@ Statements page: add each card or Wise balance once (a card is tracked as a liab
 - Dates accepted: `DD/MM/YYYY`, `MM/DD/YYYY`, `YYYY-MM-DD` and `05 Nov 2026`; amounts such as `1,234.50`, `£12.30`, `(12.30)`. Anything else is reported by line number, never guessed. PDF statements are not supported (they need a PDF-reading library outside the approved stack and a parser per bank).
 - Wise: download a statement from Wise as CSV and upload it here. There is no Wise API connection: Wise's own documentation says personal API tokens cannot retrieve balance statements for UK accounts and no personal token is documented as able to clear the strong-customer-authentication challenge that statements need. See `docs/plan.md`.
 
+### Connect Trading 212 and Monzo (one command)
+
+```powershell
+npx supabase@3.4.0 login     # once, opens your browser
+npm run connect
+```
+
+Run it in PowerShell or the VS Code terminal. It checks the database has the tables it needs, sets the function secrets, deploys the three functions, asks for each Trading 212 key and secret at hidden prompts, schedules the six-hourly syncs and runs a first Trading 212 sync. Have ready:
+
+- the project's **service_role (secret) key** (Project settings > API keys);
+- for each Invest / Stocks ISA account, a Trading 212 **API key and secret** with read permissions only;
+- for Monzo, a **confidential client** at https://developers.monzo.com with the redirect URL the command prints (Monzo has no API key). Then press **Connect Monzo** on the Transactions page and approve in the Monzo app.
+
+Re-run it to add or replace a key. The sections below describe the same steps by hand.
+
 ### Connect Trading 212
 
 Trading 212 keys are read-only here: the client can only `GET` two endpoints (account summary, positions) and has no code path for orders. Create the key in the Trading 212 app with read permissions only (account data, portfolio). One key pair per account (Invest or Stocks ISA; CFD is not supported by their API, so keep it manual).

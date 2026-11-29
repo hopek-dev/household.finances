@@ -19,8 +19,12 @@ const FUNCTIONS = ['t212-sync', 'monzo-oauth', 'monzo-sync']
 const local = process.argv.includes('--local')
 
 // ------------------------------------------------------------------ prompts
-// Piped input (used to test the script) is read up front, one answer per line.
-const piped = process.stdin.isTTY ? null : readFileSync(0, 'utf8').split(/\r?\n/)
+// CONNECT_PIPED=1 (used to test the script) reads the answers from piped input instead, one per line.
+const piped = process.env.CONNECT_PIPED ? readFileSync(0, 'utf8').split(/\r?\n/) : null
+if (!piped && !process.stdin.isTTY) {
+  console.error('This terminal cannot hide what you type. Run `npm run connect` in PowerShell or the VS Code terminal.')
+  process.exit(1)
+}
 
 function ask(question: string, fallback = ''): Promise<string> {
   const text = `${question}${fallback ? ` [${fallback}]` : ''}: `
