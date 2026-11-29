@@ -155,7 +155,7 @@ npx supabase@3.4.0 login     # once, opens your browser
 npm run connect
 ```
 
-It reads everything from `.env.local` / `.env` without prompting, sends the function secrets, deploys the three functions, stores the Trading 212 keys in Vault, schedules the six-hourly syncs and runs a first sync. Anything not filled in is skipped. Re-run it after changing a value. For Monzo, register the redirect URL it prints on your confidential client, then press **Connect Monzo** on the Transactions page and approve in the Monzo app.
+**Several accounts:** add one `T212_<NAME>_API_KEY` / `_API_SECRET` pair per Trading 212 account (`HOPE_ISA`, `HOPE_INVEST`, `VANESSA_ISA`...) and one `MONZO_<NAME>_CLIENT_ID` / `_CLIENT_SECRET` per Monzo login (`HOPE`, `VANESSA`, `HOPE_BUSINESS`...); each Monzo login gets its own Connect button. It reads everything from `.env.local` / `.env` without prompting, sends the function secrets, deploys the three functions, stores the Trading 212 keys in Vault, schedules the six-hourly syncs and runs a first sync. Anything not filled in is skipped. Re-run it after changing a value. For Monzo, register the redirect URL it prints on your confidential client, then press **Connect Monzo** on the Transactions page and approve in the Monzo app.
 
 ### Deploying the web app to Vercel
 

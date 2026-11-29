@@ -301,10 +301,22 @@ export const useBulkCategorise = () =>
 
 // --------------------------------------------------------------------------------------- Monzo
 /** Starts the Monzo OAuth flow for the signed-in person and sends the browser to Monzo. */
+/** The Monzo logins that have a developer client set up (names only). Empty if the function cannot say. */
+export const useMonzoProfiles = () =>
+  useQuery({
+    queryKey: ['monzo-profiles'],
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await supabase.functions.invoke<{ profiles?: { id: string; label: string }[] }>('monzo-oauth', { body: { action: 'profiles' } })
+      return error ? [] : (data?.profiles ?? [])
+    },
+  })
+
 export const useConnectMonzo = () =>
   useMutation({
-    mutationFn: async () => {
-      const { data, error } = await supabase.functions.invoke<{ url: string }>('monzo-oauth', { body: {} })
+    /** With no profile, connects the signed-in person using the unnamed client. */
+    mutationFn: async (profile: string | undefined) => {
+      const { data, error } = await supabase.functions.invoke<{ url: string }>('monzo-oauth', { body: profile ? { profile } : {} })
       if (error || !data?.url) throw new Error(error?.message ?? 'Could not start the Monzo connection')
       window.location.assign(data.url)
     },

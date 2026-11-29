@@ -15,6 +15,7 @@ import {
   refreshTokens,
   type MonzoAccount,
 } from '../_shared/monzo.ts'
+import { clientFor } from '../_shared/monzoProfiles.ts'
 
 interface ConnectionRow {
   id: string
@@ -109,10 +110,9 @@ async function syncConnection(admin: SupabaseClient, c: ConnectionRow): Promise<
     const expiresAt = tok.token_expires_at ? new Date(tok.token_expires_at) : new Date(0)
     if (expiresAt.getTime() - Date.now() < REFRESH_MARGIN_MS) {
       if (!tok.refresh_token) throw new MonzoError('Monzo token expired and this client has no refresh token: reconnect Monzo')
-      const clientId = Deno.env.get('MONZO_CLIENT_ID')
-      const clientSecret = Deno.env.get('MONZO_CLIENT_SECRET')
-      if (!clientId || !clientSecret) throw new MonzoError('Monzo client credentials are not configured')
-      const fresh = await refreshTokens({ clientId, clientSecret, refreshToken: tok.refresh_token, ...(apiBase ? { apiBase } : {}) }).catch(() => {
+      const client = clientFor(Deno.env.toObject(), c.label)
+      if (!client) throw new MonzoError('No Monzo client is configured for this connection')
+      const fresh = await refreshTokens({ ...client, refreshToken: tok.refresh_token, ...(apiBase ? { apiBase } : {}) }).catch(() => {
         throw new MonzoError('Monzo refused the refresh token: reconnect Monzo')
       })
       const { error } = await admin.rpc('update_monzo_tokens', {

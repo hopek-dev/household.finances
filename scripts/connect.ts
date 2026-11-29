@@ -28,6 +28,14 @@ function setting(name: string): string {
   return ''
 }
 
+/** Every setting name in the environment and the env files. */
+function settingNames(): string[] {
+  const names = new Set(Object.keys(process.env))
+  for (const file of ['.env.local', '.env'])
+    if (existsSync(file)) for (const m of readFileSync(file, 'utf8').matchAll(/^[ \t]*([A-Z0-9_]+)[ \t]*=/gm)) names.add(m[1]!)
+  return [...names].sort()
+}
+
 const heading = (text: string) => console.log(`\n— ${text}`)
 function stop(message: string): never {
   console.error(`\n${message}`)
@@ -84,42 +92,78 @@ async function checkDatabase(db: SupabaseClient) {
 }
 
 // ------------------------------------------------------------------ trading 212
-const PEOPLE = ['Hope', 'Vanessa']
+const OWNERS: Record<string, string> = { HOPE: 'Hope', VANESSA: 'Vanessa', JOINT: 'Joint' }
+const title = (words: string[]) => words.map((w) => w.charAt(0) + w.slice(1).toLowerCase()).join(' ')
 
-/** Stores the key of each person whose T212_<NAME>_API_KEY and _API_SECRET are set. */
+/**
+ * Stores one connection per T212_<NAME>_API_KEY / _API_SECRET pair, e.g. HOPE_ISA, HOPE_INVEST, VANESSA_ISA. The name
+ * starts with the owner. Each pair needs its own account; it is created if it does not exist.
+ */
 async function connectTrading212(db: SupabaseClient) {
-  const accounts = await db.from('accounts').select('id, name, owner, source').eq('type', 'stocks_shares').eq('is_active', true).order('name')
-  if (accounts.error) stop(`Could not list accounts: ${accounts.error.message}`)
+  const households = await db.from('households').select('id').limit(1)
+  const accounts = await db.from('accounts').select('id, name, owner, source, type').eq('is_active', true).order('name')
+  if (households.error || accounts.error) stop(`Could not read accounts: ${(households.error ?? accounts.error)!.message}`)
   const existing = await db.from('connections').select('label, account_id').eq('provider', 'trading212')
   if (existing.error) stop(`Could not list connections: ${existing.error.message}`)
   const labelFor = new Map(existing.data!.map((c) => [c.account_id as string, c.label as string]))
+  const used = new Map<string, string>()
 
-  for (const person of PEOPLE) {
-    const prefix = `T212_${person.toUpperCase()}`
+  const names = settingNames()
+    .map((n) => /^T212_([A-Z0-9_]+)_API_KEY$/.exec(n)?.[1])
+    .filter((n): n is string => Boolean(n && setting(`T212_${n}_API_KEY`)))
+  if (names.length === 0) console.log('  None: add T212_<NAME>_API_KEY and T212_<NAME>_API_SECRET to .env.')
+
+  for (const name of names) {
+    const prefix = `T212_${name}`
     const key = setting(`${prefix}_API_KEY`)
     const secret = setting(`${prefix}_API_SECRET`)
-    if (!key || !secret) {
-      console.log(`  ${person}: skipped (${prefix}_API_KEY and ${prefix}_API_SECRET are both needed in .env)`)
+    if (!secret) {
+      console.log(`  ${name}: skipped, ${prefix}_API_SECRET is missing`)
       continue
     }
-    // The named account if given, else the usual ISA name, else this person's only Trading 212 account.
+    const [first = '', ...rest] = name.split('_')
+    const owner = setting(`${prefix}_OWNER`) || OWNERS[first]
+    if (!owner) {
+      console.log(`  ${name}: skipped. Start the name with HOPE, VANESSA or JOINT, or set ${prefix}_OWNER.`)
+      continue
+    }
     const named = setting(`${prefix}_ACCOUNT`)
-    const wanted = named || `Stocks & Shares ISA - ${person}`
-    const theirs = accounts.data!.filter((a) => a.owner === person && a.source === 'trading212')
-    const account = accounts.data!.find((a) => a.name === wanted) ?? (!named && theirs.length === 1 ? theirs[0] : undefined)
-    if (!account) {
-      console.log(`  ${person}: no Stocks & Shares account called "${wanted}". Set ${prefix}_ACCOUNT to one of: ${accounts.data!.map((a) => a.name).join(', ')}`)
+    const isa = rest.length === 0 || rest.join('_') === 'ISA'
+    const wanted = named || (isa ? `Stocks & Shares ISA - ${owner}` : `Trading 212 - ${owner} ${title(rest)}`)
+    const theirs = accounts.data!.filter((a) => a.owner === owner && a.source === 'trading212')
+    let account = accounts.data!.find((a) => a.name === wanted) ?? (!named && rest.length === 0 && theirs.length === 1 ? theirs[0] : undefined)
+    if (account && account.type !== 'stocks_shares') {
+      console.log(`  ${name}: skipped, "${account.name}" is not a Stocks & Shares account.`)
       continue
     }
+    if (!account) {
+      const created = await db
+        .from('accounts')
+        .insert({ household_id: households.data![0]!.id, name: wanted, owner, type: 'stocks_shares', currency: setting(`${prefix}_CURRENCY`) || 'GBP', source: 'trading212' })
+        .select('id, name, owner, source, type')
+        .single()
+      if (created.error) {
+        console.log(`  ${name}: could not create the account "${wanted}": ${created.error.message}`)
+        continue
+      }
+      account = created.data
+      console.log(`  ${name}: created the account "${wanted}"`)
+    }
+    const taken = used.get(account!.id as string)
+    if (taken) {
+      console.log(`  ${name}: skipped, "${account!.name}" already takes the key for ${taken}. Set ${prefix}_ACCOUNT to a different name.`)
+      continue
+    }
+    used.set(account!.id as string, name)
     const { error } = await db.rpc('upsert_t212_connection', {
-      p_account_id: account.id,
-      p_label: labelFor.get(account.id as string) ?? `T212 ${account.name}`,
-      p_owner: account.owner,
+      p_account_id: account!.id,
+      p_label: labelFor.get(account!.id as string) ?? `T212 ${account!.name}`,
+      p_owner: account!.owner,
       p_environment: setting(`${prefix}_ENVIRONMENT`) === 'demo' ? 'demo' : 'live',
       p_api_key: key,
       p_api_secret: secret,
     })
-    console.log(error ? `  ${person}: could not store the key: ${error.message}` : `  ${person}: key stored (encrypted) for "${account.name}"`)
+    console.log(error ? `  ${name}: could not store the key: ${error.message}` : `  ${name}: key stored (encrypted) for "${account!.name}"`)
   }
 }
 
@@ -160,12 +204,23 @@ async function main() {
   const cronSecret = setting('CRON_SECRET') || randomBytes(32).toString('hex')
   const redirect = `${url}/functions/v1/monzo-oauth`
   const secrets: Record<string, string> = { CRON_SECRET: cronSecret }
-  const clientId = setting('MONZO_CLIENT_ID')
-  const clientSecret = setting('MONZO_CLIENT_SECRET')
-  const monzo = Boolean(clientId && clientSecret)
-  if (monzo) Object.assign(secrets, { MONZO_CLIENT_ID: clientId, MONZO_CLIENT_SECRET: clientSecret, MONZO_REDIRECT_URI: redirect, APP_URL: setting('APP_URL') || 'http://localhost:5173' })
-  else console.log('  Monzo skipped: add MONZO_CLIENT_ID and MONZO_CLIENT_SECRET to .env (Monzo has no API key).')
-  console.log(`  Redirect URL for your Monzo client at https://developers.monzo.com:  ${redirect}`)
+  // One client per Monzo login: MONZO_<NAME>_CLIENT_ID / _SECRET, or the unnamed MONZO_CLIENT_ID / _SECRET.
+  const prefixes = settingNames()
+    .map((n) => /^(MONZO_(?:[A-Z0-9_]+_)?)CLIENT_ID$/.exec(n)?.[1])
+    .filter((x): x is string => Boolean(x && setting(`${x}CLIENT_ID`)))
+  const clients: string[] = []
+  for (const prefix of prefixes) {
+    if (!setting(`${prefix}CLIENT_SECRET`)) console.log(`  ${prefix}CLIENT_ID has no ${prefix}CLIENT_SECRET: skipped.`)
+    else {
+      secrets[`${prefix}CLIENT_ID`] = setting(`${prefix}CLIENT_ID`)
+      secrets[`${prefix}CLIENT_SECRET`] = setting(`${prefix}CLIENT_SECRET`)
+      clients.push(prefix === 'MONZO_' ? 'shared' : title(prefix.slice(6, -1).split('_')))
+    }
+  }
+  const monzo = clients.length > 0
+  if (monzo) Object.assign(secrets, { MONZO_REDIRECT_URI: redirect, APP_URL: setting('APP_URL') || 'http://localhost:5173' })
+  console.log(monzo ? `  Monzo clients: ${clients.join(', ')}` : '  Monzo skipped: add MONZO_<NAME>_CLIENT_ID and _CLIENT_SECRET to .env (Monzo has no API key).')
+  console.log(`  Redirect URL for every Monzo client at https://developers.monzo.com:  ${redirect}`)
   if (local) console.log('  --local: not deploying. Put CRON_SECRET (and the Monzo settings) in supabase/functions/.env and serve the functions.')
   else {
     if (!setSecrets(ref, secrets)) stop('Setting the function secrets failed (see the message above).')

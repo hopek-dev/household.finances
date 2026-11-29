@@ -11,6 +11,7 @@ import {
   useApplyRules,
   useCategories,
   useConnections,
+  useMonzoProfiles,
   useConnectMonzo,
   useDeleteRule,
   useRules,
@@ -165,6 +166,7 @@ export function Transactions() {
   const setCat = useSetTxnCategory()
   const addRule = useAddRule()
   const connect = useConnectMonzo()
+  const profiles = useMonzoProfiles()
   const sync = useSyncMonzo()
 
   const monzo = connections.data?.filter((c) => c.provider === 'monzo') ?? []
@@ -178,9 +180,17 @@ export function Transactions() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl font-semibold">Transactions</h1>
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => connect.mutate()} disabled={connect.isPending}>
-            {monzo.length > 0 ? 'Reconnect Monzo' : 'Connect Monzo'}
-          </Button>
+          {(profiles.data ?? []).length === 0 ? (
+            <Button variant="outline" onClick={() => connect.mutate(undefined)} disabled={connect.isPending}>
+              {monzo.length > 0 ? 'Reconnect Monzo' : 'Connect Monzo'}
+            </Button>
+          ) : (
+            profiles.data!.map((p) => (
+              <Button key={p.id} variant="outline" onClick={() => connect.mutate(p.id)} disabled={connect.isPending}>
+                {monzo.some((m) => m.label === p.label) ? 'Reconnect' : 'Connect'} {p.label.replace('Monzo - ', 'Monzo: ')}
+              </Button>
+            ))
+          )}
           <Button onClick={() => sync.mutate()} disabled={sync.isPending || monzo.length === 0}>
             {sync.isPending ? 'Syncing…' : 'Sync Monzo now'}
           </Button>
