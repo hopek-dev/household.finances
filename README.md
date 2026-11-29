@@ -175,6 +175,14 @@ npm run connect
 
 **Several accounts:** add one `T212_<NAME>_API_KEY` / `_API_SECRET` pair per Trading 212 account (`HOPE_ISA`, `HOPE_INVEST`, `VANESSA_ISA`...) and one `MONZO_<NAME>_CLIENT_ID` / `_CLIENT_SECRET` per Monzo login (`HOPE`, `VANESSA`, `HOPE_BUSINESS`...); each Monzo login gets its own Connect button. It reads everything from `.env.local` / `.env` without prompting, sends the function secrets, deploys the three functions, stores the Trading 212 keys in Vault, schedules the six-hourly syncs and runs a first sync. Anything not filled in is skipped. Re-run it after changing a value. For Monzo, register the redirect URL it prints on your confidential client, then press **Connect** on **Transactions > Monzo** and approve in the Monzo app.
 
+### Student loan check through Lunch Flow
+
+If the loan servicer is connected in Lunch Flow, **Student Loans > Overview > Check against the servicer** compares each
+loan's ledger with the balance the servicer reports. Run `supabase/migrations/20260101000015_loan_feed_check.sql`, then
+`npm run connect`, and choose the Lunch Flow account for each loan once. Balances are read at every sync, and a feed
+whose lines have stopped for more than 40 days is flagged. It is a check only: nothing is written to the loan ledger,
+which still comes from statement uploads (the feed gives no principal and interest split for payments).
+
 ### Income, pay changes and the UK tax year
 
 **Income & Tax** shows one UK tax year (April to March, chosen at the top). Each person has starting pay, the month the

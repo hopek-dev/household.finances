@@ -91,6 +91,8 @@ export function CardFeeds() {
   const error = feeds.error ?? accounts.error
   if (error) return <ErrorNote error={error} />
   if (!feeds.data || !accounts.data) return <p>Loading…</p>
+  // Accounts matched to a loan are handled on the Student Loans page.
+  const cards = feeds.data.filter((f) => !f.loan_id)
   const taken = new Set(feeds.data.map((f) => f.account_id).filter((x): x is string => x !== null))
   const result = link.data ?? sync.data
 
@@ -110,11 +112,11 @@ export function CardFeeds() {
         {result && <SyncSummary result={result} />}
       </Card>
       <Card>
-        {feeds.data.length === 0 ? (
+        {cards.length === 0 ? (
           <p className="text-sm text-slate-500">No cards yet. Press “Sync cards now” to find them.</p>
         ) : (
           <ul>
-            {feeds.data.map((f) => (
+            {cards.map((f) => (
               <FeedRow key={f.id} feed={f} accounts={accounts.data!} taken={taken} link={link} />
             ))}
           </ul>
@@ -124,7 +126,7 @@ export function CardFeeds() {
         <p>
           Lunch Flow only reaches back about three months. Add earlier months once on the Statements page, against the same account: lines the sync already holds are skipped.
         </p>
-        <p className="mt-1">UK bank access expires every 90 days. Renew it in Lunch Flow, or new transactions stop arriving.</p>
+        <p className="mt-1">UK bank access expires every 90 days. Renew it in Lunch Flow, or new transactions stop arriving. Match loan accounts on the Student Loans page, not here.</p>
       </Card>
     </>
   )

@@ -1,5 +1,6 @@
-// Syncs credit cards through Lunch Flow: lists the cards, and for each card linked to an account saves what is owed and
-// imports posted transactions. READ-ONLY toward Lunch Flow. Callable by a signed-in member or the scheduler.
+// Syncs Lunch Flow: lists the accounts and their balances, and for each card linked to an app account saves what is owed
+// and imports posted transactions. An account matched to a loan is only recorded for comparison: nothing is written to
+// the loan ledger. READ-ONLY toward Lunch Flow. Callable by a signed-in member or the scheduler.
 // The key is the function secret LUNCHFLOW_API_KEY. It is one key for one Lunch Flow login, so the function only runs
 // when the project holds exactly one household.
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
@@ -17,6 +18,7 @@ interface Feed {
   external_id: string
   name: string
   account_id: string | null
+  loan_id: string | null
 }
 interface Account {
   id: string
@@ -155,22 +157,33 @@ async function sync(admin: SupabaseClient, apiKey: string, householdId: string) 
     const client = createLunchFlowClient({ apiKey })
     const accounts = parseAccounts(await client.get('/accounts'))
     const currencies = new Map<string, string>()
+    const balances = new Map<string, number>()
     for (const a of accounts) {
       try {
-        currencies.set(a.id, parseBalance(await client.get(`/accounts/${a.id}/balance`)).currency)
+        const balance = parseBalance(await client.get(`/accounts/${a.id}/balance`))
+        currencies.set(a.id, balance.currency)
+        balances.set(a.id, balance.amount)
       } catch (e) {
         issues.push(`${a.name}: ${e instanceof Error ? e.message : 'no balance'}`)
       }
       // account_id is left alone: the household chooses it in the app.
       need(
         await admin.from('card_feeds').upsert(
-          { household_id: householdId, connection_id: connectionId, external_id: a.id, name: a.name, institution: a.institution, status: a.status, ...(currencies.has(a.id) ? { currency: currencies.get(a.id) } : {}) },
+          {
+            household_id: householdId,
+            connection_id: connectionId,
+            external_id: a.id,
+            name: a.name,
+            institution: a.institution,
+            status: a.status,
+            ...(balances.has(a.id) ? { currency: currencies.get(a.id), balance: balances.get(a.id), balance_at: new Date().toISOString() } : {}),
+          },
           { onConflict: 'household_id,external_id' },
         ),
-        'Could not save the card list',
+        'Could not save the card list (run migration 20260101000015_loan_feed_check.sql)',
       )
     }
-    const feeds = need(await admin.from('card_feeds').select('id, external_id, name, account_id').eq('household_id', householdId), 'Could not read the card list') as Feed[]
+    const feeds = need(await admin.from('card_feeds').select('id, external_id, name, account_id, loan_id').eq('household_id', householdId), 'Could not read the card list') as Feed[]
     const present = new Set(accounts.map((a) => a.id))
     for (const f of feeds) {
       if (!present.has(f.external_id)) need(await admin.from('card_feeds').update({ status: 'GONE' }).eq('id', f.id), 'Could not update the card list')
@@ -181,6 +194,16 @@ async function sync(admin: SupabaseClient, apiKey: string, householdId: string) 
     for (const f of feeds.filter((x) => present.has(x.external_id))) {
       const a = accounts.find((x) => x.id === f.external_id)!
       if (a.status && a.status !== 'ACTIVE') issues.push(`${a.name}: Lunch Flow reports ${a.status}. Renew the connection in Lunch Flow.`)
+      if (f.loan_id) {
+        // A loan: note how recent the feed's lines are, so a feed that has stopped is not trusted.
+        try {
+          const latest = parseTransactions(await client.get(`/accounts/${f.external_id}/transactions`)).reduce((m, t) => (t.date > m ? t.date : m), '')
+          need(await admin.from('card_feeds').update({ feed_latest: latest || null, last_synced_at: new Date().toISOString() }).eq('id', f.id), 'Could not update the loan check')
+        } catch (e) {
+          issues.push(`${a.name}: ${e instanceof Error ? e.message : 'failed'}`)
+        }
+        continue
+      }
       if (!f.account_id) {
         cards.push({ name: a.name, linked: false, added: 0, matched: 0 })
         continue

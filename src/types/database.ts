@@ -177,14 +177,14 @@ isOneToOne: false
                   ]
                 },"card_feeds": {
                   Row: {
-                    "account_id": string | null,"connection_id": string,"created_at": string,"currency": string | null,"external_id": string,"household_id": string,"id": string,"institution": string | null,"last_synced_at": string | null,"name": string,"status": string | null
+                    "account_id": string | null,"balance": number | null,"balance_at": string | null,"feed_latest": string | null,"loan_id": string | null,"connection_id": string,"created_at": string,"currency": string | null,"external_id": string,"household_id": string,"id": string,"institution": string | null,"last_synced_at": string | null,"name": string,"status": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "account_id"?: string | null,"connection_id": string,"created_at"?: string,"currency"?: string | null,"external_id": string,"household_id": string,"id"?: string,"institution"?: string | null,"last_synced_at"?: string | null,"name": string,"status"?: string | null
+                    "account_id"?: string | null,"balance"?: number | null,"balance_at"?: string | null,"feed_latest"?: string | null,"loan_id"?: string | null,"connection_id": string,"created_at"?: string,"currency"?: string | null,"external_id": string,"household_id": string,"id"?: string,"institution"?: string | null,"last_synced_at"?: string | null,"name": string,"status"?: string | null
                   }
                   Update: {
-                    "account_id"?: string | null,"connection_id"?: string,"created_at"?: string,"currency"?: string | null,"external_id"?: string,"household_id"?: string,"id"?: string,"institution"?: string | null,"last_synced_at"?: string | null,"name"?: string,"status"?: string | null
+                    "account_id"?: string | null,"balance"?: number | null,"balance_at"?: string | null,"feed_latest"?: string | null,"loan_id"?: string | null,"connection_id"?: string,"created_at"?: string,"currency"?: string | null,"external_id"?: string,"household_id"?: string,"id"?: string,"institution"?: string | null,"last_synced_at"?: string | null,"name"?: string,"status"?: string | null
                   }
                   Relationships: []
                 },"category_rules": {

@@ -991,3 +991,16 @@ export async function syncedCardRows(accountId: string, from: string, to: string
   return rows
 }
 
+/** Chooses which Lunch Flow account a loan is checked against (or none), then reads it. */
+export const useLinkLoanFeed = () => {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { loanId: string; feedId: string | null }): Promise<CardSyncResult> => {
+      unwrap(await supabase.from('card_feeds').update({ loan_id: null }).eq('loan_id', v.loanId).select('id'))
+      if (v.feedId) unwrap(await supabase.from('card_feeds').update({ loan_id: v.loanId }).eq('id', v.feedId).select('id'))
+      return syncCards()
+    },
+    onSettled: () => Promise.all(CARD_QUERIES.map((k) => qc.invalidateQueries({ queryKey: [k] }))),
+  })
+}
+

@@ -10,6 +10,7 @@ import { LoanLedger, LoanMonthly, LoanSchedule } from '@/components/LoanTables'
 import { LoanStatements } from '@/components/LoanStatements'
 import { loanLabel } from '@/lib/loan-statement'
 import { LoanNumbers } from '@/components/LoanNumbers'
+import { LoanFeedCheck } from '@/components/LoanFeedCheck'
 import { LoanWhatIf } from '@/components/LoanWhatIf'
 import {
   today,
@@ -210,6 +211,8 @@ export function StudentLoans() {
                 />
               </div>
 
+
+              <LoanFeedCheck loans={tableLoans} ledger={allTxns} />
 
               <Card>
                 <h2 className="mb-3 text-base font-semibold">Balance over time</h2>

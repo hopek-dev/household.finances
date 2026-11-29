@@ -78,6 +78,7 @@ const MIGRATIONS = [
   { file: '20260101000011_loan_numbers.sql', table: 'loans', column: 'loan_number', needed: false },
   { file: '20260101000012_monzo_details.sql', table: 'transactions', column: 'merchant_name', needed: true },
   { file: '20260101000014_card_feeds.sql', table: 'card_feeds', column: 'id', needed: Boolean(setting('LUNCHFLOW_API_KEY')) },
+  { file: '20260101000015_loan_feed_check.sql', table: 'card_feeds', column: 'loan_id', needed: Boolean(setting('LUNCHFLOW_API_KEY')) },
 ]
 
 async function checkDatabase(db: SupabaseClient) {
