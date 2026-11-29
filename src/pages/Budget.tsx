@@ -38,7 +38,7 @@ import {
   type OutlookCell,
 } from '@/lib/finance'
 import { money } from '@/lib/money'
-import { Money, Percent } from '@/components/ui/money'
+import { Money, Percent, Whole } from '@/components/ui/money'
 
 const shortDay = (d: string) => format(parseISO(d), 'd MMM')
 const monthLabel = (m: string) => format(parseISO(`${m}-01`), 'MMM')
@@ -164,10 +164,10 @@ export function Budget() {
     { title: 'Discretionary spending', rows: rows.filter((r) => r.c.kind === 'expense' && r.c.group === 'discretionary') },
   ]
   const kindOfMonth = (m: string) => {
-    if (statusOf.get(m) === 'current') return 'In progress'
+    if (statusOf.get(m) === 'current') return 'So far'
     if (statusOf.get(m) === 'future') return 'Forecast'
     // A finished month whose transactions stop part-way through is not yet a full actual.
-    if (lastTxn !== '' && lastTxn >= periodStart(m, monthConfig) && lastTxn < periodEnd(m, monthConfig)) return `Data to ${shortDay(lastTxn)}`
+    if (lastTxn !== '' && lastTxn >= periodStart(m, monthConfig) && lastTxn < periodEnd(m, monthConfig)) return `Only to ${shortDay(lastTxn)}`
     return dataMonths.includes(m) ? 'Actual' : 'No data'
   }
   const monthShade = (m: string) => (statusOf.get(m) === 'complete' ? '' : statusOf.get(m) === 'current' ? 'bg-amber-50' : 'bg-sky-50')
@@ -287,33 +287,35 @@ export function Budget() {
       </p>
 
       {sections.map((s) => (
-        <Card key={s.title} className="overflow-x-auto">
-          <h2 className="mb-2 font-semibold">{s.title}</h2>
-          <table className="w-full min-w-[78rem] text-sm">
+        <Card key={s.title} className="overflow-x-auto p-2">
+          <h2 className="mb-1 text-sm font-semibold">
+            {s.title} <span className="font-normal text-slate-500">(£, whole pounds)</span>
+          </h2>
+          <table className="w-full min-w-[56rem] text-[11px] leading-tight">
             <thead>
               <tr className="text-left align-bottom text-slate-600">
-                <th className="py-1 pr-2">Category</th>
-                <th className="py-1 pr-2 text-right">Budget / month</th>
+                <th className="py-1 pr-1">Category</th>
+                <th className="py-1 pr-1 text-right">Budget / month</th>
                 {months.map((m) => (
-                  <th key={m} title={`${shortDay(periodStart(m, monthConfig))} to ${shortDay(periodEnd(m, monthConfig))}`} className={`px-1 py-1 text-right ${monthShade(m)}`}>
+                  <th key={m} title={`${shortDay(periodStart(m, monthConfig))} to ${shortDay(periodEnd(m, monthConfig))}`} className={`px-0.5 py-1 text-right ${monthShade(m)}`}>
                     {monthLabel(m)}
-                    <span className="block whitespace-nowrap text-[10px] font-normal">to {shortDay(periodEnd(m, monthConfig))}</span>
-                    <span className="block text-[10px] font-normal uppercase">{kindOfMonth(m)}</span>
+                    <span className="block text-[9px] font-normal">to {shortDay(periodEnd(m, monthConfig))}</span>
+                    <span className="block text-[9px] font-normal">{kindOfMonth(m)}</span>
                   </th>
                 ))}
-                <th className="py-1 pl-2 text-right">Complete months</th>
-                <th className="py-1 pl-2 text-right" title="Complete months' actuals minus their budget: in brackets means below budget">
-                  vs their budget
+                <th className="py-1 pl-1 text-right">Done months</th>
+                <th className="py-1 pl-1 text-right" title="Complete months' actuals minus their budget: in brackets means below budget">
+                  vs budget
                 </th>
-                <th className="py-1 pl-2 text-right">Full-year outlook</th>
-                <th className="py-1 pl-2 text-right">Full-year budget</th>
+                <th className="py-1 pl-1 text-right">Year outlook</th>
+                <th className="py-1 pl-1 text-right">Year budget</th>
               </tr>
             </thead>
             <tbody className="tabular-nums">
               {s.rows.map(({ c, perMonth, cells, planAnnual, ytdActual, ytdBudget, outlook }) => (
                 <tr key={c.id} className="border-t border-slate-100">
-                  <td className="py-1 pr-2">{c.name}</td>
-                  <td className="py-1 pr-2 text-right">{isBonus(c.name) ? '—' : <Money value={planAnnual.div(12)} />}</td>
+                  <td className="py-1 pr-1">{c.name}</td>
+                  <td className="py-1 pr-1 text-right">{isBonus(c.name) ? '—' : <Whole value={planAnnual.div(12)} />}</td>
                   {months.map((m) => {
                     const key = `${c.id}|${m}`
                     const cell = cells.get(m) as OutlookCell
@@ -334,39 +336,39 @@ export function Budget() {
                       </td>
                     )
                   })}
-                  <td className="py-1 pl-2 text-right">
-                    <Money value={ytdActual} />
+                  <td className="py-1 pl-1 text-right">
+                    <Whole value={ytdActual} />
                   </td>
-                  <td className="py-1 pl-2 text-right">{ytdBudget ? <Money value={ytdActual.minus(ytdBudget)} /> : '—'}</td>
-                  <td className="py-1 pl-2 text-right font-medium">
-                    <Money value={outlook} />
+                  <td className="py-1 pl-1 text-right">{ytdBudget ? <Whole value={ytdActual.minus(ytdBudget)} /> : '—'}</td>
+                  <td className="py-1 pl-1 text-right font-medium">
+                    <Whole value={outlook} />
                   </td>
-                  <td className="py-1 pl-2 text-right">
-                    <Money value={planAnnual} />
+                  <td className="py-1 pl-1 text-right">
+                    <Whole value={planAnnual} />
                   </td>
                 </tr>
               ))}
               <tr className="border-t border-slate-300 font-semibold">
-                <td className="py-1 pr-2">Total</td>
-                <td className="py-1 pr-2 text-right">
-                  <Money value={sum(s.rows.filter((r) => !isBonus(r.c.name)).map((r) => r.planAnnual.div(12)))} />
+                <td className="py-1 pr-1">Total</td>
+                <td className="py-1 pr-1 text-right">
+                  <Whole value={sum(s.rows.filter((r) => !isBonus(r.c.name)).map((r) => r.planAnnual.div(12)))} />
                 </td>
                 {months.map((m) => (
-                  <td key={m} className={`px-1 py-1 text-right ${monthShade(m)}`}>
-                    <Money value={sum(s.rows.map((r) => r.cells.get(m)?.value)).toDecimalPlaces(0)} compact />
+                  <td key={m} className={`px-0.5 py-1 text-right ${monthShade(m)}`}>
+                    <Whole value={sum(s.rows.map((r) => r.cells.get(m)?.value))} />
                   </td>
                 ))}
-                <td className="py-1 pl-2 text-right">
-                  <Money value={sum(s.rows.map((r) => r.ytdActual))} />
+                <td className="py-1 pl-1 text-right">
+                  <Whole value={sum(s.rows.map((r) => r.ytdActual))} />
                 </td>
-                <td className="py-1 pl-2 text-right">
-                  <Money value={sum(s.rows.map((r) => (r.ytdBudget ? r.ytdActual.minus(r.ytdBudget) : 0)))} />
+                <td className="py-1 pl-1 text-right">
+                  <Whole value={sum(s.rows.map((r) => (r.ytdBudget ? r.ytdActual.minus(r.ytdBudget) : 0)))} />
                 </td>
-                <td className="py-1 pl-2 text-right">
-                  <Money value={sum(s.rows.map((r) => r.outlook))} />
+                <td className="py-1 pl-1 text-right">
+                  <Whole value={sum(s.rows.map((r) => r.outlook))} />
                 </td>
-                <td className="py-1 pl-2 text-right">
-                  <Money value={sum(s.rows.map((r) => r.planAnnual))} />
+                <td className="py-1 pl-1 text-right">
+                  <Whole value={sum(s.rows.map((r) => r.planAnnual))} />
                 </td>
               </tr>
             </tbody>

@@ -27,3 +27,10 @@ export function Signed({ children, className }: { children: string; className?: 
   return <span className={cn(/^\(.*\)$/.test(children) && NEGATIVE, className)}>{children}</span>
 }
 
+
+/** Whole pounds without the symbol, for dense grids whose heading says they are in pounds. */
+export function Whole({ value }: { value: MoneyInput }) {
+  const n = Math.round(Number(value.toString()))
+  const text = Math.abs(n).toLocaleString('en-GB')
+  return <span className={cn(n < 0 && NEGATIVE)}>{n < 0 ? `(${text})` : text}</span>
+}

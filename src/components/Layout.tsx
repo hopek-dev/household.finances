@@ -23,7 +23,7 @@ export function Layout() {
     <div className="flex min-h-screen flex-col md:flex-row">
       <nav
         aria-label="Main"
-        className="flex gap-1 overflow-x-auto border-b border-slate-200 bg-white p-2 md:w-56 md:flex-col md:border-r md:border-b-0"
+        className="flex gap-1 overflow-x-auto border-b border-slate-200 bg-white p-2 md:w-44 md:shrink-0 md:flex-col md:border-r md:border-b-0"
       >
         {navItems.map(([to, label]) => (
           <NavLink
@@ -41,7 +41,7 @@ export function Layout() {
           Sign out
         </Button>
       </nav>
-      <main className="flex-1 p-4 md:p-8">
+      <main className="min-w-0 flex-1 p-4 md:p-5">
         <Outlet />
       </main>
     </div>

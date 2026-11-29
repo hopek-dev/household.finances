@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type Decimal from 'decimal.js'
 import { Button } from '@/components/ui/button'
-import { Money } from '@/components/ui/money'
+import { Whole } from '@/components/ui/money'
 import type { OutlookCell } from '@/lib/finance'
 
 /**
@@ -36,7 +36,7 @@ export function BudgetCell({
         type="button"
         aria-label={`${label}: edit`}
         title={soFar ? `Month not finished: ${soFar.toFixed(2)} so far, ${manual ? 'typed' : 'calculated'} forecast ${cell.value.toFixed(2)}` : manual ? 'Typed by hand' : actual ? 'From transactions' : 'Calculated forecast'}
-        className={`w-full rounded px-1 py-0.5 text-right hover:ring-1 hover:ring-slate-400 ${actual ? 'text-slate-900' : 'italic text-slate-600'} ${manual ? 'bg-amber-100' : ''}`}
+        className={`w-full rounded px-0.5 py-0.5 text-right leading-tight hover:ring-1 hover:ring-slate-400 ${actual ? 'text-slate-900' : 'italic text-slate-600'} ${manual ? 'bg-amber-100' : ''}`}
         onClick={() => setText(empty ? '' : String(cell.value.toDecimalPlaces(2).toNumber()))}
       >
         {empty ? (
@@ -44,14 +44,14 @@ export function BudgetCell({
         ) : soFar ? (
           <>
             <span className="block not-italic font-medium text-slate-900">
-              <Money value={soFar.toDecimalPlaces(0)} compact />
+              <Whole value={soFar} />
             </span>
-            <span className="block text-xs">
-              of <Money value={cell.value.toDecimalPlaces(0)} compact />
+            <span className="block text-[10px]">
+              of <Whole value={cell.value} />
             </span>
           </>
         ) : (
-          <Money value={cell.value.toDecimalPlaces(0)} compact />
+          <Whole value={cell.value} />
         )}
       </button>
     )
@@ -68,7 +68,7 @@ export function BudgetCell({
         aria-label={label}
         autoFocus
         inputMode="decimal"
-        className="h-7 w-20 rounded border border-slate-400 px-1 text-right text-sm"
+        className="h-6 w-14 rounded border border-slate-400 px-0.5 text-right text-[11px]"
         value={text}
         onChange={(e) => setText(e.target.value)}
         onBlur={commit}
