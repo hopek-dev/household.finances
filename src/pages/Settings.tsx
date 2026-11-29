@@ -95,7 +95,7 @@ export function Settings() {
     const cur = latest.get(r.key)
     if (!cur || r.effective_from > cur.effective_from) latest.set(r.key, r)
   }
-  const keys = [...latest.keys()].filter((k) => k !== 'vanessa_loan_start' && k !== 'hope_lump_overrides' && !k.startsWith('gbpusd_') && !k.startsWith('budget_') && k !== 'month_start_rules').sort((a, b) => (labels[a] ?? a).localeCompare(labels[b] ?? b))
+  const keys = [...latest.keys()].filter((k) => k !== 'vanessa_loan_start' && k !== 'hope_lump_overrides' && !k.startsWith('gbpusd_') && !k.startsWith('budget_') && k !== 'mortgage_monthly_payment' && k !== 'month_start_rules').sort((a, b) => (labels[a] ?? a).localeCompare(labels[b] ?? b))
 
   return (
     <div className="flex flex-col gap-4">
@@ -105,7 +105,7 @@ export function Settings() {
       <Card className="overflow-x-auto">
         <h2 className="mb-2 font-semibold">Assumptions</h2>
         <p className="mb-3 text-sm text-slate-600">
-          Used by the wealth model, pensions and loans. Saving a change adds a new value effective today; the old one stays as history. Rates are entered as percentages.
+          Used by the wealth model, pensions and loans. Saving a change adds a new value effective today; the old one stays as history. Rates are entered as percentages. The mortgage payment is the Mortgage line of the budget.
         </p>
         <table className="w-full min-w-[36rem] text-sm">
           <tbody>

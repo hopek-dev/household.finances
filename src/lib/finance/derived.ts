@@ -41,3 +41,9 @@ export function valuePlannedSales<S extends { account_id: string | null; proceed
     return { ...s, planned, proceeds }
   })
 }
+
+/** A Trading 212 account is worth only what the API reported: typed or imported balances for it are ignored. */
+export function apiOnlyBalances<S extends SnapshotRow & { source?: string | null }>(snapshots: S[], accounts: { id: string; source: string }[]): S[] {
+  const synced = new Set(accounts.filter((a) => a.source === 'trading212').map((a) => a.id))
+  return snapshots.filter((s) => !synced.has(s.account_id) || s.source === 'trading212')
+}

@@ -51,6 +51,8 @@ export interface OutlookInput {
   overrides: Record<string, number>
   /** Calendar month (1-12) a once-a-year amount such as a bonus is paid in. */
   payMonth?: number | null
+  /** A linked line's own month-by-month amounts; they are the forecast, whatever the basis. */
+  schedule?: Map<string, Decimal>
 }
 
 export interface OutlookCell {
@@ -75,10 +77,13 @@ export function categoryOutlook(i: OutlookInput): Map<string, OutlookCell> {
       if (i.completed.includes(m)) return [m, { value: actual ?? money(0), source: 'actual' }]
       const typed = i.overrides[m]
       if (typed !== undefined) return [m, { value: actual ? Decimal.max(typed, actual) : money(typed), source: 'override' }]
-      const base = i.payMonth
-        ? money(Number(m.slice(5, 7)) === i.payMonth ? i.planAnnual : 0)
-        : (runRate ?? money(i.planAnnual).div(12))
-      const projected = base.times(pct)
+      const base = i.schedule
+        ? (i.schedule.get(m) ?? money(0))
+        : i.payMonth
+          ? money(Number(m.slice(5, 7)) === i.payMonth ? i.planAnnual : 0)
+          : (runRate ?? money(i.planAnnual).div(12))
+      // A schedule is a commitment worked out elsewhere, so the percentage change does not apply to it.
+      const projected = i.schedule ? base : base.times(pct)
       return [m, { value: actual ? Decimal.max(projected, actual) : projected, source: 'forecast' }]
     }),
   )

@@ -8,6 +8,7 @@ import {
   today,
   useAccounts,
   useAssumptionRows,
+  useBudgetLinks,
   useBudgetPlanLines,
   useDeleteScenario,
   useIncomeSources,
@@ -23,6 +24,7 @@ import {
 } from '@/lib/data'
 import {
   addMonthsToYm,
+  effectiveBudget,
   budgetYearOf,
   currentAssumptions,
   loanPlan,
@@ -61,6 +63,8 @@ type Inputs = {
   pots: { owner: string; your_monthly: number; employer_monthly: number; employer_pct_of_base: number | null }[]
   income: { person: string; type: string; gross_annual: number }[]
   planLines: { kind: 'income' | 'expense'; plan_annual: number }[]
+  /** The budget's mortgage line for the year, when there is one. */
+  budgetMortgage: number | null
   plannedInvestments: { month: string; amount: number }[]
   knobs: Knobs | null
 }
@@ -128,7 +132,7 @@ function computeWealth(i: Inputs) {
     annualNetSavings: totals.annualNetSavings,
     plannedInvestments: planned,
     pensionContributionMonthly: pensionMonthly,
-    mortgagePayment: numAssumption(a, 'mortgage_monthly_payment'),
+    mortgagePayment: i.budgetMortgage !== null ? money(i.budgetMortgage).div(12) : numAssumption(a, 'mortgage_monthly_payment'),
     hopeLoanPayment: plan.monthlyPayment,
     hopeLoanPayoffMonth: plan.hope.monthsToPayoff,
     studentLoanBalances: loanBalances,
@@ -165,19 +169,24 @@ export function Wealth() {
   const planLines = useBudgetPlanLines(budgetYearOf(today()))
   const plannedInvestments = usePlannedInvestments()
   const scenarios = useScenarios()
+  const links = useBudgetLinks(budgetYearOf(today()))
   const save = useSaveScenario()
   const del = useDeleteScenario()
   const [knobs, setKnobs] = useState<Knobs | null>(null)
   const [name, setName] = useState('')
 
   const queries = [accounts, snapshots, assumptionRows, loans, loanTxns, sales, pots, income, planLines, plannedInvestments, scenarios]
-  const error = queries.find((q) => q.error)?.error ?? ratesError
-  if (queries.some((q) => q.isLoading) || ratesLoading) return <p>Loading…</p>
+  const error = queries.find((q) => q.error)?.error ?? ratesError ?? links.error
+  if (queries.some((q) => q.isLoading) || ratesLoading || links.isLoading) return <p>Loading…</p>
   if (error) return <ErrorNote error={error} />
 
   const year = budgetYearOf(today())
   // Planned investments are a year's worth from May, as the workbook laid them out; a calendar year would count only part of them.
   const monthSet = new Set(Array.from({ length: 12 }, (_, i) => `${addMonthsToYm(`${year}-05`, i)}-01`))
+  const effective = effectiveBudget(year, planLines.data ?? [], links.linked, links.overrides)
+  const kindOf = new Map(links.categories.map((c) => [c.id, c.kind]))
+  const lines = [...effective.values()].map((l) => ({ kind: kindOf.get(l.category_id) ?? ('expense' as const), plan_annual: l.plan_annual }))
+  const mortgageId = links.categories.find((c) => c.name === 'Mortgage')?.id
   let view: ReturnType<typeof computeWealth> | null = null
   let failure: unknown = null
   try {
@@ -192,7 +201,8 @@ export function Wealth() {
       // An archived pension's contributions stop counting.
       pots: (pots.data ?? []).filter((p) => accounts.data?.find((a) => a.id === p.account_id)?.is_active !== false),
       income: income.data ?? [],
-      planLines: planLines.data ?? [],
+      planLines: (planLines.data ?? []).length > 0 ? lines : [],
+      budgetMortgage: mortgageId ? (effective.get(mortgageId)?.plan_annual ?? null) : null,
       plannedInvestments: (plannedInvestments.data ?? []).filter((m) => monthSet.has(m.month)),
       knobs,
     })

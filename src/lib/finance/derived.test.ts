@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { valuePlannedSales, withLedgerBalances } from './derived'
+import { apiOnlyBalances, valuePlannedSales, withLedgerBalances } from './derived'
 
 describe('figures derived from their single source', () => {
   it('takes a loan account balance from the ledger of all its loans, over any typed balance', () => {
@@ -25,6 +25,15 @@ describe('figures derived from their single source', () => {
     const typed = [{ account_id: 'hope', as_of_date: '2026-11-28', native_value: 999 }]
     expect(withLedgerBalances(typed, [{ id: 'l1', account_id: 'hope', opening_balance: 0, open_date: '2022-01-01' }], []).snapshots).toEqual(typed)
   })
+  it('ignores anything but API balances for a Trading 212 account', () => {
+    const rows = [
+      { account_id: 'isa', as_of_date: '2026-11-28', native_value: 1, source: 'workbook_import' },
+      { account_id: 'isa', as_of_date: '2026-11-01', native_value: 2, source: 'trading212' },
+      { account_id: 'cash', as_of_date: '2026-11-28', native_value: 3, source: 'manual' },
+    ]
+    expect(apiOnlyBalances(rows, [{ id: 'isa', source: 'trading212' }, { id: 'cash', source: 'manual' }]).map((r) => r.native_value)).toEqual([2, 3])
+  })
+
   it('values a planned sale from its account, and leaves unplanned ones at nothing', () => {
     const r = valuePlannedSales(
       [

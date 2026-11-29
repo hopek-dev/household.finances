@@ -102,7 +102,7 @@ export function Pensions() {
               <tr key={p.id} className="border-t border-slate-100 align-top">
                 <td className="py-2 pr-2">
                   {acct?.account.name ?? 'Unlinked'}
-                  {p.provider && <span className="block text-xs text-slate-500">{p.provider}</span>}
+                  {(acct?.account.provider ?? p.provider) && <span className="block text-xs text-slate-500">{acct?.account.provider ?? p.provider}</span>}
                 </td>
                 <td className="py-2 pr-2">{p.owner}</td>
                 <td className="py-2 pr-2 text-right"><Money value={value} /></td>

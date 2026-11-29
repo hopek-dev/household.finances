@@ -10,6 +10,7 @@ import { ErrorNote, Field, Select } from '@/components/ui/field'
 import {
   today,
   useAssumptionRows,
+  useBudgetLinks,
   useBudgetPlans,
   useBudgetTransactions,
   useCategories,
@@ -26,6 +27,7 @@ import {
   budgetYearOf,
   categoryOutlook,
   currentAssumptions,
+  effectiveBudget,
   monthlyActuals,
   monthOfDate,
   parseMonthConfig,
@@ -88,11 +90,12 @@ export function Budget() {
   const setOverride = useSetOverride()
   const delOverride = useDeleteOverride()
   const savePlans = useSaveBudgetPlans()
+  const links = useBudgetLinks(year)
   const setAssumption = useSetAssumption()
 
   const queries = [categories, plans, txns, overrides, assumptionRows, income]
-  const error = queries.find((q) => q.error)?.error ?? ratesError
-  if (ratesLoading || queries.some((q) => q.isLoading)) return <p>Loading…</p>
+  const error = queries.find((q) => q.error)?.error ?? ratesError ?? links.error
+  if (ratesLoading || links.isLoading || queries.some((q) => q.isLoading)) return <p>Loading…</p>
   if (error) return <ErrorNote error={error} />
 
   const cats = categories.data ?? []
@@ -133,12 +136,22 @@ export function Budget() {
   }
 
   const planOf = new Map((plans.data ?? []).map((p) => [p.category_id, p.plan_annual]))
+  // Pay and loan repayments are worked out from their own pages unless typed over here.
+  const lines = effectiveBudget(year, plans.data ?? [], links.linked, links.overrides)
+  const setOverrideFlag = (category_id: string, on: boolean) => {
+    const next = new Set(links.overrides)
+    if (on) next.add(`${year}|${category_id}`)
+    else next.delete(`${year}|${category_id}`)
+    setAssumption.mutate({ key: 'budget_overrides', value_type: 'text', value_text: JSON.stringify([...next]), notes: 'Linked budget lines typed over by hand' })
+  }
   const carried = (plans.data ?? []).some((p) => p.budget_year !== year)
   const savePlan = (category_id: string, plan_annual: number) => {
     // Editing a carried-forward budget copies the whole of it into this year first.
-    const lines = new Map(carried ? planOf : [])
-    lines.set(category_id, Number(plan_annual.toFixed(4)))
-    savePlans.mutate([...lines].map(([id, amount]) => ({ budget_year: year, category_id: id, plan_annual: amount })))
+    const toSave = new Map(carried ? planOf : [])
+    toSave.set(category_id, Number(plan_annual.toFixed(4)))
+    savePlans.mutate([...toSave].map(([id, amount]) => ({ budget_year: year, category_id: id, plan_annual: amount })), {
+      onSuccess: () => links.linked.has(category_id) && setOverrideFlag(category_id, true),
+    })
   }
   const isBonus = (name: string) => name.startsWith('Bonus')
   const bonusMonth = (name: string) =>
@@ -146,7 +159,9 @@ export function Budget() {
 
   const rows = cats.map((c) => {
     const perMonth = actuals.get(c.id) ?? new Map()
-    const planAnnual = money(planOf.get(c.id) ?? 0)
+    const line = lines.get(c.id)
+    const planAnnual = money(line?.plan_annual ?? 0)
+    const schedule = line?.monthly
     const cells = categoryOutlook({
       kind: c.kind,
       planAnnual,
@@ -157,14 +172,17 @@ export function Budget() {
       settings,
       overrides: Object.fromEntries(months.flatMap((m) => (typedForecasts[`${c.id}|${m}`] === undefined ? [] : [[m, typedForecasts[`${c.id}|${m}`]!]]))),
       payMonth: bonusMonth(c.name),
+      ...(schedule ? { schedule } : {}),
     })
     const ytdActual = sum(done.map((m) => cells.get(m)?.value))
     const soFar = money(current ? (perMonth.get(current) ?? 0) : 0)
     const outlook = sum(months.map((m) => cells.get(m)?.value))
     // A bonus is paid in one month, so it has no meaningful "so far" budget.
     // Months with nothing recorded are left out, so a gap in the records does not read as an underspend.
-    const ytdBudget = isBonus(c.name) ? null : planAnnual.times(dataMonths.length).div(12)
-    return { c, perMonth, cells, planAnnual, ytdActual, soFar, ytdBudget, outlook }
+    const ytdBudget = schedule ? sum(dataMonths.map((m) => schedule.get(m))) : isBonus(c.name) ? null : planAnnual.times(dataMonths.length).div(12)
+    const manualPlan = !schedule
+    const reset = line?.linked && manualPlan ? () => setOverrideFlag(c.id, false) : undefined
+    return { c, perMonth, cells, planAnnual, ytdActual, soFar, ytdBudget, outlook, manualPlan, reset }
   })
 
   const totals = (kind: 'income' | 'expense') => {
@@ -351,7 +369,7 @@ export function Budget() {
         {showForecast && <span className="rounded border border-slate-200 bg-sky-50 px-2 py-0.5 italic">Forecast</span>}
         <span className="rounded border border-slate-200 bg-amber-50 px-2 py-0.5">{showForecast ? 'In progress: so far, of the month’s forecast' : 'In progress: so far'}</span>
         <span>
-          Black figures are automatic; <span className="font-semibold text-blue-700">blue</span> ones are typed by hand.
+          Black figures are automatic (pay from Income &amp; tax, loan repayments from the loan settings); <span className="font-semibold text-blue-700">blue</span> ones are typed by hand.
         </span>
         <span>
           Click any figure to change it, including the budget. Transfers and uncategorised transactions do not count; <a className="underline" href="/transactions">categorise them</a>.
@@ -385,14 +403,14 @@ export function Budget() {
               </tr>
             </thead>
             <tbody className="tabular-nums">
-              {s.rows.map(({ c, perMonth, cells, planAnnual, ytdActual, ytdBudget, outlook }) => (
+              {s.rows.map(({ c, perMonth, cells, planAnnual, ytdActual, ytdBudget, outlook, manualPlan, reset }) => (
                 <tr key={c.id} className="border-t border-slate-100">
                   <td className="py-1 pr-1">{c.name}</td>
                   <td className="py-1 pr-1 text-right">
                     {isBonus(c.name) ? (
                       '—'
                     ) : (
-                      <PlanCell label={`${c.name} monthly budget`} value={planAnnual.div(12).toNumber()} disabled={savePlans.isPending} onSave={(v) => savePlan(c.id, v * 12)} />
+                      <PlanCell manual={manualPlan} onReset={reset} label={`${c.name} monthly budget`} value={planAnnual.div(12).toNumber()} disabled={savePlans.isPending} onSave={(v) => savePlan(c.id, v * 12)} />
                     )}
                   </td>
                   {shownMonths.map((m) => {
@@ -426,7 +444,7 @@ export function Budget() {
                     </td>
                   )}
                   <td className="py-1 pl-1 text-right">
-                    <PlanCell label={`${c.name} yearly budget`} value={planAnnual.toNumber()} disabled={savePlans.isPending} onSave={(v) => savePlan(c.id, v)} />
+                    <PlanCell manual={manualPlan} onReset={reset} label={`${c.name} yearly budget`} value={planAnnual.toNumber()} disabled={savePlans.isPending} onSave={(v) => savePlan(c.id, v)} />
                   </td>
                 </tr>
               ))}

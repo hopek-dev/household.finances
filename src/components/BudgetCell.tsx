@@ -100,8 +100,23 @@ export function BudgetCell({
   )
 }
 
-/** A budget figure, typed by hand (so blue): click to change it. */
-export function PlanCell({ label, value, disabled, onSave }: { label: string; value: number; disabled: boolean; onSave: (v: number) => void }) {
+/** A budget figure: blue when typed by hand, black when linked from another page. Click to type over it. */
+export function PlanCell({
+  label,
+  value,
+  disabled,
+  manual,
+  onSave,
+  onReset,
+}: {
+  label: string
+  value: number
+  disabled: boolean
+  manual: boolean
+  onSave: (v: number) => void
+  /** Goes back to the linked figure. */
+  onReset?: (() => void) | undefined
+}) {
   const [text, setText] = useState<string | null>(null)
   const shown = Math.round(value * 100) / 100
 
@@ -110,9 +125,9 @@ export function PlanCell({ label, value, disabled, onSave }: { label: string; va
       <button
         type="button"
         aria-label={`${label}: edit`}
-        title="Budget (typed by hand)"
+        title={manual ? 'Budget typed by hand' : 'Budget worked out from the Income & tax page or the loan settings'}
         disabled={disabled}
-        className="w-full rounded px-0.5 py-0.5 text-right text-blue-700 hover:ring-1 hover:ring-slate-400"
+        className={`w-full rounded px-0.5 py-0.5 text-right hover:ring-1 hover:ring-slate-400 ${manual ? 'text-blue-700' : 'text-slate-900'}`}
         onClick={() => setText(String(shown))}
       >
         <Whole value={value} />
@@ -125,18 +140,33 @@ export function PlanCell({ label, value, disabled, onSave }: { label: string; va
     setText(null)
   }
   return (
-    <input
-      aria-label={label}
-      autoFocus
-      inputMode="decimal"
-      className="h-6 w-16 rounded border border-slate-400 px-0.5 text-right text-[11px]"
-      value={text}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') commit()
-        if (e.key === 'Escape') setText(null)
-      }}
-    />
+    <span className="flex flex-col items-end gap-1">
+      <input
+        aria-label={label}
+        autoFocus
+        inputMode="decimal"
+        className="h-6 w-16 rounded border border-slate-400 px-0.5 text-right text-[11px]"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') commit()
+          if (e.key === 'Escape') setText(null)
+        }}
+      />
+      {onReset && (
+        <Button
+          size="sm"
+          variant="ghost"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            onReset()
+            setText(null)
+          }}
+        >
+          Reset
+        </Button>
+      )}
+    </span>
   )
 }

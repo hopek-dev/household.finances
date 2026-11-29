@@ -100,6 +100,10 @@ The page has clickable tabs (the tab is kept in the address, e.g. `/student-loan
 
 **Tax years.** The Income & Tax page lists each tax year's thresholds and rates, lets you change them and adds a year by copying the one before. Nothing is fetched automatically; the page warns when the current tax year has no figures.
 
+**Linked budget lines.** Salary and bonus budgets are take-home pay from Income & Tax; Student Loan Repayment is Hope's monthly payment plus the lumps (and Vanessa's payments once she has a start date). They show in black; type over one to override it (blue) and Reset to relink. The mortgage payment used by the Wealth model is the budget's Mortgage line.
+
+**Accounts.** Name, owner, type and provider are editable on the Accounts page (Mortgage and the two student loan accounts keep their name and type). Trading 212 accounts are valued only from the API: typed or imported balances for them are ignored.
+
 **Entered once.** Hope's student loan balance comes from the loan ledger everywhere (upload statements to change it); Vanessa's from her Accounts balance. A planned asset sale is worth its account's current value: tick it in Settings. Pension values are the Accounts balances.
 
 ### Student loan statements (CSV upload)

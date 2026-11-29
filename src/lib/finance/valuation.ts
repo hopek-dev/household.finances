@@ -67,6 +67,9 @@ export interface AccountRow {
   type: AccountType
   currency: string
   is_active: boolean
+  /** Where its balance comes from: 'trading212' accounts are valued only from the API. */
+  source?: string
+  provider?: string | null
 }
 
 export interface ValuedAccount {

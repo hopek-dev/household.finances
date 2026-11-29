@@ -76,3 +76,17 @@ export function EditableDate({ label, value, onSave }: { label: string; value: s
     </span>
   )
 }
+
+/** Text the user can edit in place; saves on Enter or on leaving the box. */
+export function EditableText({ label, value, onSave, className = 'w-40' }: { label: string; value: string; onSave: (v: string) => void; className?: string }) {
+  const [text, setText] = useState(value)
+  const [base, setBase] = useState(value)
+  if (base !== value) {
+    setBase(value)
+    setText(value)
+  }
+  const commit = () => {
+    if (text.trim() !== value) onSave(text.trim())
+  }
+  return <Input aria-label={label} className={`h-8 ${className}`} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} />
+}

@@ -3,7 +3,7 @@ import { format } from 'date-fns'
 import { supabase } from '@/lib/supabase/client'
 import type { Database, Json } from '@/types/database'
 import { storedKey } from '@/lib/loan-statement'
-import { categorise, currentRates, type AccountRow, type RateRow, type RuleRow, type SnapshotRow, valueAccounts, valuePlannedSales, withLedgerBalances } from '@/lib/finance'
+import { categorise, currentRates, type AccountRow, type RateRow, type RuleRow, type SnapshotRow, valueAccounts, valuePlannedSales, withLedgerBalances, apiOnlyBalances, currentAssumptions, linkedBudget, parseBudgetOverrides, type MonthlyAmounts } from '@/lib/finance'
 
 type Tables = Database['public']['Tables']
 export type AccountInsert = Tables['accounts']['Insert']
@@ -26,7 +26,7 @@ const useTypedSnapshots = () =>
   useQuery({
     queryKey: ['snapshots'],
     queryFn: async () =>
-      unwrap(await supabase.from('balance_snapshots').select('account_id, as_of_date, native_value').order('as_of_date', { ascending: false })) as SnapshotRow[],
+      unwrap(await supabase.from('balance_snapshots').select('account_id, as_of_date, native_value, source').order('as_of_date', { ascending: false })) as SnapshotRow[],
   })
 
 /**
@@ -37,13 +37,14 @@ export function useSnapshots() {
   const typed = useTypedSnapshots()
   const loans = useLoans()
   const txns = useLoanTransactions()
-  const ready = typed.data && loans.data && txns.data
-  const derived = ready ? withLedgerBalances(typed.data!, loans.data!, txns.data!) : null
+  const accounts = useAccounts()
+  const ready = typed.data && loans.data && txns.data && accounts.data
+  const derived = ready ? withLedgerBalances(apiOnlyBalances(typed.data!, accounts.data!), loans.data!, txns.data!) : null
   return {
     data: derived?.snapshots,
     fromLedger: derived?.fromLedger ?? new Set<string>(),
-    isLoading: typed.isLoading || loans.isLoading || txns.isLoading,
-    error: typed.error ?? loans.error ?? txns.error,
+    isLoading: typed.isLoading || loans.isLoading || txns.isLoading || accounts.isLoading,
+    error: typed.error ?? loans.error ?? txns.error ?? accounts.error,
   }
 }
 
@@ -563,7 +564,7 @@ export const useBudgetPlanLines = (year: number) =>
     queryFn: async () => {
       const [plans, cats] = await Promise.all([budgetPlanFor(year), supabase.from('categories').select('id, kind')])
       const kind = new Map(unwrap(cats).map((c) => [c.id, c.kind]))
-      return plans.map((p) => ({ kind: (kind.get(p.category_id) ?? 'expense') as 'income' | 'expense', plan_annual: p.plan_annual }))
+      return plans.map((p) => ({ category_id: p.category_id, kind: (kind.get(p.category_id) ?? 'expense') as 'income' | 'expense', plan_annual: p.plan_annual }))
     },
   })
 
@@ -693,3 +694,36 @@ export const useImportStatement = () => {
     onSuccess: () => Promise.all(['statement-imports', 'transactions', 'budget-transactions', 'snapshots', 'accounts'].map((k) => qc.invalidateQueries({ queryKey: [k] }))),
   })
 }
+
+/** The budget lines of a year that are worked out from other pages, and which of them were typed over. */
+export function useBudgetLinks(year: number) {
+  const categories = useCategories()
+  const income = useIncomeSources()
+  const taxYears = useTaxYears()
+  const assumptionRows = useAssumptionRows()
+  const queries = [categories, income, taxYears, assumptionRows]
+  const ready = queries.every((q) => q.data)
+  const assumptions = currentAssumptions(assumptionRows.data ?? [], today())
+  return {
+    linked: ready ? linkedBudget({ year, categories: categories.data!, income: income.data!, taxYears: taxYears.data!, assumptions }) : new Map<string, MonthlyAmounts>(),
+    overrides: parseBudgetOverrides(assumptions.get('budget_overrides')),
+    categories: categories.data ?? [],
+    isLoading: queries.some((q) => q.isLoading),
+    error: queries.find((q) => q.error)?.error ?? null,
+  }
+}
+
+export interface AccountEdit {
+  id: string
+  name?: string
+  owner?: 'Hope' | 'Vanessa' | 'Joint'
+  type?: 'cash' | 'stocks_shares' | 'pension' | 'property' | 'other_property' | 'liability'
+  provider?: string | null
+}
+
+/** Edits an account. A pension's owner follows its account's, so it is only changed here. */
+export const useUpdateAccount = () =>
+  useInvalidating<AccountEdit>(['accounts', 'pensions'], async ({ id, ...v }) => {
+    unwrap(await supabase.from('accounts').update(v).eq('id', id).select('id'))
+    if (v.owner === 'Hope' || v.owner === 'Vanessa') unwrap(await supabase.from('pension_pots').update({ owner: v.owner }).eq('account_id', id).select('id'))
+  })

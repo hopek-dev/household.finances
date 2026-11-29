@@ -7,7 +7,8 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ErrorNote, Field, Select } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { today, useAccounts, useAddAccount, useAssumptions, useRates, useRecordBalance, useSetAccountActive, useSnapshots } from '@/lib/data'
+import { EditableText } from '@/components/ui/editable'
+import { today, useAccounts, useAddAccount, useAssumptions, useRates, useRecordBalance, usePensionPots, useSetAccountActive, useSnapshots, useUpdateAccount } from '@/lib/data'
 import { isStale, valueAccounts, type ValuedAccount } from '@/lib/finance'
 
 import { Money } from '@/components/ui/money'
@@ -93,22 +94,53 @@ function AddAccount({ onDone, knownCurrencies }: { onDone: () => void; knownCurr
   )
 }
 
-function Row({ v, stale, fromLedger }: { v: ValuedAccount; stale: boolean; fromLedger: boolean }) {
+function Row({ v, stale, fromLedger, potProvider }: { v: ValuedAccount; stale: boolean; fromLedger: boolean; potProvider: string | null }) {
   const [value, setValue] = useState('')
   const record = useRecordBalance()
   const setActive = useSetAccountActive()
   const a = v.account
+  const edit = useUpdateAccount()
+  // Parts of the app look these up by name.
+  const fixed = ['Mortgage', 'Hope Student Loan', 'Vanessa Student Loan'].includes(a.name)
   const parsed = Number(value)
   const valid = value.trim() !== '' && Number.isFinite(parsed)
   return (
     <tr className={`border-t border-slate-100 ${a.is_active ? '' : 'text-slate-400'}`}>
-      <td className="py-2 pr-2">{a.name}</td>
-      <td className="py-2 pr-2">{a.owner}</td>
-      <td className="py-2 pr-2">{typeLabels[a.type]}</td>
+      <td className="py-2 pr-2">
+        {fixed ? (
+          <span title="The app finds this account by its name, so it cannot be renamed or retyped">{a.name}</span>
+        ) : (
+          <EditableText label={`Name of ${a.name}`} value={a.name} className="w-44 text-xs" onSave={(v) => v !== '' && edit.mutate({ id: a.id, name: v })} />
+        )}
+      </td>
+      <td className="py-2 pr-2">
+        <Select aria-label={`Owner of ${a.name}`} className="w-24 text-xs" value={a.owner} disabled={edit.isPending} onChange={(e) => edit.mutate({ id: a.id, owner: e.target.value as 'Hope' })}>
+          {['Hope', 'Vanessa', 'Joint'].map((o) => (
+            <option key={o}>{o}</option>
+          ))}
+        </Select>
+      </td>
+      <td className="py-2 pr-2">
+        {fixed || fromLedger || a.source === 'trading212' ? (
+          typeLabels[a.type]
+        ) : (
+          <Select aria-label={`Type of ${a.name}`} className="w-32 text-xs" value={a.type} disabled={edit.isPending} onChange={(e) => edit.mutate({ id: a.id, type: e.target.value as 'cash' })}>
+            {Object.entries(typeLabels).map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </Select>
+        )}
+      </td>
+      <td className="py-2 pr-2">
+        <EditableText label={`Provider of ${a.name}`} value={a.provider ?? potProvider ?? ''} className="w-24 text-xs" onSave={(v) => edit.mutate({ id: a.id, provider: v === '' ? null : v })} />
+        <ErrorNote error={edit.error} />
+      </td>
       <td className="py-2 pr-2 text-right tabular-nums">{v.native ? <Money value={v.native} currency={a.currency} /> : '—'}</td>
       <td className="py-2 pr-2 text-right tabular-nums">{v.gbp ? <Money value={v.gbp} /> : '—'}</td>
       <td className="py-2 pr-2">
-        {v.asOf ?? 'never'}
+        <span className="whitespace-nowrap">{v.asOf ?? 'never'}</span>
         {a.is_active && stale && <span className="ml-1 rounded bg-amber-100 px-1 text-xs text-amber-900">stale</span>}
       </td>
       <td className="py-2">
@@ -117,7 +149,12 @@ function Row({ v, stale, fromLedger }: { v: ValuedAccount; stale: boolean; fromL
             From the loan ledger: <Link className="underline" to="/student-loans?tab=upload">upload statements</Link>
           </span>
         )}
-        {a.is_active && !fromLedger && (
+        {a.source === 'trading212' && (
+          <span className="text-xs text-slate-600">
+            From the Trading 212 API only: <Link className="underline" to="/investments">{v.native ? 'sync' : 'connect and sync'}</Link>
+          </span>
+        )}
+        {a.is_active && !fromLedger && a.source !== 'trading212' && (
           <form
             className="flex gap-1"
             onSubmit={(e) => {
@@ -128,7 +165,7 @@ function Row({ v, stale, fromLedger }: { v: ValuedAccount; stale: boolean; fromL
           >
             <Input
               aria-label={`New balance for ${a.name}`}
-              className="h-8 w-32"
+              className="h-8 w-24 text-xs"
               inputMode="decimal"
               placeholder={`New ${a.currency}`}
               value={value}
@@ -154,6 +191,7 @@ export function Accounts() {
   const [adding, setAdding] = useState(false)
   const accounts = useAccounts()
   const snapshots = useSnapshots()
+  const pots = usePensionPots()
   const { rates, isLoading: ratesLoading, error: ratesError } = useRates()
   const assumptions = useAssumptions()
 
@@ -187,12 +225,13 @@ export function Accounts() {
         {valued.length === 0 ? (
           <p className="text-slate-600">No accounts yet.</p>
         ) : (
-          <table className="w-full min-w-[56rem] text-sm">
+          <table className="w-full min-w-[56rem] text-xs">
             <thead>
               <tr className="text-left text-slate-600">
                 <th className="py-1 pr-2">Account</th>
                 <th className="py-1 pr-2">Owner</th>
                 <th className="py-1 pr-2">Type</th>
+                <th className="py-1 pr-2">Provider</th>
                 <th className="py-1 pr-2 text-right">Balance</th>
                 <th className="py-1 pr-2 text-right">GBP</th>
                 <th className="py-1 pr-2">As of</th>
@@ -202,7 +241,7 @@ export function Accounts() {
             </thead>
             <tbody>
               {valued.map((v) => (
-                <Row key={v.account.id} v={v} stale={isStale(v.asOf, today(), threshold)} fromLedger={snapshots.fromLedger.has(v.account.id)} />
+                <Row key={v.account.id} v={v} stale={isStale(v.asOf, today(), threshold)} fromLedger={snapshots.fromLedger.has(v.account.id)} potProvider={pots.data?.find((p) => p.account_id === v.account.id)?.provider ?? null} />
               ))}
             </tbody>
           </table>
