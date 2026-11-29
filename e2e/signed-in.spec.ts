@@ -245,6 +245,58 @@ test('student loans what-if: a one-off payment in June 2027, pausing payments, v
   await expect(page.getByRole('table', { name: 'Savings from a one-off payment' }).getByText(/sooner|same end date/).first()).toBeVisible()
 })
 
+test("Vanessa's repayments start on a date you set, independent of Hope's loans", async ({ page }) => {
+  await signIn(page)
+  const status = page.getByText(/Payments are assumed to start in|No start date is set: no payments are assumed/)
+  const clear = async () => {
+    await page.goto('/settings')
+    await expect(status).toBeVisible()
+    const button = page.getByRole('button', { name: 'Not decided yet' })
+    if (await button.isEnabled()) {
+      await button.click()
+      await expect(page.getByText('No start date is set: no payments are assumed.')).toBeVisible()
+    }
+  }
+
+  try {
+    await clear() // start from "not decided yet"
+    await page.goto('/student-loans')
+    await expect(page.getByText('Start date not set')).toBeVisible()
+    await expect(page.getByText(/No start date is set yet, so none are assumed/)).toBeVisible()
+
+    // Decide a start: payments are triggered from that month, whatever Hope is doing.
+    await page.goto('/settings')
+    await page.getByLabel('Vanessa starts paying from').fill('2028-03')
+    await page.getByRole('button', { name: 'Save start date' }).click()
+    await expect(page.getByText('Payments are assumed to start in 2028-03.')).toBeVisible()
+
+    await page.goto('/student-loans')
+    await expect(page.getByText('paying from 2028-03')).toBeVisible()
+    await expect(page.getByText(/Her payments begin in 2028-03/)).toBeVisible()
+    await expect(page.getByText(/^Cleared \d{4}-\d{2}$/)).toBeVisible()
+
+    // The what-if tab starts from it and can try another date, or none, without saving anything.
+    await page.getByRole('tab', { name: 'What-if' }).click()
+    await expect(page.getByText(/Vanessa starts paying \(now: 2028-03\)/)).toBeVisible()
+    await page.getByLabel('Vanessa start mode').selectOption('month')
+    await page.getByLabel('Vanessa start month').fill('2027-06')
+    const result = page.getByRole('table', { name: /compared with the what-if/ })
+    const starts = result.getByRole('row', { name: /Vanessa starts paying/ })
+    await expect(starts).toContainText('2028-03')
+    await expect(starts).toContainText('2027-06')
+    await page.getByLabel('Vanessa start mode').selectOption('none')
+    await expect(starts).toContainText('not decided yet')
+    await expect(result.getByRole('row', { name: /Vanessa.s loan cleared/ })).toContainText('not paying yet')
+
+    // The schedule tab explains the same thing.
+    await page.getByRole('tab', { name: 'Repayment schedule' }).click()
+    await page.getByLabel('Projection for').selectOption('vanessa')
+    await expect(page.getByText(/Vanessa's payments begin in 2028-03, a date you set/)).toBeVisible()
+  } finally {
+    await clear() // leave the shared test data as it was found
+  }
+})
+
 test('wealth model: projects, takes what-ifs and saves a scenario', async ({ page }) => {
   await signIn(page)
   await page.getByRole('link', { name: 'Wealth Model' }).click()
@@ -269,16 +321,19 @@ test('settings and the GBPUSD tool', async ({ page }) => {
   await page.getByRole('link', { name: 'Settings' }).click()
   await expect(page.getByRole('heading', { name: 'Assumptions' })).toBeVisible()
   await expect(page.getByText('hope@example.test')).toBeVisible()
-  // Change an assumption and put it back (3.5 is never the stored value); each save updates today's dated value.
+  // Change an assumption to something different from what is stored, then put the original back. Each save updates
+  // today's dated value, so the test must not assume what the stored value is.
   const inflation = page.getByLabel('Inflation', { exact: true })
-  await inflation.fill('3.5')
-  await page.getByRole('button', { name: 'Save' }).first().click()
-  await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0) // saved and reloaded
-  await expect(page.getByLabel('Inflation', { exact: true })).toHaveValue('3.5')
-  await page.getByLabel('Inflation', { exact: true }).fill('2')
-  await page.getByRole('button', { name: 'Save' }).first().click()
-  await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0)
-  await expect(page.getByLabel('Inflation', { exact: true })).toHaveValue('2')
+  const original = await inflation.inputValue()
+  const changed = original === '3.5' ? '4.5' : '3.5'
+  await inflation.fill(changed)
+  await page.getByRole('button', { name: 'Save', exact: true }).first().click()
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0) // saved and reloaded
+  await expect(page.getByLabel('Inflation', { exact: true })).toHaveValue(changed)
+  await page.getByLabel('Inflation', { exact: true }).fill(original)
+  await page.getByRole('button', { name: 'Save', exact: true }).first().click()
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0)
+  await expect(page.getByLabel('Inflation', { exact: true })).toHaveValue(original)
 
   await page.getByRole('link', { name: 'FX' }).click()
   await expect(page.getByRole('heading', { name: 'GBPUSD forward conversion' })).toBeVisible()

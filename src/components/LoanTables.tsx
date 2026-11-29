@@ -229,7 +229,7 @@ function Monthly({ loans, txns }: { loans: TableLoan[]; txns: TableTxn[] }) {
 }
 
 /** The projected repayment schedule from the model: Hope's two loans together, and Vanessa's. */
-function Projection({ hope, vanessa, start }: { hope: HopeLoanResult; vanessa: VanessaLoanResult | null; start: string }) {
+function Projection({ hope, vanessa, start, vanessaStartMonth }: { hope: HopeLoanResult; vanessa: VanessaLoanResult | null; start: string; vanessaStartMonth: number | null }) {
   const [who, setWho] = useState<'hope' | 'vanessa'>('hope')
   const [all, setAll] = useState(false)
   const hopeRows = hope.months.slice(0, hope.monthsToPayoff)
@@ -247,7 +247,9 @@ function Projection({ hope, vanessa, start }: { hope: HopeLoanResult; vanessa: V
             Vanessa
           </option>
         </Select>
-        <span className="text-slate-600">{total} months to clear, starting {start}.</span>
+        <span className="text-slate-600">
+          {who === 'vanessa' && !vanessaStartMonth ? `No payments assumed yet; showing ${total} months of interest adding to her balance, starting ${start}.` : `${total} months to clear, starting ${start}.`}
+        </span>
       </div>
       <div className="overflow-x-auto">
         {who === 'hope' ? (
@@ -310,7 +312,7 @@ function Projection({ hope, vanessa, start }: { hope: HopeLoanResult; vanessa: V
         </Button>
       )}
       <p className="mt-2 text-xs text-slate-500">
-        In pounds, from the model (rate, payments and lump sums in Settings). {who === 'vanessa' ? 'Vanessa pays only once Hope’s loan is cleared; until then a negative principal means her interest is being added to her balance.' : 'Hope’s two loans share the monthly payment pro rata and the May lump falls in the months shown.'}
+        In pounds, from the model (rate, payments and lump sums in Settings). {who === 'vanessa' ? (vanessaStartMonth ? `Vanessa's payments begin in ${scheduleMonthLabel(start, vanessaStartMonth)}, a date you set, whatever Hope is doing. Before then a negative principal means her interest is being added to her balance.` : 'No start date is set for Vanessa yet, so no payments are assumed and her interest is added to her balance (a negative principal). Set one in Settings.') : 'Hope’s two loans share the monthly payment pro rata and the May lump falls in the months shown.'}
       </p>
     </>
   )
@@ -325,5 +327,5 @@ const panel = (title: string, children: ReactNode) => (
 
 export const LoanLedger = ({ loans, txns }: { loans: TableLoan[]; txns: TableTxn[] }) => panel('Ledger', <Ledger loans={loans} txns={txns} />)
 export const LoanMonthly = ({ loans, txns }: { loans: TableLoan[]; txns: TableTxn[] }) => panel('Monthly summary', <Monthly loans={loans} txns={txns} />)
-export const LoanSchedule = ({ hope, vanessa, start }: { hope: HopeLoanResult; vanessa: VanessaLoanResult | null; start: string }) =>
-  panel('Repayment schedule', <Projection hope={hope} vanessa={vanessa} start={start} />)
+export const LoanSchedule = ({ hope, vanessa, start, vanessaStartMonth }: { hope: HopeLoanResult; vanessa: VanessaLoanResult | null; start: string; vanessaStartMonth: number | null }) =>
+  panel('Repayment schedule', <Projection hope={hope} vanessa={vanessa} start={start} vanessaStartMonth={vanessaStartMonth} />)

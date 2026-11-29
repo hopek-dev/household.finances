@@ -1,5 +1,5 @@
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ErrorNote } from '@/components/ui/field'
@@ -83,7 +83,7 @@ function computeLoanView({ loanList, allTxns, accounts, snapshots, rates, assump
   const vAccount = valueAccounts(accounts, snapshots, rates).find((v) => v.account.name === 'Vanessa Student Loan')
   const vanessaGbp = vAccount?.gbp ?? null
   const plan = loanPlan({ hopeLoan1Gbp: l1.balanceGbp, hopeLoan2Gbp: l2.balanceGbp, vanessaGbp, assumptions: a, sales, today: today() })
-  const { start, firstLumpMonth, scenario, monthlyPayment, annualLump, hope, vanessa } = plan
+  const { start, firstLumpMonth, scenario, monthlyPayment, annualLump, hope, vanessa, vanessaStartMonth } = plan
   const hopeTotalGbp = l1.balanceGbp.plus(l2.balanceGbp)
   const vanessaClearedAt = vanessa ? vanessa.months.findIndex((m) => m.closing.isZero()) + 1 : 0
 
@@ -103,7 +103,7 @@ function computeLoanView({ loanList, allTxns, accounts, snapshots, rates, assump
   }))
   // Inputs the what-if tab re-runs the plan from
   const whatIfBase: PlanBase = { loan1Usd: l1.balanceUsd, loan2Usd: l2.balanceUsd, usdRate: usd.rate, vanessaGbp, assumptions: a, sales, today: today() }
-  return { a, asOf, perLoan, l1, l2, suggested, modelRate, start, firstLumpMonth, scenario, monthlyPayment, annualLump, hope, hopeTotalGbp, vanessa, vanessaClearedAt, scenarios, chart, whatIfBase }
+  return { a, asOf, perLoan, l1, l2, suggested, modelRate, start, firstLumpMonth, scenario, monthlyPayment, annualLump, hope, hopeTotalGbp, vanessa, vanessaStartMonth, vanessaClearedAt, scenarios, chart, whatIfBase }
 }
 
 function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
@@ -183,7 +183,7 @@ export function StudentLoans() {
       </div>
     )
   }
-  const { a, perLoan, l1, l2, suggested, modelRate, start, firstLumpMonth, scenario, monthlyPayment, annualLump, hope, hopeTotalGbp, vanessa, vanessaClearedAt, scenarios, chart, whatIfBase } = view
+  const { a, perLoan, l1, l2, suggested, modelRate, start, firstLumpMonth, scenario, monthlyPayment, annualLump, hope, hopeTotalGbp, vanessa, vanessaStartMonth, vanessaClearedAt, scenarios, chart, whatIfBase } = view
 
   return (
     <div className="flex flex-col gap-4">
@@ -197,9 +197,9 @@ export function StudentLoans() {
                 <Stat label="Hope: cleared" value={scheduleMonthLabel(start, hope.monthsToPayoff)} sub={`${hope.monthsToPayoff} months from ${start}`} />
                 <Stat label="Hope: interest to clear" value={formatGBP(hope.totalInterest)} />
                 <Stat
-                  label="Vanessa: cleared"
-                  value={vanessa ? (vanessaClearedAt > 0 ? scheduleMonthLabel(start, vanessaClearedAt) : 'not within 20 years') : 'no balance'}
-                  sub={vanessa ? `balance ${formatGBP(vanessa.yearEndBalances[0] ?? 0)}` : undefined}
+                  label="Vanessa: repayments"
+                  value={!vanessa ? 'no balance' : !vanessaStartMonth ? 'Start date not set' : vanessaClearedAt > 0 ? `Cleared ${scheduleMonthLabel(start, vanessaClearedAt)}` : 'Not cleared in 20 years'}
+                  sub={!vanessa ? undefined : vanessaStartMonth ? `paying from ${scheduleMonthLabel(start, vanessaStartMonth)}` : 'interest adds to her balance until a start is set'}
                 />
               </div>
 
@@ -249,7 +249,14 @@ export function StudentLoans() {
                       Hope pays <strong>{formatGBP(monthlyPayment)}</strong> a month, shared across the two loans by balance, plus a <strong>{formatGBP(annualLump)}</strong> lump each May
                       {scenario === 'debt_paydown' ? ', and planned asset sales go to the loan' : ''}.
                     </li>
-                    <li>Vanessa pays only once Hope&apos;s loans are cleared; until then her interest is added to her balance.</li>
+                    <li>
+                      Vanessa pays {formatGBP(numAssumption(a, 'vanessa_loan_monthly_payment'))} a month from a start date you decide, whatever Hope is doing.{' '}
+                      {vanessaStartMonth ? `Her payments begin in ${scheduleMonthLabel(start, vanessaStartMonth)}.` : 'No start date is set yet, so none are assumed and her interest is added to her balance.'}{' '}
+                      <Link className="underline" to="/settings">
+                        Set the start date in Settings
+                      </Link>
+                      .
+                    </li>
                     <li>
                       Schedules start in {start}, so the first May lump falls in month {firstLumpMonth}. Interest accrues daily on a 30.4-day month.
                     </li>
@@ -320,7 +327,7 @@ export function StudentLoans() {
           )}
           {tab === 'ledger' && <LoanLedger loans={tableLoans} txns={allTxns} />}
           {tab === 'monthly' && <LoanMonthly loans={tableLoans} txns={allTxns} />}
-          {tab === 'schedule' && <LoanSchedule hope={hope} vanessa={vanessa} start={start} />}
+          {tab === 'schedule' && <LoanSchedule hope={hope} vanessa={vanessa} start={start} vanessaStartMonth={vanessaStartMonth} />}
           {tab === 'whatif' && <LoanWhatIf base={whatIfBase} start={start} currentMonthly={monthlyPayment.toNumber()} currentLump={annualLump.toNumber()} />}
           {tab === 'upload' && upload}
         </TabPanel>

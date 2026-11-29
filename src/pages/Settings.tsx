@@ -1,6 +1,9 @@
+import { useState } from 'react'
+import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { EditableNumber } from '@/components/ui/editable'
-import { ErrorNote, Select } from '@/components/ui/field'
+import { ErrorNote, Field, Select } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
 import { today, useAllowedEmails, useAssumptionRows, usePlannedSales, useSetAssumption, useUpdateSale } from '@/lib/data'
 import { currentAssumptions } from '@/lib/finance'
 import { formatGBP } from '@/lib/money'
@@ -33,6 +36,44 @@ const labels: Record<string, string> = {
   stale_balance_days: 'Flag balances older than (days)',
 }
 
+/** When Vanessa's loan repayments begin. Undecided means no payments are assumed; once set, they are triggered on that month. */
+function VanessaStart({ current }: { current: string }) {
+  const set = useSetAssumption()
+  const [month, setMonth] = useState(current)
+  const valid = /^\d{4}-(0[1-9]|1[0-2])$/.test(month)
+  return (
+    <Card>
+      <h2 className="mb-1 font-semibold">Vanessa&apos;s loan repayments</h2>
+      <p className="mb-3 text-sm text-slate-600">
+        The month her payments begin, whatever Hope&apos;s loans are doing. Until you set one, no payments are assumed and her interest is added to her balance. Once set, repayments start in that
+        month, so you can pick the date as soon as it is decided.
+      </p>
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="Starts paying from">
+          <Input aria-label="Vanessa starts paying from" type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
+        </Field>
+        <Button disabled={!valid || month === current || set.isPending} onClick={() => set.mutate({ key: 'vanessa_loan_start', value_type: 'text', value_text: month, notes: 'Month Vanessa starts repaying her loan' })}>
+          Save start date
+        </Button>
+        <Button
+          variant="outline"
+          disabled={current === '' || set.isPending}
+          onClick={() => {
+            setMonth('')
+            set.mutate({ key: 'vanessa_loan_start', value_type: 'text', value_text: '', notes: 'Not decided yet' })
+          }}
+        >
+          Not decided yet
+        </Button>
+      </div>
+      <p className="mt-2 text-sm" role="status">
+        {current ? `Payments are assumed to start in ${current}.` : 'No start date is set: no payments are assumed.'}
+      </p>
+      <ErrorNote error={set.error} />
+    </Card>
+  )
+}
+
 export function Settings() {
   const rows = useAssumptionRows()
   const sales = usePlannedSales()
@@ -52,7 +93,7 @@ export function Settings() {
     const cur = latest.get(r.key)
     if (!cur || r.effective_from > cur.effective_from) latest.set(r.key, r)
   }
-  const keys = [...latest.keys()].sort((a, b) => (labels[a] ?? a).localeCompare(labels[b] ?? b))
+  const keys = [...latest.keys()].filter((k) => k !== 'vanessa_loan_start').sort((a, b) => (labels[a] ?? a).localeCompare(labels[b] ?? b))
 
   return (
     <div className="flex flex-col gap-4">
@@ -103,6 +144,8 @@ export function Settings() {
           </tbody>
         </table>
       </Card>
+
+      <VanessaStart key={String(now.get('vanessa_loan_start') ?? '')} current={typeof now.get('vanessa_loan_start') === 'string' ? (now.get('vanessa_loan_start') as string) : ''} />
 
       <Card className="overflow-x-auto">
         <h2 className="mb-2 font-semibold">Planned asset sales</h2>

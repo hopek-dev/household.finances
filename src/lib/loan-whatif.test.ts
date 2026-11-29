@@ -68,6 +68,33 @@ describe('parseWhatIf', () => {
   })
 })
 
+describe("Vanessa's start in a what-if", () => {
+  it('reads the three modes and validates the month', () => {
+    expect(parseWhatIf({ ...EMPTY_WHATIF }, START).overrides.vanessaStart).toBeUndefined() // as set in Settings
+    expect(parseWhatIf({ ...EMPTY_WHATIF, vanessaStartMode: 'none' }, START).overrides.vanessaStart).toBeNull()
+    expect(parseWhatIf({ ...EMPTY_WHATIF, vanessaStartMode: 'month', vanessaStart: '2028-03' }, START).overrides.vanessaStart).toBe('2028-03')
+    expect(parseWhatIf({ ...EMPTY_WHATIF, vanessaStartMode: 'month', vanessaStart: '' }, START).errors.join()).toMatch(/Vanessa's start/)
+  })
+
+  it('starting her payments sooner clears her loan and saves interest; none leaves it growing', () => {
+    const none = summarisePlan(buildPlan(base)) // the test assumptions set no start date
+    expect(none.vanessaStart).toBeNull()
+    expect(none.vanessaStatus).toBe('not paying yet')
+    expect(none.vanessaCleared).toBeNull()
+    const early = summarisePlan(buildPlan(base, parseWhatIf({ ...EMPTY_WHATIF, vanessaStartMode: 'month', vanessaStart: '2027-06' }, START)))
+    const late = summarisePlan(buildPlan(base, parseWhatIf({ ...EMPTY_WHATIF, vanessaStartMode: 'month', vanessaStart: '2031-06' }, START)))
+    expect(early.vanessaStart).toBe('2027-06')
+    expect(early.vanessaCleared).not.toBeNull()
+    expect(early.vanessaInterest.toNumber()).toBeLessThan(late.vanessaInterest.toNumber())
+    expect(late.vanessaInterest.toNumber()).toBeLessThan(none.vanessaInterest.toNumber())
+    expect(early.vanessaMonth!).toBeLessThan(late.vanessaMonth!)
+  })
+
+  it('reports no balance when she has no loan', () => {
+    expect(summarisePlan(buildPlan({ ...base, vanessaGbp: null })).vanessaStatus).toBe('no balance')
+  })
+})
+
 describe('scenarios', () => {
   const plain = summarisePlan(buildPlan(base))
 

@@ -55,7 +55,7 @@ describe('Hope loan', () => {
 describe('Vanessa loan', () => {
   const hope = amortiseHopeLoan({ ...hopeInput, months: 240 })
 
-  it('pays from the month Hope is cleared (intended rule)', () => {
+  it("follows the workbook's old rule (pay once Hope is cleared) when given Hope's balances instead of a start month", () => {
     const v = amortiseVanessaLoan({ balance: 14300, annualRate: 0.05, monthlyPayment: 170, hopeClosing: hope.months.map((m) => m.closing) })
     const y = v.yearEndBalances.map((b) => b.toNumber())
     expect(y[4]).toBeCloseTo(17288.8, 2) // grows until Hope is cleared at month 48
@@ -64,7 +64,7 @@ describe('Vanessa loan', () => {
     expect(y[20]).toBe(0) // no gaps in payment, so cleared well inside 20 years
   })
 
-  // The workbook's Vanessa rule reads column F, which rows 120-193 also use for Hope's FX-aware
+  // (Legacy rule, kept only to pin the cached figures.) The workbook's Vanessa rule reads column F, which rows 120-193 also use for Hope's FX-aware
   // view (including a text header, which Excel treats as greater than 0), so Vanessa's payments pause in months 103-151 (workbook-logic.md D13). Pin the cached values.
   const v = amortiseVanessaLoan({ balance: 14300, annualRate: 0.05, monthlyPayment: 170, hopeClosing: workbookColumnF, months: 240 })
 
@@ -152,6 +152,37 @@ describe('lump timing', () => {
     // Earlier lumps are discounted less, so each can be smaller for the same balance.
     expect(early.c.lump.toNumber()).toBeLessThan(std.c.lump.toNumber())
     expect(early.d.monthly.toNumber()).toBeLessThan(std.d.monthly.toNumber())
+  })
+})
+
+describe("Vanessa's loan with a chosen start month", () => {
+  const input = { balance: 14300, annualRate: 0.05, monthlyPayment: 170 }
+
+  it('only accrues interest until the start, then repays from that month', () => {
+    const v = amortiseVanessaLoan({ ...input, startMonth: 7 })
+    for (let i = 0; i < 6; i++) expect(v.months[i]!.principal.toNumber()).toBeLessThan(0) // interest added to the balance
+    expect(v.months[5]!.closing.toNumber()).toBeCloseTo(14300 * (1 + 0.05 / 12) ** 6, 6)
+    expect(v.months[6]!.principal.toNumber()).toBeGreaterThan(0)
+    expect(v.months[7]!.closing.toNumber()).toBeLessThan(v.months[6]!.closing.toNumber())
+  })
+
+  it('never pays when no start is decided', () => {
+    const v = amortiseVanessaLoan({ ...input, startMonth: null })
+    expect(v.monthsPaying).toBe(0)
+    expect(v.months[239]!.closing.toNumber()).toBeCloseTo(14300 * (1 + 0.05 / 12) ** 240, 4)
+  })
+
+  it('starting in month 1 is a plain repayment loan that clears in the expected time', () => {
+    const v = amortiseVanessaLoan({ ...input, startMonth: 1 })
+    const r = 0.05 / 12
+    const expected = Math.ceil(-Math.log(1 - (r * 14300) / 170) / Math.log(1 + r)) // standard annuity term: 104 months
+    expect(v.months.findIndex((m) => m.closing.isZero()) + 1).toBe(expected)
+    expect(v.totalPrincipal.toNumber()).toBeCloseTo(14300, 6) // everything borrowed is repaid, interest paid separately
+  })
+
+  it('a start month takes precedence over the workbook rule', () => {
+    const v = amortiseVanessaLoan({ ...input, startMonth: null, hopeClosing: [0, 0, 0] })
+    expect(v.monthsPaying).toBe(0)
   })
 })
 

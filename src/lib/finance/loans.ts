@@ -164,8 +164,16 @@ export interface VanessaLoanInput {
   balance: MoneyInput
   annualRate: MoneyInput
   monthlyPayment: MoneyInput
-  /** Hope's combined closing balance per month; Vanessa pays only in months it is 0 or less. */
-  hopeClosing: MoneyInput[]
+  /**
+   * Schedule month (1 = first) from which Vanessa pays, whatever Hope is doing. `null` means no start has been
+   * decided yet, so she does not pay and her interest is added to the balance.
+   */
+  startMonth?: number | null
+  /**
+   * The workbook's old rule, kept only to reproduce its cached figures in tests: pay only in months when Hope's
+   * combined closing balance is 0 or less. Used only when `startMonth` is not given.
+   */
+  hopeClosing?: MoneyInput[]
   months?: number
 }
 
@@ -180,7 +188,10 @@ export interface VanessaLoanResult {
   yearEndBalances: Decimal[]
 }
 
-/** Vanessa's GBP loan, 5% accrued monthly, repaid only once Hope's loan is cleared (Student Loan Analysis!S:V). */
+/**
+ * Vanessa's GBP loan, 5% accrued monthly (Student Loan Analysis!S:V). Repayments begin in the month the household
+ * chooses (`startMonth`), independent of Hope's loans; with no start decided she does not pay.
+ */
 export function amortiseVanessaLoan(input: VanessaLoanInput): VanessaLoanResult {
   const horizon = input.months ?? 240
   const monthlyRate = money(input.annualRate).div(12)
@@ -189,8 +200,12 @@ export function amortiseVanessaLoan(input: VanessaLoanInput): VanessaLoanResult 
 
   for (let t = 0; t < horizon; t++) {
     const opening = balance
-    const hope = input.hopeClosing[Math.min(t, input.hopeClosing.length - 1)]
-    const paying = hope !== undefined && money(hope).lte(0)
+    let paying = false
+    if (input.startMonth !== undefined) paying = input.startMonth !== null && t + 1 >= input.startMonth
+    else if (input.hopeClosing) {
+      const hope = input.hopeClosing[Math.min(t, input.hopeClosing.length - 1)]
+      paying = hope !== undefined && money(hope).lte(0)
+    }
     const interest = opening.lte(0) ? money(0) : opening.times(monthlyRate)
     const principal = opening.lte(0) ? money(0) : Decimal.min(opening, (paying ? money(input.monthlyPayment) : money(0)).minus(interest))
     balance = Decimal.max(0, opening.minus(principal))

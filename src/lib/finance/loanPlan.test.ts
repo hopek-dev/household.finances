@@ -12,8 +12,15 @@ const rows = [
   ['loan1_payment_after_sales', 500],
   ['loan2_payment_after_sales', 1000],
 ].map(([key, v]) => ({ key: key as string, value_type: 'amount', value_numeric: v as number, value_text: null, effective_from: '2026-01-01' }))
-const assumptions = (scenario: string) =>
-  currentAssumptions([...rows, { key: 'asset_sale_scenario', value_type: 'text', value_numeric: null, value_text: scenario, effective_from: '2026-01-01' }], '2026-11-28')
+const assumptions = (scenario: string, vanessaStart?: string) =>
+  currentAssumptions(
+    [
+      ...rows,
+      { key: 'asset_sale_scenario', value_type: 'text', value_numeric: null, value_text: scenario, effective_from: '2026-01-01' },
+      ...(vanessaStart !== undefined ? [{ key: 'vanessa_loan_start', value_type: 'text', value_numeric: null, value_text: vanessaStart, effective_from: '2026-01-01' }] : []),
+    ],
+    '2026-11-28',
+  )
 
 const base = { hopeLoan1Gbp: 64936.19 * usd, hopeLoan2Gbp: 66708.86 * usd, vanessaGbp: 14300, sales: [{ proceeds: 26721.6, sale_month: 6 }] }
 
@@ -25,7 +32,10 @@ describe('loanPlan', () => {
     expect(p.scenario).toBe('stocks_shares')
     expect(p.hope.monthsToPayoff).toBe(48)
     expect(p.hope.totalInterest.toNumber()).toBeCloseTo(10405.238, 3)
-    expect(p.vanessa?.months[47]?.principal.toNumber()).toBeGreaterThan(0)
+    // No start date decided for Vanessa yet: she does not pay, and her interest is added to her balance.
+    expect(p.vanessaStartMonth).toBeNull()
+    expect(p.vanessa?.monthsPaying).toBe(0)
+    expect(p.vanessa!.yearEndBalances[1]!.toNumber()).toBeGreaterThan(14300)
   })
 
   it('aligns the lump to May for any start month', () => {
@@ -60,11 +70,45 @@ describe('loanPlan', () => {
     expect(loanPlan({ ...input, paymentSteps: [{ fromMonth: 13, monthly: 3000 }] }).hope.monthsToPayoff).toBeLessThan(plain.hope.monthsToPayoff)
   })
 
-  it('clearing Hope earlier starts Vanessa paying earlier', () => {
-    const input = { ...base, assumptions: assumptions('stocks_shares'), today: '2026-05-20' }
-    const firstPaying = (p: ReturnType<typeof loanPlan>) => p.vanessa!.months.findIndex((m) => m.principal.gt(0))
-    expect(firstPaying(loanPlan({ ...input, hopeMonthly: 3000 }))).toBeLessThan(firstPaying(loanPlan(input)))
-    expect(loanPlan({ ...input, vanessaMonthly: 400 }).vanessa!.months.findIndex((m) => m.closing.isZero())).toBeLessThan(loanPlan(input).vanessa!.months.findIndex((m) => m.closing.isZero()))
+  describe("Vanessa's start date", () => {
+    const input = { ...base, today: '2026-05-20' } // schedule starts June 2026
+
+    it('pays from the month the household decides, whatever Hope is doing', () => {
+      const p = loanPlan({ ...input, assumptions: assumptions('stocks_shares', '2027-06') })
+      expect(p.vanessaStartMonth).toBe(13)
+      expect(p.vanessa!.months[11]!.principal.toNumber()).toBeLessThan(0) // still accruing in May 2027
+      expect(p.vanessa!.months[12]!.principal.toNumber()).toBeGreaterThan(0) // paying from June 2027
+      expect(p.vanessa!.monthsPaying).toBeGreaterThan(0)
+    })
+
+    it('is not affected by when Hope clears', () => {
+      const slow = loanPlan({ ...input, assumptions: assumptions('stocks_shares', '2027-06') })
+      const fast = loanPlan({ ...input, assumptions: assumptions('stocks_shares', '2027-06'), hopeMonthly: 3000 })
+      expect(fast.hope.monthsToPayoff).toBeLessThan(slow.hope.monthsToPayoff)
+      expect(fast.vanessa!.months.map((m) => m.closing.toFixed(6))).toEqual(slow.vanessa!.months.map((m) => m.closing.toFixed(6)))
+    })
+
+    it('an earlier start clears her sooner and costs less interest', () => {
+      const late = loanPlan({ ...input, assumptions: assumptions('stocks_shares', '2029-01') }).vanessa!
+      const early = loanPlan({ ...input, assumptions: assumptions('stocks_shares', '2027-01') }).vanessa!
+      expect(early.totalInterest.toNumber()).toBeLessThan(late.totalInterest.toNumber())
+      const cleared = (v: typeof early) => v.months.findIndex((m) => m.closing.isZero())
+      expect(cleared(early)).toBeGreaterThanOrEqual(0)
+      expect(cleared(early)).toBeLessThan(cleared(late) === -1 ? Infinity : cleared(late))
+    })
+
+    it('treats a blank, invalid or missing start as not decided, and a past month as already due', () => {
+      for (const s of ['', 'soon', '2027-13']) expect(loanPlan({ ...input, assumptions: assumptions('stocks_shares', s) }).vanessaStartMonth).toBeNull()
+      expect(loanPlan({ ...input, assumptions: assumptions('stocks_shares') }).vanessaStartMonth).toBeNull()
+      expect(loanPlan({ ...input, assumptions: assumptions('stocks_shares', '2025-01') }).vanessaStartMonth).toBe(1)
+    })
+
+    it('a what-if can set or cancel the start without touching the assumption', () => {
+      const withAssumption = assumptions('stocks_shares', '2027-06')
+      expect(loanPlan({ ...input, assumptions: withAssumption, vanessaStart: '2026-09' }).vanessaStartMonth).toBe(4)
+      expect(loanPlan({ ...input, assumptions: withAssumption, vanessaStart: null }).vanessaStartMonth).toBeNull()
+      expect(loanPlan({ ...input, assumptions: assumptions('stocks_shares'), vanessaStart: '2027-01' }).vanessaStartMonth).toBe(8)
+    })
   })
 
   it('fails with a readable message when an assumption is missing', () => {

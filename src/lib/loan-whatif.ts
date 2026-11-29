@@ -12,11 +12,14 @@ export interface WhatIfInputs {
   /** Annual rate as a percentage, e.g. 5.2. */
   ratePct: string
   vanessaMonthly: string
+  /** When Vanessa starts paying: as set in Settings, from a chosen month, or not at all yet. */
+  vanessaStartMode: 'settings' | 'month' | 'none'
+  vanessaStart: string
   /** GBP per USD, e.g. 0.74 (changes the pound value of the USD loans). */
   fx: string
 }
 
-export const EMPTY_WHATIF: WhatIfInputs = { oneOffs: [], changes: [], monthly: '', lump: '', ratePct: '', vanessaMonthly: '', fx: '' }
+export const EMPTY_WHATIF: WhatIfInputs = { oneOffs: [], changes: [], monthly: '', lump: '', ratePct: '', vanessaMonthly: '', vanessaStartMode: 'settings', vanessaStart: '', fx: '' }
 
 /** Schedule month number (1 = the start month) for a YYYY-MM month, or null if it is not a month or is before the start. */
 export function monthIndex(start: string, ym: string): number | null {
@@ -34,7 +37,7 @@ export function nextMonthNamed(start: string, calendarMonth: number): string {
 }
 
 export interface ParsedWhatIf {
-  overrides: Pick<LoanPlanInput, 'hopeMonthly' | 'annualLump' | 'hopeRate' | 'vanessaMonthly' | 'extraPayments' | 'paymentSteps'>
+  overrides: Pick<LoanPlanInput, 'hopeMonthly' | 'annualLump' | 'hopeRate' | 'vanessaMonthly' | 'vanessaStart' | 'extraPayments' | 'paymentSteps'>
   fx: number | null
   errors: string[]
 }
@@ -62,6 +65,11 @@ export function parseWhatIf(i: WhatIfInputs, start: string): ParsedWhatIf {
   if (rate !== null) overrides.hopeRate = new Decimal(rate).div(100).toNumber()
   const vm = number(i.vanessaMonthly, "Vanessa's monthly payment", { min: 0 })
   if (vm !== null) overrides.vanessaMonthly = vm
+  if (i.vanessaStartMode === 'none') overrides.vanessaStart = null
+  else if (i.vanessaStartMode === 'month') {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(i.vanessaStart)) errors.push("Vanessa's start: choose a month.")
+    else overrides.vanessaStart = i.vanessaStart
+  }
   const fx = number(i.fx, 'USD rate', { positive: true })
 
   const extras: ExtraPayment[] = []
@@ -119,6 +127,10 @@ export interface PlanSummary {
   /** Schedule month in which Vanessa's balance reaches zero, or null if not within 20 years. */
   vanessaMonth: number | null
   vanessaCleared: string | null
+  /** In words: the month she is cleared, "not within 20 years", or "no balance". */
+  vanessaStatus: string
+  /** The month her payments begin (YYYY-MM), or null while no start has been decided. */
+  vanessaStart: string | null
   vanessaInterest: Decimal
   vanessaPaid: Decimal
   totalInterest: Decimal
@@ -136,6 +148,8 @@ export function summarisePlan(plan: LoanPlan): PlanSummary {
     hopePaid: plan.hope.totalPaid,
     vanessaMonth,
     vanessaCleared: vanessaMonth ? scheduleMonthLabel(plan.start, vanessaMonth) : null,
+    vanessaStatus: !v ? 'no balance' : vanessaMonth ? scheduleMonthLabel(plan.start, vanessaMonth) : plan.vanessaStartMonth ? 'not within 20 years' : 'not paying yet',
+    vanessaStart: plan.vanessaStartMonth ? scheduleMonthLabel(plan.start, plan.vanessaStartMonth) : null,
     vanessaInterest: v?.totalInterest ?? money(0),
     vanessaPaid: v?.totalPaid ?? money(0),
     totalInterest: plan.hope.totalInterest.plus(v?.totalInterest ?? 0),

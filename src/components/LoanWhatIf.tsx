@@ -83,14 +83,14 @@ export function LoanWhatIf({ base, start, currentMonthly, currentLump }: { base:
     }
   }, [base, parsed])
   const scenario = run && 'summary' in run ? run : null
-  const changed = inputs.oneOffs.length > 0 || inputs.changes.length > 0 || [inputs.monthly, inputs.lump, inputs.ratePct, inputs.vanessaMonthly, inputs.fx].some((v) => v.trim() !== '')
+  const changed = inputs.oneOffs.length > 0 || inputs.changes.length > 0 || [inputs.monthly, inputs.lump, inputs.ratePct, inputs.vanessaMonthly, inputs.fx].some((v) => v.trim() !== '') || inputs.vanessaStartMode !== 'settings'
 
   const grid = useMemo(() => impactGrid(base, GRID_AMOUNTS, GRID_OFFSETS), [base])
 
   const chart = useMemo(() => {
     if (!scenario) return []
     const basePlan = buildPlan(base)
-    const n = Math.min(240, Math.max(baseline.vanessaMonth ?? baseline.hopeMonths, scenario.summary.vanessaMonth ?? scenario.summary.hopeMonths, baseline.hopeMonths) + 3)
+    const n = Math.min(240, Math.max(baseline.vanessaMonth ?? 96, scenario.summary.vanessaMonth ?? 96, baseline.hopeMonths, scenario.summary.hopeMonths) + 3)
     const a = combinedBalance(basePlan, n)
     const b = combinedBalance(scenario.plan, n)
     return a.map((v, i) => ({ month: scheduleMonthLabel(start, i + 1), 'Today’s plan': v.toDecimalPlaces(0).toNumber(), 'What-if': b[i]!.toDecimalPlaces(0).toNumber() }))
@@ -111,10 +111,11 @@ export function LoanWhatIf({ base, start, currentMonthly, currentLump }: { base:
         { label: 'Hope’s loans cleared', a: `${baseline.hopeCleared} (${baseline.hopeMonths} months)`, b: `${scenario.summary.hopeCleared} (${scenario.summary.hopeMonths} months)`, d: <Delta v={scenario.summary.hopeMonths - baseline.hopeMonths} money={false} unit=" months" /> },
         { label: 'Hope: interest paid', a: formatGBP(baseline.hopeInterest), b: formatGBP(scenario.summary.hopeInterest), d: <Delta v={scenario.summary.hopeInterest.minus(baseline.hopeInterest).toNumber()} /> },
         { label: 'Hope: total paid', a: formatGBP(baseline.hopePaid), b: formatGBP(scenario.summary.hopePaid), d: <Delta v={scenario.summary.hopePaid.minus(baseline.hopePaid).toNumber()} /> },
+        { label: 'Vanessa starts paying', a: baseline.vanessaStart ?? 'not decided yet', b: scenario.summary.vanessaStart ?? 'not decided yet', d: null },
         {
           label: 'Vanessa’s loan cleared',
-          a: baseline.vanessaCleared ?? '—',
-          b: scenario.summary.vanessaCleared ?? '—',
+          a: baseline.vanessaStatus,
+          b: scenario.summary.vanessaStatus,
           d: baseline.vanessaMonth && scenario.summary.vanessaMonth ? <Delta v={scenario.summary.vanessaMonth - baseline.vanessaMonth} money={false} unit=" months" /> : null,
         },
         { label: 'Vanessa: interest paid', a: formatGBP(baseline.vanessaInterest), b: formatGBP(scenario.summary.vanessaInterest), d: <Delta v={scenario.summary.vanessaInterest.minus(baseline.vanessaInterest).toNumber()} /> },
@@ -225,7 +226,7 @@ export function LoanWhatIf({ base, start, currentMonthly, currentLump }: { base:
         </div>
 
         <h3 className="mb-2 mt-6 text-sm font-semibold">Other levers (blank = today&apos;s plan)</h3>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <Field label={`Hope's monthly payment (now ${formatGBP(currentMonthly)})`}>
             <Input aria-label="Monthly payment" inputMode="decimal" value={inputs.monthly} onChange={(e) => patch({ monthly: e.target.value })} />
           </Field>
@@ -237,6 +238,22 @@ export function LoanWhatIf({ base, start, currentMonthly, currentLump }: { base:
           </Field>
           <Field label="Vanessa's monthly payment">
             <Input aria-label="Vanessa monthly payment" inputMode="decimal" value={inputs.vanessaMonthly} onChange={(e) => patch({ vanessaMonthly: e.target.value })} />
+          </Field>
+          <Field label={`Vanessa starts paying (now: ${baseline.vanessaStart ?? 'not decided yet'})`}>
+            <div className="flex gap-2">
+              <Select
+                aria-label="Vanessa start mode"
+                value={inputs.vanessaStartMode}
+                onChange={(e) => patch({ vanessaStartMode: e.target.value as WhatIfInputs['vanessaStartMode'], vanessaStart: inputs.vanessaStart || nextMonthNamed(start, 6) })}
+              >
+                <option value="settings">As in Settings</option>
+                <option value="month">From a month…</option>
+                <option value="none">Not yet (no payments)</option>
+              </Select>
+              {inputs.vanessaStartMode === 'month' && (
+                <Input aria-label="Vanessa start month" type="month" value={inputs.vanessaStart} onChange={(e) => patch({ vanessaStart: e.target.value })} />
+              )}
+            </div>
           </Field>
           <Field label="USD rate (£ per $)">
             <Input aria-label="USD rate" inputMode="decimal" placeholder="e.g. 0.74" value={inputs.fx} onChange={(e) => patch({ fx: e.target.value })} />

@@ -93,3 +93,13 @@ export function scheduleMonthLabel(start: string, n: number): string {
 export function potEmployerMonthly(pot: { employer_pct_of_base: MoneyInput | null; employer_monthly: MoneyInput }, baseSalary: MoneyInput): Decimal {
   return pot.employer_pct_of_base !== null ? money(pot.employer_pct_of_base).times(baseSalary).div(12) : money(pot.employer_monthly)
 }
+
+/**
+ * Schedule month number (1 = the start month) for a YYYY-MM month. A month before the start counts as month 1
+ * (already due); anything that is not a month gives null.
+ */
+export function scheduleMonthIndex(start: string, ym: string): number | null {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(ym) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(start)) return null
+  const n = (Number(ym.slice(0, 4)) - Number(start.slice(0, 4))) * 12 + (Number(ym.slice(5, 7)) - Number(start.slice(5, 7))) + 1
+  return Math.max(1, n)
+}
