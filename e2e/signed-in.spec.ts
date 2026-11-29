@@ -341,9 +341,12 @@ test('settings and the GBPUSD tool', async ({ page }) => {
   await page.getByRole('link', { name: 'FX' }).click()
   await expect(page.getByRole('heading', { name: 'GBPUSD forward conversion' })).toBeVisible()
   await expect(page.getByText('Average effective rate')).toBeVisible()
-  await page.getByPlaceholder(/\d\.\d{4}/).fill('1.35')
+  await page.getByLabel('Spot (USD per GBP)').fill('1.35')
+  await page.getByLabel('Spot (USD per GBP)').press('Enter')
   await expect(page.getByText('60,000.00')).toBeVisible() // 60 months x 1,000
   await expect(page.getByText(/79,517\.\d\d/)).toBeVisible() // workbook: 79,517.50 at spot 1.35
+  await page.getByRole('button', { name: 'Use the live spot again' }).click()
+  await expect(page.getByRole('button', { name: 'Use the live spot again' })).toHaveCount(0)
 })
 
 test('statements: upload several card and Wise files at once, skip overlaps, record the balance', async ({ page }) => {

@@ -6,7 +6,8 @@ import { GbpUsdTool } from '@/components/GbpUsdTool'
 import { Card } from '@/components/ui/card'
 import { ErrorNote, Field } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { today, useAssumptions, useDeleteFx, useFxRows, useRates, useSaveFx } from '@/lib/data'
+import { EditableDate, EditableNumber } from '@/components/ui/editable'
+import { today, useAssumptions, useDeleteFx, useFxRows, useRates, useSaveFx, useUpdateFx } from '@/lib/data'
 import { isStale } from '@/lib/finance'
 
 const schema = z.object({
@@ -28,6 +29,7 @@ export function Fx() {
   const assumptions = useAssumptions()
   const save = useSaveFx()
   const del = useDeleteFx()
+  const update = useUpdateFx()
   const form = useForm<FormIn, unknown, z.output<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { currency: '', rate_to_gbp: '', as_of: today(), is_override: true } })
   const { errors } = form.formState
   const threshold = Number(assumptions.data?.get('stale_balance_days')?.value_numeric ?? 30)
@@ -36,12 +38,16 @@ export function Fx() {
   if (rows.error) return <ErrorNote error={rows.error} />
 
   const current = Object.entries(rates).filter(([c]) => c !== 'GBP')
+  const rowFor = (currency: string, asOf: string) => (rows.data ?? []).find((r) => r.currency.trim() === currency && r.as_of === asOf)
+  const setRate = (id: string, rate: number) => rate > 0 && update.mutate({ id, rate_to_gbp: Number(rate.toFixed(8)), is_override: true })
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-xl font-semibold">FX rates</h1>
       <p className="text-sm text-slate-600">
-        Rates are GBP per one unit of the currency (RateToGBP). A manual override stays in force until you add a newer one.
+        Rates are GBP per one unit of the currency (RateToGBP). A manual override stays in force until you add a newer one. Type over any rate or date and press Save to correct it.
       </p>
+
+      <ErrorNote error={update.error} />
 
       <Card className="overflow-x-auto">
         <h2 className="mb-2 font-semibold">In force</h2>
@@ -61,8 +67,12 @@ export function Fx() {
               {current.map(([c, r]) => (
                 <tr key={c} className="border-t border-slate-100">
                   <td className="py-1">{c}</td>
-                  <td className="py-1 text-right">{r.rate.toSignificantDigits(8).toString()}</td>
-                  <td className="py-1 text-right">{r.rate.pow(-1).toSignificantDigits(6).toString()}</td>
+                  <td className="py-1 text-right">
+                    <EditableNumber label={`${c} GBP per unit`} value={Number(r.rate.toSignificantDigits(8))} onSave={(v) => setRate(rowFor(c, r.asOf)!.id, v)} />
+                  </td>
+                  <td className="py-1 text-right">
+                    <EditableNumber label={`${c} units per GBP`} value={Number(r.rate.pow(-1).toSignificantDigits(6))} onSave={(v) => v > 0 && setRate(rowFor(c, r.asOf)!.id, 1 / v)} />
+                  </td>
                   <td className="py-1 pl-4">
                     {r.asOf}
                     {r.isOverride && <span className="ml-1 rounded bg-slate-100 px-1 text-xs">override</span>}
@@ -116,8 +126,16 @@ export function Fx() {
             {(rows.data ?? []).map((r) => (
               <tr key={r.id} className="border-t border-slate-100">
                 <td className="py-1">{r.currency}</td>
-                <td className="py-1">{r.rate_to_gbp}</td>
-                <td className="py-1">{r.as_of}</td>
+                <td className="py-1">
+                  {r.currency.trim() === 'GBP' ? (
+                    r.rate_to_gbp
+                  ) : (
+                    <EditableNumber label={`${r.currency.trim()} rate on ${r.as_of}`} value={r.rate_to_gbp} onSave={(v) => setRate(r.id, v)} />
+                  )}
+                </td>
+                <td className="py-1">
+                  <EditableDate label={`${r.currency.trim()} date ${r.as_of}`} value={r.as_of} onSave={(v) => update.mutate({ id: r.id, as_of: v })} />
+                </td>
                 <td className="py-1">{r.source}{r.is_override ? ' (override)' : ''}</td>
                 <td className="py-1 text-right">
                   {r.currency !== 'GBP' && (

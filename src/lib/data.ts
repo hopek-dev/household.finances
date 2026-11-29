@@ -87,6 +87,12 @@ export const useSaveFx = () =>
     unwrap(await supabase.from('fx_rates').upsert({ ...v, source: 'manual' }, { onConflict: 'household_id,currency,as_of' }).select().single()),
   )
 
+/** Corrects one stored rate in place. A hand-edited rate is marked as manual. */
+export const useUpdateFx = () =>
+  useInvalidating<{ id: string; rate_to_gbp?: number; as_of?: string; is_override?: boolean }>(['fx'], async ({ id, ...v }) =>
+    unwrap(await supabase.from('fx_rates').update({ ...v, source: 'manual' }).eq('id', id).select().single()),
+  )
+
 export const useDeleteFx = () =>
   useInvalidating<string>(['fx'], async (id) => unwrap(await supabase.from('fx_rates').delete().eq('id', id).select().single()))
 
@@ -433,7 +439,7 @@ export const useCurveInputs = () =>
 export const useZeroRates = () => useQuery({ queryKey: ['zero-rates'], queryFn: async () => unwrap(await supabase.from('zero_rates').select('*').order('years')) })
 
 export const useSaveCurveInputs = () =>
-  useInvalidating<{ id: string; spot: number; direction: string; amount_per_month: number; first_month: number; last_month: number }>(['curve'], async ({ id, ...v }) =>
+  useInvalidating<{ id: string; spot: number; direction: string; amount_per_month: number; first_month: number; last_month: number; valuation_date?: string }>(['curve'], async ({ id, ...v }) =>
     unwrap(await supabase.from('fx_curve_inputs').update(v).eq('id', id).select().single()),
   )
 

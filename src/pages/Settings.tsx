@@ -94,7 +94,7 @@ export function Settings() {
     const cur = latest.get(r.key)
     if (!cur || r.effective_from > cur.effective_from) latest.set(r.key, r)
   }
-  const keys = [...latest.keys()].filter((k) => k !== 'vanessa_loan_start' && k !== 'hope_lump_overrides').sort((a, b) => (labels[a] ?? a).localeCompare(labels[b] ?? b))
+  const keys = [...latest.keys()].filter((k) => k !== 'vanessa_loan_start' && k !== 'hope_lump_overrides' && !k.startsWith('gbpusd_')).sort((a, b) => (labels[a] ?? a).localeCompare(labels[b] ?? b))
 
   return (
     <div className="flex flex-col gap-4">

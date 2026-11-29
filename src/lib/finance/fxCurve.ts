@@ -39,6 +39,8 @@ export interface FxStreamInput {
   amountPerMonth: MoneyInput
   firstMonth: number
   lastMonth: number
+  /** Forward rates typed by hand for particular months; they replace the curve's rate. */
+  forwardOverrides?: Record<number, MoneyInput>
 }
 
 export interface FxStreamResult {
@@ -58,7 +60,8 @@ export function convertStream(input: FxStreamInput): FxStreamResult {
   const toUsd = input.direction === 'GBP_TO_USD'
   const rows: FxStreamResult['rows'] = []
   for (let m = input.firstMonth; m <= input.lastMonth; m++) {
-    const forward = forwardRate(input.spot, input.curve, m)
+    const typed = input.forwardOverrides?.[m]
+    const forward = typed !== undefined ? money(typed) : forwardRate(input.spot, input.curve, m)
     const paid = money(input.amountPerMonth)
     rows.push({ month: m, forward, paid, received: toUsd ? paid.times(forward) : paid.div(forward) })
   }

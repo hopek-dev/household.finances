@@ -55,3 +55,24 @@ export function EditableNumber({
     </span>
   )
 }
+
+/** A date the user can edit in place; Save appears once it differs. */
+export function EditableDate({ label, value, onSave }: { label: string; value: string; onSave: (v: string) => void }) {
+  const [text, setText] = useState(value)
+  const [base, setBase] = useState(value)
+  if (base !== value) {
+    setBase(value)
+    setText(value)
+  }
+  const dirty = text !== value
+  return (
+    <span className="inline-flex items-center gap-1">
+      <Input aria-label={label} type="date" className="h-8 w-40" value={text} onChange={(e) => setText(e.target.value)} />
+      {dirty && (
+        <Button size="sm" disabled={text === ''} onClick={() => onSave(text)}>
+          Save
+        </Button>
+      )}
+    </span>
+  )
+}
