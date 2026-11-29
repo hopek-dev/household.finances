@@ -94,6 +94,8 @@ The page has clickable tabs (the tab is kept in the address, e.g. `/student-loan
 
 **Refresh from transactions.** After loading transactions, this button runs the approved category rules over the uncategorised ones, reads everything again and reports what reached the budget. It does not fetch from Monzo; use Sync on the Transactions page for that. Typed (blue) figures are never overwritten.
 
+**Monzo details.** The sync stores each shop's name, category and emoji (one extra read per new shop, up to 100 a run), the note typed in Monzo and Monzo's category; rules and search match the shop name. Needs migration `20260101000012_monzo_details.sql`. A manual sync also lists the names (not values) of the fields Monzo sends.
+
 **Suggested rules.** The Transactions page proposes a category for every uncategorised payee (from your earlier choices, a list of common UK payees, then Monzo's category). Check them and press "Create rules and categorise". "Add standard UK payee rules" covers common payees in advance.
 
 **Budget year.** January to December. A year with no budget of its own carries the latest earlier one forward. The workbook's records start in May 2026, so January to April 2026 show "No data". The Wealth model still takes planned investments as the twelve months from May.

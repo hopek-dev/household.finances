@@ -14,6 +14,8 @@ import {
   parseBalance,
   refreshTokens,
   type MonzoAccount,
+  getMerchant,
+  type MonzoMerchant,
 } from '../_shared/monzo.ts'
 import { clientFor } from '../_shared/monzoProfiles.ts'
 
@@ -36,6 +38,8 @@ interface Outcome {
 
 const OVERLAP_MS = 7 * 24 * 60 * 60 * 1000 // re-read a week so pending items that later settle are updated
 const REFRESH_MARGIN_MS = 5 * 60 * 1000
+/** One request per new shop, so a run is capped to stay inside the function's time limit. */
+const MAX_MERCHANT_LOOKUPS = 100
 
 interface Rule {
   id: string
@@ -49,14 +53,15 @@ interface Rule {
 }
 
 // Same semantics as src/lib/finance/categorise.ts (kept in sync by hand: the function cannot import src/).
-function categorise(t: { description: string; merchant: string | null; monzo_category: string | null }, rules: Rule[]) {
+function categorise(t: { description: string; merchant: string | null; merchant_name: string | null; monzo_category: string | null }, rules: Rule[]) {
   const n = (v: string | null) => (v ?? '').trim().toLowerCase()
   const ordered = rules.filter((r) => !r.is_suggestion).sort((a, b) => a.priority - b.priority)
   for (const r of ordered) {
-    const value = n(t[r.match_field])
+    // A rule on the description or merchant also matches the merchant's name.
+    const values = [n(t[r.match_field]), r.match_field === 'monzo_category' ? '' : n(t.merchant_name)].filter(Boolean)
     const target = n(r.match_value)
-    if (!value || !target) continue
-    const hit = r.match_type === 'equals' ? value === target : r.match_type === 'contains' ? value.includes(target) : value.startsWith(target)
+    if (!target) continue
+    const hit = values.some((value) => (r.match_type === 'equals' ? value === target : r.match_type === 'contains' ? value.includes(target) : value.startsWith(target)))
     if (hit) return { category_id: r.is_transfer ? null : r.category_id, is_transfer: r.is_transfer }
   }
   return { category_id: null, is_transfer: false }
@@ -152,6 +157,39 @@ async function syncConnection(admin: SupabaseClient, c: ConnectionRow): Promise<
     let txnCount = 0
     let allOk = true
 
+    // Shops already looked up, from earlier syncs.
+    const shops = new Map<string, MonzoMerchant>()
+    for (let offset = 0; ; offset += 1000) {
+      const { data, error } = await admin
+        .from('transactions')
+        .select('merchant, merchant_name, merchant_category, merchant_emoji')
+        .eq('household_id', c.household_id)
+        .not('merchant_name', 'is', null)
+        .order('id')
+        .range(offset, offset + 999)
+      if (error) throw new MonzoError('The database is missing the merchant columns: run migration 20260101000012_monzo_details.sql')
+      for (const r of data) if (r.merchant) shops.set(r.merchant, { name: r.merchant_name, category: r.merchant_category, emoji: r.merchant_emoji })
+      if (data.length < 1000) break
+    }
+    let lookups = 0
+    let failures = 0
+    const tried = new Set<string>()
+    /** Looks up one shop through one of its transactions; gives up for this run after repeated refusals. */
+    const lookUp = async (merchant: string, transactionId: string) => {
+      if (shops.has(merchant) || tried.has(merchant) || lookups >= MAX_MERCHANT_LOOKUPS || failures >= 3) return
+      tried.add(merchant)
+      lookups++
+      try {
+        const found = await getMerchant(client, transactionId)
+        if (found) shops.set(merchant, found)
+        failures = 0
+      } catch {
+        failures++
+      }
+    }
+    const fields = new Set<string>()
+    const accountIds: string[] = []
+
     for (const a of found.values()) {
       try {
         // account row
@@ -186,6 +224,8 @@ async function syncConnection(admin: SupabaseClient, c: ConnectionRow): Promise<
           acct = created
         }
 
+        accountIds.push(acct!.id)
+
         // balance snapshot: total_balance = account + pots
         const rate = await rateToGbp(admin, c.household_id, balance.currency)
         const { error: snapErr } = await admin.from('balance_snapshots').upsert(
@@ -218,6 +258,9 @@ async function syncConnection(admin: SupabaseClient, c: ConnectionRow): Promise<
             .in('external_id', ids.slice(i, i + 200))
           for (const r of data ?? []) existing.add(r.external_id)
         }
+        for (const name of fetched.fields) fields.add(name)
+        for (const t of kept) if (t.merchantId) await lookUp(t.merchantId, t.id)
+
         // Existing rows keep the person's category choices; only new rows are run through the rules.
         const base = (t: (typeof kept)[number]) => ({
           household_id: c.household_id,
@@ -230,8 +273,12 @@ async function syncConnection(admin: SupabaseClient, c: ConnectionRow): Promise<
           description: t.description,
           merchant: t.merchantId,
           monzo_category: t.category,
+          merchant_name: shops.get(t.merchantId ?? '')?.name ?? null,
+          merchant_category: shops.get(t.merchantId ?? '')?.category ?? null,
+          merchant_emoji: shops.get(t.merchantId ?? '')?.emoji ?? null,
+          monzo_notes: t.notes || null,
         })
-        const fresh = kept.filter((t) => !existing.has(t.id)).map((t) => ({ ...base(t), ...categorise({ description: t.description, merchant: t.merchantId, monzo_category: t.category }, rules) }))
+        const fresh = kept.filter((t) => !existing.has(t.id)).map((t) => ({ ...base(t), ...categorise({ description: t.description, merchant: t.merchantId, merchant_name: shops.get(t.merchantId ?? '')?.name ?? null, monzo_category: t.category }, rules) }))
         const seen = kept.filter((t) => existing.has(t.id)).map(base)
         for (const batch of [fresh, seen]) {
           for (let i = 0; i < batch.length; i += 500) {
@@ -245,6 +292,38 @@ async function syncConnection(admin: SupabaseClient, c: ConnectionRow): Promise<
         issues.push(`${a.description}: ${e instanceof MonzoError || e instanceof Error ? e.message : 'failed'}`)
       }
     }
+
+    // Fill in shop details on transactions imported before they were looked up.
+    if (accountIds.length > 0) {
+      const { data: bare } = await admin
+        .from('transactions')
+        .select('external_id, merchant')
+        .eq('household_id', c.household_id)
+        .eq('source', 'monzo')
+        .in('account_id', accountIds)
+        .not('merchant', 'is', null)
+        .is('merchant_name', null)
+        .order('date', { ascending: false })
+        .limit(1000)
+      const waiting = new Set<string>()
+      for (const r of bare ?? []) {
+        await lookUp(r.merchant!, r.external_id)
+        const shop = shops.get(r.merchant!)
+        if (!shop) waiting.add(r.merchant!)
+      }
+      for (const merchant of new Set((bare ?? []).map((r) => r.merchant!))) {
+        const shop = shops.get(merchant)
+        if (!shop) continue
+        await admin
+          .from('transactions')
+          .update({ merchant_name: shop.name, merchant_category: shop.category, merchant_emoji: shop.emoji })
+          .eq('household_id', c.household_id)
+          .eq('merchant', merchant)
+          .is('merchant_name', null)
+      }
+      if (waiting.size > 0) notes.push(`${waiting.size} shop(s) have no name yet: sync again to look up more.`)
+    }
+    if (fields.size > 0) notes.push(`Fields Monzo sent on transactions (names only): ${[...fields].sort().join(', ')}`)
 
     if (allOk) await admin.from('connections').update({ sync_cursor: to.toISOString() }).eq('id', c.id)
     return await finish(allOk && issues.length === 0 ? 'ok' : 'partial', txnCount, { accounts: found.size, transactions: txnCount, notes }, issues.length ? issues.join('; ') : undefined)

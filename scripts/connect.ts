@@ -76,6 +76,7 @@ const MIGRATIONS = [
   { file: '20260101000009_statements.sql', table: 'statement_imports', column: 'id', needed: false },
   { file: '20260101000010_loan_statements.sql', table: 'loan_imports', column: 'id', needed: false },
   { file: '20260101000011_loan_numbers.sql', table: 'loans', column: 'loan_number', needed: false },
+  { file: '20260101000012_monzo_details.sql', table: 'transactions', column: 'merchant_name', needed: true },
 ]
 
 async function checkDatabase(db: SupabaseClient) {

@@ -23,7 +23,9 @@ export const MONZO_API_BASE = 'https://api.monzo.com'
 export const MONZO_AUTH_BASE = 'https://auth.monzo.com/'
 
 export const ALLOWED_GET_PATHS = ['/ping/whoami', '/accounts', '/balance', '/transactions'] as const
-export type AllowedPath = (typeof ALLOWED_GET_PATHS)[number]
+export type AllowedPath = (typeof ALLOWED_GET_PATHS)[number] | `/transactions/tx_${string}`
+/** Retrieve one transaction (the only documented way to expand its merchant). */
+const ONE_TRANSACTION = /^\/transactions\/tx_[0-9A-Za-z]{1,64}$/
 
 export class MonzoError extends Error {
   constructor(
@@ -37,7 +39,7 @@ export class MonzoError extends Error {
 
 export function assertReadOnly(method: string, path: string): asserts path is AllowedPath {
   if (method.toUpperCase() !== 'GET') throw new MonzoError(`Blocked: Monzo data client only allows GET, not ${method}`)
-  if (!(ALLOWED_GET_PATHS as readonly string[]).includes(path)) throw new MonzoError(`Blocked: ${path} is not an allow-listed read endpoint`)
+  if (!(ALLOWED_GET_PATHS as readonly string[]).includes(path) && !ONE_TRANSACTION.test(path)) throw new MonzoError(`Blocked: ${path} is not an allow-listed read endpoint`)
 }
 
 // ----------------------------------------------------------------------- OAuth
@@ -225,6 +227,37 @@ export function parseTransactions(json: unknown): MonzoTransaction[] {
   })
 }
 
+export interface MonzoMerchant {
+  name: string
+  category: string | null
+  emoji: string | null
+}
+
+/** The expanded merchant of GET /transactions/{id}?expand[]=merchant, or null when it has none. */
+export function parseMerchant(json: unknown): MonzoMerchant | null {
+  if (!isObj(json) || !isObj(json.transaction)) throw new MonzoError('Unexpected Monzo response: transaction is missing')
+  const m = json.transaction.merchant
+  if (!isObj(m) || typeof m.name !== 'string' || m.name.trim() === '') return null
+  const text = (v: unknown) => (typeof v === 'string' && v !== '' ? v : null)
+  return { name: m.name.trim(), category: text(m.category), emoji: text(m.emoji) }
+}
+
+export const getMerchant = async (client: MonzoClient, transactionId: string) =>
+  parseMerchant(await client.get(`/transactions/tx_${transactionId.replace(/^tx_/, '')}`, { 'expand[]': 'merchant' }))
+
+/** The names (never the values) of the fields on a raw transaction list, including those inside `counterparty`. */
+export function fieldNames(json: unknown): string[] {
+  const names = new Set<string>()
+  if (isObj(json) && Array.isArray(json.transactions)) {
+    for (const t of json.transactions) {
+      if (!isObj(t)) continue
+      for (const key of Object.keys(t)) names.add(key)
+      if (isObj(t.counterparty)) for (const key of Object.keys(t.counterparty)) names.add(`counterparty.${key}`)
+    }
+  }
+  return [...names].filter((n) => /^[A-Za-z0-9_.]{1,60}$/.test(n)).sort()
+}
+
 // ---------------------------------------------------------------- conversions
 
 const TWO_DECIMALS = new Set(['GBP', 'EUR', 'USD'])
@@ -248,6 +281,8 @@ export function londonDate(rfc3339: string): string {
 // ------------------------------------------------------------ transaction paging
 
 export interface FetchedTransactions {
+  /** Field names seen on the raw responses. */
+  fields: string[]
   transactions: MonzoTransaction[]
   /** Windows that still returned a full page at the smallest size (possible gap). */
   saturatedWindows: string[]
@@ -269,16 +304,17 @@ export async function fetchTransactions(
 ): Promise<FetchedTransactions> {
   const byId = new Map<string, MonzoTransaction>()
   const saturatedWindows: string[] = []
+  const seenFields = new Set<string>()
 
   async function window(start: number, end: number): Promise<void> {
-    const page = parseTransactions(
-      await client.get('/transactions', {
-        account_id: accountId,
-        since: new Date(start).toISOString(),
-        before: new Date(end).toISOString(),
-        limit: String(PAGE),
-      }),
-    )
+    const raw = await client.get('/transactions', {
+      account_id: accountId,
+      since: new Date(start).toISOString(),
+      before: new Date(end).toISOString(),
+      limit: String(PAGE),
+    })
+    for (const name of fieldNames(raw)) seenFields.add(name)
+    const page = parseTransactions(raw)
     if (page.length >= PAGE && end - start > MIN_WINDOW_MS) {
       const mid = start + Math.floor((end - start) / 2)
       await window(start, mid)
@@ -290,5 +326,5 @@ export async function fetchTransactions(
   }
 
   for (let s = from.getTime(); s < to.getTime(); s += firstWindowMs) await window(s, Math.min(s + firstWindowMs, to.getTime()))
-  return { transactions: [...byId.values()], saturatedWindows }
+  return { transactions: [...byId.values()], saturatedWindows, fields: [...seenFields] }
 }

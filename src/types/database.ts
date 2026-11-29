@@ -669,14 +669,14 @@ isOneToOne: false
                   ]
                 },"transactions": {
                   Row: {
-                    "account_id": string,"amount": number,"category_id": string | null,"created_at": string,"currency": string,"date": string,"description": string | null,"external_id": string,"household_id": string,"id": string,"is_transfer": boolean,"merchant": string | null,"monzo_category": string | null,"notes": string | null,"source": string
+                    "account_id": string,"amount": number,"category_id": string | null,"created_at": string,"currency": string,"date": string,"description": string | null,"external_id": string,"household_id": string,"id": string,"is_transfer": boolean,"merchant": string | null,"merchant_category": string | null,"merchant_emoji": string | null,"merchant_name": string | null,"monzo_notes": string | null,"monzo_category": string | null,"notes": string | null,"source": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "account_id": string,"amount": number,"category_id"?: string | null,"created_at"?: string,"currency"?: string,"date": string,"description"?: string | null,"external_id": string,"household_id"?: string,"id"?: string,"is_transfer"?: boolean,"merchant"?: string | null,"monzo_category"?: string | null,"notes"?: string | null,"source"?: string
+                    "account_id": string,"amount": number,"category_id"?: string | null,"created_at"?: string,"currency"?: string,"date": string,"description"?: string | null,"external_id": string,"household_id"?: string,"id"?: string,"is_transfer"?: boolean,"merchant"?: string | null,"merchant_category"?: string | null,"merchant_emoji"?: string | null,"merchant_name"?: string | null,"monzo_notes"?: string | null,"monzo_category"?: string | null,"notes"?: string | null,"source"?: string
                   }
                   Update: {
-                    "account_id"?: string,"amount"?: number,"category_id"?: string | null,"created_at"?: string,"currency"?: string,"date"?: string,"description"?: string | null,"external_id"?: string,"household_id"?: string,"id"?: string,"is_transfer"?: boolean,"merchant"?: string | null,"monzo_category"?: string | null,"notes"?: string | null,"source"?: string
+                    "account_id"?: string,"amount"?: number,"category_id"?: string | null,"created_at"?: string,"currency"?: string,"date"?: string,"description"?: string | null,"external_id"?: string,"household_id"?: string,"id"?: string,"is_transfer"?: boolean,"merchant"?: string | null,"merchant_category"?: string | null,"merchant_emoji"?: string | null,"merchant_name"?: string | null,"monzo_notes"?: string | null,"monzo_category"?: string | null,"notes"?: string | null,"source"?: string
                   }
                   Relationships: [
                     {

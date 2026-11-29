@@ -70,6 +70,7 @@ function mentions(description: string, text: string): boolean {
 
 export interface HistoryTxn {
   description: string | null
+  merchant_name?: string | null
   merchant: string | null
   monzo_category: string | null
   amount: number
@@ -112,7 +113,8 @@ export function suggestRules(txns: HistoryTxn[], categories: { id: string; name:
   const learned = new Map<string, Map<string, number>>()
   const open = new Map<string, HistoryTxn[]>()
   for (const t of txns) {
-    const key = payeeKey(t.description ?? '')
+    // The shop's name is clearer than the bank's description, and rules match either.
+    const key = payeeKey(t.merchant_name ?? t.description ?? '')
     if (key.length < 3) continue
     const chosen = t.is_transfer ? 'transfer' : t.category_id
     if (chosen) {

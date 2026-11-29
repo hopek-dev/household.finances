@@ -13,8 +13,7 @@ import {
   parseTokenResponse,
   parseTransactions,
   refreshTokens,
-  type MonzoClient,
-} from './monzo.ts'
+  type MonzoClient, fieldNames, parseMerchant } from './monzo.ts'
 
 const tx = (id: string, created: string, amount = -510) => ({
   id,
@@ -196,5 +195,19 @@ describe('fetchTransactions', () => {
     const f = fake(times, 'asc')
     const r = await fetchTransactions(f.client, 'acc_1', from, to)
     expect(r.saturatedWindows.length).toBeGreaterThan(0)
+  })
+})
+
+describe('merchant details', () => {
+  it('allows retrieving one transaction, and nothing else under it', () => {
+    expect(() => assertReadOnly('GET', '/transactions/tx_00009abc')).not.toThrow()
+    for (const p of ['/transactions/tx_1/attachments', '/transactions/../pots', '/transactions/abc']) expect(() => assertReadOnly('GET', p)).toThrow(/not an allow-listed/)
+    expect(() => assertReadOnly('PATCH', '/transactions/tx_1')).toThrow(/only allows GET/)
+  })
+  it('reads the expanded merchant, and reports field names without values', () => {
+    expect(parseMerchant({ transaction: { merchant: { name: 'The De Beauvoir Deli Co.', category: 'eating_out', emoji: '🍞' } } })).toEqual({ name: 'The De Beauvoir Deli Co.', category: 'eating_out', emoji: '🍞' })
+    expect(parseMerchant({ transaction: { merchant: 'merch_1' } })).toBeNull()
+    expect(() => parseMerchant({})).toThrow(/transaction is missing/)
+    expect(fieldNames({ transactions: [{ id: 'secret', counterparty: { name: 'Jane' } }, { notes: 'x' }] })).toEqual(['counterparty', 'counterparty.name', 'id', 'notes'])
   })
 })

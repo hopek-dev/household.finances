@@ -274,7 +274,7 @@ export function Transactions() {
           </Select>
         </label>
         <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium text-slate-700">Search description</span>
+          <span className="font-medium text-slate-700">Search shop, description or note</span>
           <Input value={search} onChange={(e) => setSearch(e.target.value)} />
         </label>
       </Card>
@@ -301,7 +301,20 @@ export function Transactions() {
               {(txns.data?.rows ?? []).map((t) => (
                 <tr key={t.id} className="border-t border-slate-100">
                   <td className="py-1 pr-2">{t.date}</td>
-                  <td className="py-1 pr-2">{t.description}</td>
+                  <td className="py-1 pr-2">
+                    {t.merchant_name ? (
+                      <>
+                        <span className="font-medium">
+                          {t.merchant_emoji} {t.merchant_name}
+                        </span>
+                        <span className="block text-xs text-slate-500">{t.description}</span>
+                      </>
+                    ) : (
+                      t.description
+                    )}
+                    {t.monzo_notes && <span className="block text-xs italic text-slate-600">Note: {t.monzo_notes}</span>}
+                    {t.monzo_category && <span className="block text-xs text-slate-400">Monzo: {t.monzo_category.replaceAll('_', ' ')}</span>}
+                  </td>
                   <td className="py-1 pr-2">{accountName(t.account_id)}</td>
                   <td className={`py-1 pr-2 text-right ${t.amount < 0 ? '' : 'text-green-800'}`}><Money value={t.amount} currency={t.currency.trim()} /></td>
                   <td className="py-1 pr-2">
@@ -333,7 +346,7 @@ export function Transactions() {
                           addRule.mutate({
                             match_field: 'description',
                             match_type: 'contains',
-                            match_value: t.description!.trim(),
+                            match_value: (t.merchant_name ?? t.description!).trim(),
                             category_id: t.is_transfer ? null : t.category_id,
                             is_transfer: t.is_transfer,
                             is_suggestion: true,

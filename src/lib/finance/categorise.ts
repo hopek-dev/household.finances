@@ -14,6 +14,8 @@ export interface RuleRow {
 export interface CategorisableTxn {
   description: string | null
   merchant: string | null
+  /** The shop's name, when Monzo has given it. */
+  merchant_name?: string | null
   monzo_category: string | null
 }
 
@@ -26,17 +28,11 @@ export interface Categorisation {
 const norm = (v: string | null | undefined) => (v ?? '').trim().toLowerCase()
 
 export function ruleMatches(rule: RuleRow, txn: CategorisableTxn): boolean {
-  const value = norm(txn[rule.match_field])
   const target = norm(rule.match_value)
-  if (target === '' || value === '') return false
-  switch (rule.match_type) {
-    case 'equals':
-      return value === target
-    case 'contains':
-      return value.includes(target)
-    case 'starts_with':
-      return value.startsWith(target)
-  }
+  if (target === '') return false
+  // A rule on the description or merchant also matches the merchant's name.
+  const values = [norm(txn[rule.match_field]), rule.match_field === 'monzo_category' ? '' : norm(txn.merchant_name)].filter(Boolean)
+  return values.some((value) => (rule.match_type === 'equals' ? value === target : rule.match_type === 'contains' ? value.includes(target) : value.startsWith(target)))
 }
 
 /**

@@ -220,7 +220,9 @@ export const useTransactions = (f: TxnFilter) =>
       if (f.category === 'none') q = q.is('category_id', null).eq('is_transfer', false)
       else if (f.category === 'transfer') q = q.eq('is_transfer', true)
       else if (f.category) q = q.eq('category_id', f.category)
-      if (f.search?.trim()) q = q.ilike('description', `%${f.search.trim().replace(/[%_\\]/g, (c) => '\\' + c)}%`)
+      const term = f.search?.trim().replace(/[,()"%_\\*]/g, ' ').trim()
+      // Search the shop name and note as well as the bank's description.
+      if (term) q = q.or(['description', 'merchant_name', 'monzo_notes'].map((column) => `${column}.ilike.*${term}*`).join(','))
       return { rows: unwrap(await q), limit: TXN_LIMIT }
     },
   })
@@ -288,7 +290,7 @@ export const useRuleHistory = () =>
       const rows: HistoryTxn[] = []
       for (let offset = 0; ; offset += 1000) {
         const page = unwrap(
-          await supabase.from('transactions').select('description, merchant, monzo_category, amount, category_id, is_transfer').order('date', { ascending: false }).order('id').range(offset, offset + 999),
+          await supabase.from('transactions').select('*').order('date', { ascending: false }).order('id').range(offset, offset + 999),
         )
         rows.push(...page)
         if (page.length < 1000) break
@@ -366,12 +368,12 @@ export const useApplyRules = () => {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (rules: RuleRow[]) => {
-      const pending: { id: string; description: string | null; merchant: string | null; monzo_category: string | null }[] = []
+      const pending: { id: string; description: string | null; merchant: string | null; merchant_name?: string | null; monzo_category: string | null }[] = []
       for (let offset = 0; ; offset += 1000) {
         const page = unwrap(
           await supabase
             .from('transactions')
-            .select('id, description, merchant, monzo_category')
+            .select('*')
             .is('category_id', null)
             .eq('is_transfer', false)
             .order('date')
