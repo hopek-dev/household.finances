@@ -4,7 +4,7 @@ import { defaultMix, lookThrough, parseMixes } from './lookThrough'
 describe('asset-class look-through', () => {
   it('starts the named pensions from their funds and other holdings from their type', () => {
     expect(defaultMix({ name: 'Pension - ICG', type: 'pension' }).weights).toEqual({ Equities: 83.5, Bonds: 15.1, Cash: 1.5 })
-    expect(defaultMix({ name: 'Pension - BofA', type: 'pension' }).assumed).toBe(true)
+    expect(defaultMix({ name: 'Pension - BofA', type: 'pension' }).weights).toEqual({ 'Not classified': 100 })
     expect(defaultMix({ name: 'Pension - Vanessa', type: 'pension' }).weights).toEqual({ 'Not classified': 100 })
     expect(defaultMix({ name: 'Ghana Land', type: 'other_property' }).weights).toEqual({ 'Real estate': 100 })
   })

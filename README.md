@@ -108,7 +108,7 @@ The page has clickable tabs (the tab is kept in the address, e.g. `/student-loan
 
 **History starts 2026.** Bank and card transactions dated before 1 January 2026 are not shown, counted or imported from Monzo (anything already stored is kept). The loan ledger keeps its full history.
 
-**What it is invested in.** The Investments tab looks inside each holding (equities, real estate, bonds, cash). The ICG pension starts from the HL Growth Fund's published split and the BofA/WTW pension from the LifeSight Equity Fund (an assumption); other pensions are "Not classified" until you set a mix. Press Edit on a holding to type its own.
+**What it is invested in.** The Investments tab looks inside each holding (equities, real estate, bonds, cash). The ICG pension starts from the HL Growth Fund's published split other pensions, including the BofA/WTW one, are "Not classified" until you type their split. Press Edit on a holding to type its own.
 
 **Budget year.** January to December. A year with no budget of its own carries the latest earlier one forward. The workbook's records start in May 2026, so January to April 2026 show "No data". The Wealth model still takes planned investments as the twelve months from May.
 

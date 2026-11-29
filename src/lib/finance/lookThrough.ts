@@ -27,13 +27,13 @@ const FUNDS: { match: RegExp; mix: Mix }[] = [
     },
   },
   {
+    // The member's own fund: no public split was found, so it is left for them to type.
     match: /\b(BofA|WTW|Bank of America)\b/i,
     mix: {
-      fund: 'Equity Lifestyle Fund (taken as LifeSight Equity Fund)',
-      weights: { Equities: 100 },
-      source:
-        'LifeSight Climate Disclosure to 5 Apr 2026: about 97% listed global equities and up to 10% private equity; no property. The exact fund name was not found in public documents: check your statement.',
-      assumed: true,
+      fund: 'Equity Lifestyle Fund - Principal Flexible (WTW)',
+      weights: { 'Not classified': 100 },
+      source: 'Add the split from your fund factsheet or statement: press Edit.',
+      assumed: false,
     },
   },
 ]

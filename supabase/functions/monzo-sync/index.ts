@@ -17,7 +17,7 @@ import {
   getMerchant,
   type MonzoMerchant,
 } from '../_shared/monzo.ts'
-import { clientFor } from '../_shared/monzoProfiles.ts'
+import { clientFor, friendlyMonzoName } from '../_shared/monzoProfiles.ts'
 
 interface ConnectionRow {
   id: string
@@ -198,14 +198,14 @@ async function syncConnection(admin: SupabaseClient, c: ConnectionRow): Promise<
         const owner = a.kind === 'joint' ? 'Joint' : c.owner
         let { data: acct } = await admin
           .from('accounts')
-          .select('id, currency')
+          .select('id, currency, name, owner')
           .eq('household_id', c.household_id)
           .eq('source', 'monzo')
           .eq('external_account_id', a.id)
           .maybeSingle()
         const balance = parseBalance(await client.get('/balance', { account_id: a.id }))
         if (!acct) {
-          const base = `Monzo - ${a.description}`
+          const base = friendlyMonzoName(`Monzo - ${a.description}`, owner)
           const { data: clash } = await admin.from('accounts').select('id').eq('household_id', c.household_id).eq('name', base).maybeSingle()
           const { data: created, error } = await admin
             .from('accounts')
@@ -220,13 +220,20 @@ async function syncConnection(admin: SupabaseClient, c: ConnectionRow): Promise<
               external_account_id: a.id,
               connection_id: c.id,
             })
-            .select('id, currency')
+            .select('id, currency, name, owner')
             .single()
           if (error) throw new MonzoError(`Could not create account: ${error.message}`)
           acct = created
         }
 
         accountIds.push(acct!.id)
+        // Tidy a name still made of Monzo's user ids; a name typed by the household is left alone.
+        const stored = acct as { id: string; name?: string; owner?: string }
+        const tidy = stored.name ? friendlyMonzoName(stored.name, stored.owner ?? owner) : undefined
+        if (tidy && tidy !== stored.name) {
+          const { error: renameErr } = await admin.from('accounts').update({ name: tidy }).eq('id', stored.id)
+          if (renameErr) await admin.from('accounts').update({ name: `${tidy} (${a.id.slice(-4)})` }).eq('id', stored.id)
+        }
 
         // balance snapshot: total_balance = account + pots
         const rate = await rateToGbp(admin, c.household_id, balance.currency)

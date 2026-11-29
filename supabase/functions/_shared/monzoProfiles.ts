@@ -42,3 +42,25 @@ export function clientFor(env: Env, label: string): { clientId: string; clientSe
   }
   return null
 }
+
+/**
+ * Monzo describes accounts by internal user ids ("user_0000…", "Joint account between user_… and user_…"). A name
+ * containing one is replaced by who it belongs to; any other name (including one the household typed) is kept.
+ */
+export function friendlyMonzoName(name: string, owner: string): string {
+  if (!/user_[0-9A-Za-z]{6,}/.test(name)) return name
+  return owner === 'Joint' || /joint account/i.test(name) ? 'Monzo - Joint account' : `Monzo - ${owner} current account`
+}
+
+/** Friendly names for a list of accounts, numbered where two would otherwise be the same. */
+export function withFriendlyNames<T extends { name: string; owner: string }>(accounts: T[]): T[] {
+  const taken = new Set(accounts.map((a) => a.name))
+  return accounts.map((a) => {
+    const friendly = friendlyMonzoName(a.name, a.owner)
+    if (friendly === a.name) return a
+    let name = friendly
+    for (let n = 2; taken.has(name); n++) name = `${friendly} ${n}`
+    taken.add(name)
+    return { ...a, name }
+  })
+}

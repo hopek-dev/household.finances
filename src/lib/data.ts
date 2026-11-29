@@ -1,3 +1,4 @@
+import { withFriendlyNames } from '../../supabase/functions/_shared/monzoProfiles'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import { supabase } from '@/lib/supabase/client'
@@ -19,7 +20,7 @@ export const useAccounts = () =>
   useQuery({
     queryKey: ['accounts'],
     queryFn: async () =>
-      unwrap(await supabase.from('accounts').select('*').order('owner').order('name')) as (AccountRow & Tables['accounts']['Row'])[],
+      withFriendlyNames(unwrap(await supabase.from('accounts').select('*').order('owner').order('name')) as (AccountRow & Tables['accounts']['Row'])[]),
   })
 
 const useTypedSnapshots = () =>

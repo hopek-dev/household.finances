@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clientFor, listProfiles } from '../../supabase/functions/_shared/monzoProfiles'
+import { clientFor, friendlyMonzoName, listProfiles, withFriendlyNames } from '../../supabase/functions/_shared/monzoProfiles'
 
 const env = {
   MONZO_CLIENT_ID: 'shared',
@@ -24,5 +24,20 @@ describe('Monzo profiles', () => {
     expect(clientFor(env, 'Monzo - Hope')?.clientId).toBe('h')
     expect(clientFor(env, 'Monzo - Vanessa')?.clientId).toBe('shared')
     expect(clientFor({}, 'Monzo - Hope')).toBeNull()
+  })
+})
+
+describe('Monzo account names', () => {
+  it('replaces internal user ids with who the account belongs to, and keeps other names', () => {
+    expect(friendlyMonzoName('Monzo - user_00009omy2HQDeSr6smZYx9', 'Hope')).toBe('Monzo - Hope current account')
+    expect(friendlyMonzoName('Monzo - Joint account between user_0000AriJoy34bY and user_00009omy2HQDeS', 'Joint')).toBe('Monzo - Joint account')
+    expect(friendlyMonzoName('Everyday spending', 'Hope')).toBe('Everyday spending')
+  })
+  it('numbers accounts that would otherwise share a name', () => {
+    const rows = [
+      { name: 'Monzo - user_00009aaaaaa', owner: 'Hope' },
+      { name: 'Monzo - user_00009bbbbbb', owner: 'Hope' },
+    ]
+    expect(withFriendlyNames(rows).map((r) => r.name)).toEqual(['Monzo - Hope current account', 'Monzo - Hope current account 2'])
   })
 })
