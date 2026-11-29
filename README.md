@@ -100,6 +100,8 @@ The page has clickable tabs (the tab is kept in the address, e.g. `/student-loan
 
 **Manual overrides** are off until you tick "Allow manual overrides" on the Budget page: actuals then come only from transactions, and typed actuals, typed forecasts and typed-over linked lines are kept but ignored. Plain budget amounts stay editable.
 
+**Categories.** "Manage categories" on the Budget page adds, renames, moves between sections, removes and restores them. Removing asks where its transactions and rules should go; budget amounts are kept for a restore. Salary, bonus, Student Loan Repayment and Mortgage keep their names because other pages find them by name.
+
 **Budget year.** January to December. A year with no budget of its own carries the latest earlier one forward. The workbook's records start in May 2026, so January to April 2026 show "No data". The Wealth model still takes planned investments as the twelve months from May.
 
 **Budget.** Finished months show actuals, taken automatically from categorised transactions (other currencies at today's rate); the rest of the year is a forecast, shaded and in italics. Forecasts come from the budget or recent actuals, with an income and a spending percentage change; bonuses fall in their pay month. Click any cell to type over it (an actual for a finished month, otherwise a forecast), and Reset to go back to the automatic figure. A typed actual, including those from the workbook import, takes the place of transactions for that month until reset.

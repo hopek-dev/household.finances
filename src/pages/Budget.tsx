@@ -3,6 +3,7 @@ import { differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { BudgetCell, PlanCell } from '@/components/BudgetCell'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { CategoryManager } from '@/components/CategoryManager'
 import { MonthSettings } from '@/components/MonthSettings'
 import { RefreshBudget } from '@/components/RefreshBudget'
 import { EditableNumber } from '@/components/ui/editable'
@@ -295,6 +296,8 @@ export function Budget() {
             : 'Transactions only: actuals come from the transaction feed, and anything typed earlier (including the workbook’s monthly figures) is kept but not used. Budget amounts can still be edited.'}
         </span>
       </Card>
+
+      <CategoryManager />
 
       <MonthSettings
         config={monthConfig}

@@ -186,10 +186,43 @@ export const useSyncT212 = () => {
 }
 
 // ------------------------------------------------------------------ categories, rules, transactions
+/** Every category, including removed ones (for managing them). */
+export const useAllCategories = () =>
+  useQuery({
+    queryKey: ['categories'],
+    queryFn: async () => unwrap(await supabase.from('categories').select('*').order('sort_order')),
+  })
+
+/** The categories in use. */
 export const useCategories = () =>
   useQuery({
     queryKey: ['categories'],
     queryFn: async () => unwrap(await supabase.from('categories').select('*').order('sort_order')),
+    select: (rows) => rows.filter((c) => c.is_active),
+  })
+
+const CATEGORY_DEPENDENTS = ['categories', 'rules', 'transactions', 'budget-transactions', 'budget-plans', 'budget-plan-lines']
+
+type CategoryColumns = { name?: string; kind?: 'income' | 'expense'; group?: 'required' | 'discretionary' | null; sort_order?: number; is_active?: boolean }
+
+export const useAddCategory = () =>
+  useInvalidating<{ name: string; kind: 'income' | 'expense'; group: 'required' | 'discretionary' | null; sort_order: number }>(CATEGORY_DEPENDENTS, async (v) =>
+    unwrap(await supabase.from('categories').insert(v).select('id')),
+  )
+
+export const useUpdateCategory = () =>
+  useInvalidating<{ id: string } & CategoryColumns>(CATEGORY_DEPENDENTS, async ({ id, ...v }) => unwrap(await supabase.from('categories').update(v).eq('id', id).select('id')))
+
+/**
+ * Removes a category from use. Its transactions and rules move to `moveTo`, or become uncategorised (the rules are
+ * deleted, as they would have nowhere to point). Budget amounts stay stored for a restore.
+ */
+export const useRemoveCategory = () =>
+  useInvalidating<{ id: string; moveTo: string | null }>(CATEGORY_DEPENDENTS, async ({ id, moveTo }) => {
+    unwrap(await supabase.from('transactions').update({ category_id: moveTo }).eq('category_id', id).select('id'))
+    if (moveTo) unwrap(await supabase.from('category_rules').update({ category_id: moveTo }).eq('category_id', id).select('id'))
+    else unwrap(await supabase.from('category_rules').delete().eq('category_id', id).select('id'))
+    return unwrap(await supabase.from('categories').update({ is_active: false }).eq('id', id).select('id'))
   })
 
 export const useRules = () =>
@@ -601,9 +634,10 @@ export const useBudgetPlanLines = (year: number) =>
   useQuery({
     queryKey: ['budget-plan-lines', year],
     queryFn: async () => {
-      const [plans, cats] = await Promise.all([budgetPlanFor(year), supabase.from('categories').select('id, kind')])
+      const [plans, cats] = await Promise.all([budgetPlanFor(year), supabase.from('categories').select('id, kind').eq('is_active', true)])
       const kind = new Map(unwrap(cats).map((c) => [c.id, c.kind]))
-      return plans.map((p) => ({ category_id: p.category_id, kind: (kind.get(p.category_id) ?? 'expense') as 'income' | 'expense', plan_annual: p.plan_annual }))
+      // Removed categories keep their amounts stored, but they no longer count.
+      return plans.filter((p) => kind.has(p.category_id)).map((p) => ({ category_id: p.category_id, kind: (kind.get(p.category_id) ?? 'expense') as 'income' | 'expense', plan_annual: p.plan_annual }))
     },
   })
 

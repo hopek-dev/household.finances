@@ -185,7 +185,7 @@ export function Wealth() {
   const monthSet = new Set(Array.from({ length: 12 }, (_, i) => `${addMonthsToYm(`${year}-05`, i)}-01`))
   const effective = effectiveBudget(year, planLines.data ?? [], links.linked, links.overrides)
   const kindOf = new Map(links.categories.map((c) => [c.id, c.kind]))
-  const lines = [...effective.values()].map((l) => ({ kind: kindOf.get(l.category_id) ?? ('expense' as const), plan_annual: l.plan_annual }))
+  const lines = [...effective.values()].filter((l) => kindOf.has(l.category_id)).map((l) => ({ kind: kindOf.get(l.category_id) ?? ('expense' as const), plan_annual: l.plan_annual }))
   const mortgageId = links.categories.find((c) => c.name === 'Mortgage')?.id
   let view: ReturnType<typeof computeWealth> | null = null
   let failure: unknown = null

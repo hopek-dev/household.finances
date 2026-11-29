@@ -20,6 +20,9 @@ export interface BudgetLinkInput {
 
 export type MonthlyAmounts = Map<string, Decimal>
 
+/** Categories the app finds by name: renaming or moving one would break the link. */
+export const isLinkedCategory = (name: string) => /^(Salary|Bonus) - (Hope|Vanessa)$/.test(name) || name === 'Student Loan Repayment' || name === 'Mortgage'
+
 /** Month by month amounts for each linked category of one budget year. Categories not linked are absent. */
 export function linkedBudget(i: BudgetLinkInput): Map<string, MonthlyAmounts> {
   const months = budgetMonths(i.year)
