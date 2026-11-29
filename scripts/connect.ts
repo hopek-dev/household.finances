@@ -83,7 +83,8 @@ function stop(message: string): never {
 /** A setting from .env.local or .env (both git-ignored). Never give a secret a VITE_ name: those reach the browser. */
 function fromEnvFiles(name: string): string {
   for (const file of ['.env.local', '.env']) {
-    const line = existsSync(file) ? new RegExp(`^${name}=(.+)$`, 'm').exec(readFileSync(file, 'utf8')) : null
+    // Spaces around "=" are allowed, as Vite allows them.
+    const line = existsSync(file) ? new RegExp(`^[ \\t]*${name}[ \\t]*=[ \\t]*(.+)$`, 'm').exec(readFileSync(file, 'utf8')) : null
     if (line) return line[1]!.trim().replace(/^["']|["']$/g, '')
   }
   return ''
