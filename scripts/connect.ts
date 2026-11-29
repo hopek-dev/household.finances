@@ -251,7 +251,7 @@ async function main() {
 
   heading('Done')
   if (monzo) {
-    console.log('  Now open the app, go to Transactions and press "Connect Monzo" (each of you, once).')
+    console.log('  Now open the app, go to Transactions > Monzo and press Connect (each of you, once).')
     console.log('  Approve access in the Monzo app, then press "Sync Monzo now" within five minutes to get full history.')
   }
   console.log('  Run `npm run connect` again after changing anything in .env.')

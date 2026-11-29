@@ -87,10 +87,12 @@ test('monzo: connect, sync, categorise with a rule, see it in the budget', async
   await page.getByRole('link', { name: 'Transactions' }).click()
 
   // OAuth: browser goes to the (mock) Monzo page, which approves and returns through the function to the app.
+  await page.getByRole('tab', { name: 'Monzo' }).click()
   await page.getByRole('button', { name: /Connect Monzo|Reconnect Monzo/ }).click()
   await expect(page).toHaveURL(/monzo=connected/, { timeout: 30_000 })
   await expect(page.getByText(/Monzo connected\. Open the Monzo app and approve access/)).toBeVisible()
 
+  await page.getByRole('tab', { name: 'Monzo' }).click()
   await page.getByRole('button', { name: 'Sync Monzo now' }).click()
   await expect(page.getByText(/2 accounts, \d+ transactions read/)).toBeVisible({ timeout: 60_000 })
   // Anything else Monzo hands over without a type filter is reported, not stored (the mock returns one extra).

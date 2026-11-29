@@ -1,3 +1,4 @@
+import { AutoCategorise } from '@/components/AutoCategorise'
 import { CardFeeds } from '@/components/CardFeeds'
 import { PERIODS, periodRange, type Period } from '@/lib/date-range'
 import { currentAssumptions, parseMonthConfig } from '@/lib/finance'
@@ -202,31 +203,11 @@ export function Transactions() {
       <PageHeader
         title="Transactions"
         description="Every bank and card line, the rules that categorise them, and the bank connection."
-        actions={
-          tab !== 'cards' && (
-          <>
-            {(profiles.data ?? []).length === 0 ? (
-              <Button variant="outline" onClick={() => connect.mutate(undefined)} disabled={connect.isPending}>
-                {monzo.length > 0 ? 'Reconnect Monzo' : 'Connect Monzo'}
-              </Button>
-            ) : (
-              profiles.data!.map((p) => (
-                <Button key={p.id} variant="outline" onClick={() => connect.mutate(p.id)} disabled={connect.isPending}>
-                  {monzo.some((m) => m.label === p.label) ? 'Reconnect' : 'Connect'} {p.label.replace('Monzo - ', 'Monzo: ')}
-                </Button>
-              ))
-            )}
-            <Button onClick={() => sync.mutate()} disabled={sync.isPending || monzo.length === 0}>
-              {sync.isPending ? 'Syncing…' : 'Sync Monzo now'}
-            </Button>
-          </>
-          )
-        }
       />
 
       {status === 'connected' && (
         <Card className="border-green-300 bg-green-50 p-4 text-sm" role="status">
-          Monzo connected. Open the Monzo app and approve access when it asks (a push notification), then press “Sync Monzo now”. Do it soon: Monzo only
+          Monzo connected. Open the Monzo app and approve access when it asks (a push notification), then press “Sync Monzo now” on the Monzo tab. Do it soon: Monzo only
           lets a new connection read your full history for the first five minutes after you approve; after that it can read the last 90 days only.
           <Button size="sm" variant="ghost" className="ml-2" onClick={() => setParams({})}>
             Dismiss
@@ -241,25 +222,10 @@ export function Transactions() {
           </Button>
         </Card>
       )}
-      <ErrorNote error={connect.error ?? sync.error} />
-      {sync.data && (
-        <ul className="text-sm" role="status">
-          {sync.data.flatMap((r) => (r.notes ?? []).map((n) => <li key={`${r.connection}-${n}`} className="text-slate-600">{r.connection}: {n}</li>))}
-          {sync.data.map((r) => (
-            <li key={r.connection} className={r.status === 'error' ? 'text-red-800' : r.status === 'partial' ? 'text-amber-900' : 'text-green-800'}>
-              {r.connection}: {r.status === 'error' ? `failed (${r.message})` : `${r.accounts ?? 0} accounts, ${r.transactions ?? 0} transactions read${r.message ? `. ${r.message}` : ''}`}
-            </li>
-          ))}
-        </ul>
-      )}
-
-
-
-
-
       <PageTabs tabs={TABS} active={tab} onChange={setTab} label="Transaction views">
         {tab === 'list' && (
           <>
+          <AutoCategorise rules={(rules.data ?? []) as RuleRow[]} categories={cats} />
           <Card className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label className="flex flex-col gap-1 text-sm">
               <span className="font-medium text-slate-700">Dates</span>
@@ -449,6 +415,38 @@ export function Transactions() {
         )}
         {tab === 'bank' && (
           <>
+          <Card className="flex flex-col gap-3 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-base font-semibold">Monzo</h2>
+              <div className="flex flex-wrap gap-2">
+                {(profiles.data ?? []).length === 0 ? (
+                  <Button variant="outline" onClick={() => connect.mutate(undefined)} disabled={connect.isPending}>
+                    {monzo.length > 0 ? 'Reconnect Monzo' : 'Connect Monzo'}
+                  </Button>
+                ) : (
+                  profiles.data!.map((p) => (
+                    <Button key={p.id} variant="outline" onClick={() => connect.mutate(p.id)} disabled={connect.isPending}>
+                      {monzo.some((m) => m.label === p.label) ? 'Reconnect' : 'Connect'} {p.label.replace('Monzo - ', 'Monzo: ')}
+                    </Button>
+                  ))
+                )}
+                <Button onClick={() => sync.mutate()} disabled={sync.isPending || monzo.length === 0}>
+                  {sync.isPending ? 'Syncing…' : 'Sync Monzo now'}
+                </Button>
+              </div>
+            </div>
+            <ErrorNote error={connect.error ?? sync.error} />
+            {sync.data && (
+              <ul role="status">
+                {sync.data.flatMap((r) => (r.notes ?? []).map((n) => <li key={`${r.connection}-${n}`} className="text-slate-600">{r.connection}: {n}</li>))}
+                {sync.data.map((r) => (
+                  <li key={r.connection} className={r.status === 'error' ? 'text-red-800' : r.status === 'partial' ? 'text-amber-900' : 'text-green-800'}>
+                    {r.connection}: {r.status === 'error' ? `failed (${r.message})` : `${r.accounts ?? 0} accounts, ${r.transactions ?? 0} transactions read${r.message ? `. ${r.message}` : ''}`}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
           {monzo.length > 0 && (
             <Card className="p-4 text-sm">
               {monzo.map((c) => (
@@ -461,7 +459,7 @@ export function Transactions() {
               ))}
             </Card>
           )}
-          {monzo.length === 0 && <Card className="text-sm text-slate-500">No Monzo connection yet. Use Connect Monzo above.</Card>}
+          {monzo.length === 0 && <Card className="text-sm text-slate-500">No Monzo connection yet. Press Connect to add one.</Card>}
           </>
         )}
         {tab === 'cards' && <CardFeeds />}

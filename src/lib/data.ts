@@ -357,7 +357,16 @@ export const useBulkCategorise = () =>
   useInvalidating<{ ids: string[]; category_id: string | null; is_transfer: boolean }[]>(['transactions', 'budget-transactions'], async (groups) => {
     for (const g of groups) {
       for (let i = 0; i < g.ids.length; i += 200) {
-        unwrap(await supabase.from('transactions').update({ category_id: g.category_id, is_transfer: g.is_transfer }).in('id', g.ids.slice(i, i + 200)).select('id'))
+        // Only rows still uncategorised: a choice made in the meantime is never overwritten.
+        unwrap(
+          await supabase
+            .from('transactions')
+            .update({ category_id: g.category_id, is_transfer: g.is_transfer })
+            .in('id', g.ids.slice(i, i + 200))
+            .is('category_id', null)
+            .eq('is_transfer', false)
+            .select('id'),
+        )
       }
     }
   })

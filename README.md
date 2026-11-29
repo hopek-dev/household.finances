@@ -173,7 +173,13 @@ npx supabase@3.4.0 login     # once, opens your browser
 npm run connect
 ```
 
-**Several accounts:** add one `T212_<NAME>_API_KEY` / `_API_SECRET` pair per Trading 212 account (`HOPE_ISA`, `HOPE_INVEST`, `VANESSA_ISA`...) and one `MONZO_<NAME>_CLIENT_ID` / `_CLIENT_SECRET` per Monzo login (`HOPE`, `VANESSA`, `HOPE_BUSINESS`...); each Monzo login gets its own Connect button. It reads everything from `.env.local` / `.env` without prompting, sends the function secrets, deploys the three functions, stores the Trading 212 keys in Vault, schedules the six-hourly syncs and runs a first sync. Anything not filled in is skipped. Re-run it after changing a value. For Monzo, register the redirect URL it prints on your confidential client, then press **Connect Monzo** on the Transactions page and approve in the Monzo app.
+**Several accounts:** add one `T212_<NAME>_API_KEY` / `_API_SECRET` pair per Trading 212 account (`HOPE_ISA`, `HOPE_INVEST`, `VANESSA_ISA`...) and one `MONZO_<NAME>_CLIENT_ID` / `_CLIENT_SECRET` per Monzo login (`HOPE`, `VANESSA`, `HOPE_BUSINESS`...); each Monzo login gets its own Connect button. It reads everything from `.env.local` / `.env` without prompting, sends the function secrets, deploys the three functions, stores the Trading 212 keys in Vault, schedules the six-hourly syncs and runs a first sync. Anything not filled in is skipped. Re-run it after changing a value. For Monzo, register the redirect URL it prints on your confidential client, then press **Connect** on **Transactions > Monzo** and approve in the Monzo app.
+
+### Auto-categorise
+
+**Transactions > Auto-categorise** proposes a category for each uncategorised transaction since January 2026: from your
+saved rules first, then from how the same payee was categorised before (at least four in five agreeing, money in and
+money out judged separately). Untick anything wrong, then apply. Categorised transactions are never changed.
 
 ### Amex and other cards (Lunch Flow)
 
@@ -247,7 +253,7 @@ Monzo's developer API is meant for your own account and a few people you allow, 
    supabase secrets set MONZO_CLIENT_ID=... MONZO_CLIENT_SECRET=...      MONZO_REDIRECT_URI=https://<project-ref>.supabase.co/functions/v1/monzo-oauth APP_URL=https://<your app url> CRON_SECRET=<same as for Trading 212>
    supabase functions deploy monzo-oauth monzo-sync
    ```
-3. On Transactions press **Connect Monzo**, sign in to Monzo, then **approve access in the Monzo app** when it prompts you (until you do, the token has no permissions). Press **Sync Monzo now straight away**: Monzo lets a new connection read the full history only for about five minutes after approval; afterwards it can read the last 90 days.
+3. On **Transactions > Monzo** press **Connect Monzo**, sign in to Monzo, then **approve access in the Monzo app** when it prompts you (until you do, the token has no permissions). Press **Sync Monzo now straight away**: Monzo lets a new connection read the full history only for about five minutes after approval; afterwards it can read the last 90 days.
 4. Each Monzo account appears on the Accounts page as `Monzo - <description>` (balance includes pots) and its transactions flow in every six hours via the same schedule as Trading 212.
 
 **Accounts linked from other banks inside the Monzo app** (the "connected accounts" feature): Monzo's developer documentation mentions only the current and joint account types and no endpoint for connected accounts, so this app cannot read them as far as I can tell. Each sync therefore also asks Monzo for all of your accounts without a type filter and reports on the Transactions page anything it returns beyond the two synced types (or that nothing extra came back). Look at that line after your first real sync: if Monzo does hand over more accounts, tell me what it lists and I will sync them. Otherwise use the CSV upload for those accounts.
