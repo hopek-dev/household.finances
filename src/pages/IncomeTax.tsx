@@ -1,5 +1,5 @@
 import { PageHeader, PageTabs, usePageTab } from '@/components/page'
-import { ChartCard, ShareBar } from '@/components/charts'
+import { ChartCard, Segmented, ShareBar } from '@/components/charts'
 import { useState } from 'react'
 import { TaxYears, taxYearLabel } from '@/components/TaxYears'
 import { PersonPay } from '@/components/PersonPay'
@@ -25,6 +25,7 @@ export function IncomeTax() {
   // The UK tax year being looked at, and separately the year whose rates are being edited.
   const [shown, setShown] = useState(currentYear)
   const [chosen, setChosen] = useState<number | null>(null)
+  const [who, setWho] = useState<'Hope' | 'Vanessa'>('Hope')
 
   const error = income.error ?? years.error ?? assumptionRows.error
   if (income.isLoading || years.isLoading || assumptionRows.isLoading) return <p>Loading…</p>
@@ -104,10 +105,15 @@ export function IncomeTax() {
           </>
         )}
         {tab === 'details' && (
-          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-            {people.map(({ person, ...pay }) => (
-              <PersonPay key={person} person={person} year={shown} pay={pay} rows={income.data ?? []} changes={changes} />
-            ))}
+          <div className="flex max-w-5xl flex-col gap-4">
+            <div className="self-start">
+              <Segmented label="Whose pay" value={who} onChange={setWho} options={[['Hope', 'Hope'], ['Vanessa', 'Vanessa']]} />
+            </div>
+            {people
+              .filter((p) => p.person === who)
+              .map(({ person, ...pay }) => (
+                <PersonPay key={person} person={person} year={shown} pay={pay} rows={income.data ?? []} changes={changes} />
+              ))}
           </div>
         )}
         {tab === 'rates' && (

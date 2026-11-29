@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { format, parseISO } from 'date-fns'
 import { Button } from '@/components/ui/button'
 import { EditableNumber } from '@/components/ui/editable'
@@ -6,7 +6,7 @@ import { ErrorNote, Field, Select } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Money } from '@/components/ui/money'
 import { today, useAddIncome, useSetAssumption, useUpdateIncome } from '@/lib/data'
-import { packageAt, startingPackage, type PayChange } from '@/lib/finance'
+import { startingPackage, type PayChange } from '@/lib/finance'
 
 type Row = { id: string; person: string; type: string; gross_annual: number; salary_sacrifice_monthly: number; bonus_sacrifice_annual: number; pay_month: number | null }
 
@@ -15,7 +15,7 @@ export const monthLabel = (ym: string) => format(parseISO(`${ym}-01`), 'MMM yyyy
 
 function MonthSelect({ label, value, onChange }: { label: string; value: number; onChange: (m: number) => void }) {
   return (
-    <Select aria-label={label} className="w-36" value={value} onChange={(e) => onChange(Number(e.target.value))}>
+    <Select aria-label={label} className="w-40" value={value} onChange={(e) => onChange(Number(e.target.value))}>
       {MONTHS.map((m, i) => (
         <option key={m} value={i + 1}>
           {m}
@@ -24,8 +24,6 @@ function MonthSelect({ label, value, onChange }: { label: string; value: number;
     </Select>
   )
 }
-
-export const SectionTitle = ({ children }: { children: ReactNode }) => <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{children}</h3>
 
 /** One person's pay: the starting figures, when the bonus is paid, and changes that take effect from a month. */
 export function PayPackageEditor({ person, rows, changes }: { person: 'Hope' | 'Vanessa'; rows: Row[]; changes: PayChange[] }) {
@@ -73,19 +71,18 @@ export function PayPackageEditor({ person, rows, changes }: { person: 'Hope' | '
     }
     save([...changes.filter((c) => !(c.person === person && c.from === change.from)), change], () => setDraft(null))
   }
-  const now = packageAt(rows, changes, person, today().slice(0, 7))
   const field = (key: (typeof amounts)[number] | 'from', label: string, type = 'text') => (
     <Field label={label}>
       <Input aria-label={`${person} new ${label.toLowerCase()}`} type={type} inputMode={type === 'text' ? 'decimal' : undefined} value={draft![key]} onChange={(e) => setDraft({ ...draft!, [key]: e.target.value })} />
     </Field>
   )
 
-  const amountRow = (label: string, name: string, value: number, onSave: (v: number) => void) => (
-    <div className="flex flex-wrap items-center justify-between gap-2">
+  const amountBox = (label: string, name: string, value: number, onSave: (v: number) => void) => (
+    <div className="flex flex-col gap-1">
       <span className="text-slate-600">{label}</span>
-      <span className="inline-flex items-center gap-1.5">
+      <span className="flex items-center gap-1.5">
         <span className="text-slate-400">£</span>
-        <EditableNumber label={name} value={value} className="w-28 text-right" onSave={onSave} />
+        <EditableNumber label={name} value={value} className="w-32" onSave={onSave} />
       </span>
     </div>
   )
@@ -93,39 +90,42 @@ export function PayPackageEditor({ person, rows, changes }: { person: 'Hope' | '
   return (
     <section className="text-sm">
       <ErrorNote error={update.error ?? create.error ?? set.error} />
-      <SectionTitle>{mine.length > 0 ? 'Starting pay, before the changes below' : 'Pay'}</SectionTitle>
-      <div className="grid gap-3 2xl:grid-cols-2">
-        <div className="flex flex-col gap-2 rounded-xl border border-slate-200 p-3">
-          <p className="font-semibold">Salary</p>
-          {amountRow('A year, before tax', `${person} gross salary`, starting.salary, (v) => store('salary', { gross_annual: v }))}
-          {amountRow('Sacrificed each month', `${person} salary sacrifice per month`, starting.sacrificeMonthly, (v) => store('salary', { salary_sacrifice_monthly: v }))}
-        </div>
-        <div className="flex flex-col gap-2 rounded-xl border border-slate-200 p-3">
-          <p className="font-semibold">Bonus</p>
-          {amountRow('A year, before tax', `${person} gross bonus`, starting.bonus, (v) => store('bonus', { gross_annual: v }))}
-          {amountRow('Sacrificed from it', `${person} bonus sacrifice`, starting.bonusSacrifice, (v) => store('bonus', { bonus_sacrifice_annual: v }))}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-slate-600">Paid in</span>
-            <MonthSelect label={`${person} bonus month`} value={starting.bonusMonth} onChange={(m) => store('bonus', { pay_month: m })} />
-          </div>
+      <h2 className="text-base font-semibold">Pay</h2>
+      <p className="mb-3 text-xs text-slate-500">{mine.length > 0 ? 'Starting figures, before the changes below. Yearly and before tax.' : 'Yearly and before tax, unless stated.'}</p>
+      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
+        {amountBox('Salary', `${person} gross salary`, starting.salary, (v) => store('salary', { gross_annual: v }))}
+        {amountBox('Salary sacrifice, monthly', `${person} salary sacrifice per month`, starting.sacrificeMonthly, (v) => store('salary', { salary_sacrifice_monthly: v }))}
+        {amountBox('Bonus', `${person} gross bonus`, starting.bonus, (v) => store('bonus', { gross_annual: v }))}
+        {amountBox('Bonus sacrifice', `${person} bonus sacrifice`, starting.bonusSacrifice, (v) => store('bonus', { bonus_sacrifice_annual: v }))}
+        <div className="flex flex-col gap-1">
+          <span className="text-slate-600">Bonus paid in</span>
+          <MonthSelect label={`${person} bonus month`} value={starting.bonusMonth} onChange={(m) => store('bonus', { pay_month: m })} />
         </div>
       </div>
 
-      <div className="mt-5">
-        <SectionTitle>Pay changes</SectionTitle>
+      <div className="mt-5 border-t border-slate-100 pt-4">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-semibold">Pay changes</h3>
+          {draft === null && (
+            <Button size="sm" variant="outline" onClick={openForm}>
+              Add a pay change
+            </Button>
+          )}
+        </div>
         {mine.length === 0 ? (
           <p className="text-slate-500">None. Add one when salary or bonus changes, from the first month paid at the new figures.</p>
         ) : (
-          <ul aria-label={`${person} pay changes`} className="flex flex-col gap-2">
+          <ul aria-label={`${person} pay changes`} className="divide-y divide-slate-100">
             {mine.map((c) => (
-              <li key={c.from} className="flex items-start justify-between gap-2 rounded-xl border border-slate-200 border-l-4 border-l-blue-500 p-3">
-                <div>
-                  <p className="font-semibold">From {monthLabel(c.from)}</p>
-                  <p>
+              <li key={c.from} className="flex items-start justify-between gap-3 py-2">
+                <div className="min-w-0">
+                  <p className="font-medium">From {monthLabel(c.from)}</p>
+                  <p className="text-slate-600">
                     Salary <Money value={c.salary} />
                     {c.sacrificeMonthly > 0 && (
                       <>
-                        , sacrificing <Money value={c.sacrificeMonthly} /> a month
+                        {' '}
+                        (<Money value={c.sacrificeMonthly} /> a month sacrificed)
                       </>
                     )}
                   </p>
@@ -146,16 +146,7 @@ export function PayPackageEditor({ person, rows, changes }: { person: 'Hope' | '
             ))}
           </ul>
         )}
-        {mine.length > 0 && (
-          <p className="mt-2 text-slate-500">
-            Salary now: <Money value={now.salary} />
-          </p>
-        )}
-        {draft === null ? (
-          <Button size="sm" variant="outline" className="mt-2" onClick={openForm}>
-            Add a pay change
-          </Button>
-        ) : (
+        {draft !== null && (
           <form
             className="mt-2 grid gap-2 rounded-lg bg-slate-50 p-3 sm:grid-cols-2"
             onSubmit={(e) => {

@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
-import { monthLabel, PayPackageEditor, SectionTitle } from '@/components/PayPackage'
+import { monthLabel, PayPackageEditor } from '@/components/PayPackage'
 import { taxYearLabel } from '@/components/TaxYears'
 import { Card } from '@/components/ui/card'
 import { Money, Percent } from '@/components/ui/money'
+import { Stat } from '@/components/ui/stat'
 import { today } from '@/lib/data'
 import { effectiveRate, type PayChange, type TaxYearPay } from '@/lib/finance'
 import { cn } from '@/lib/utils'
@@ -10,27 +11,18 @@ import type Decimal from 'decimal.js'
 
 type Rows = Parameters<typeof PayPackageEditor>[0]['rows']
 
-function Headline({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="rounded-xl bg-slate-50 p-3">
-      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
-      <p className="mt-1 text-lg font-semibold tabular-nums">{children}</p>
-    </div>
-  )
-}
-
 /** One line of the calculation. Deductions are passed as negative amounts. */
-function Line({ label, value, kind = 'plain', note }: { label: string; value: Decimal; kind?: 'plain' | 'detail' | 'subtotal' | 'total'; note?: ReactNode }) {
+function Line({ label, value, kind = 'detail', note }: { label: string; value: Decimal; kind?: 'detail' | 'subtotal' | 'total'; note?: ReactNode }) {
   return (
     <div
       className={cn(
-        'flex items-baseline justify-between gap-3 py-1.5',
-        kind === 'detail' && 'pl-4 text-slate-600',
+        'flex items-baseline justify-between gap-3 py-2',
+        kind === 'detail' && 'text-slate-600',
         kind === 'subtotal' && 'border-t border-slate-200 font-semibold',
-        kind === 'total' && 'mt-1 rounded-lg bg-blue-50 px-3 py-2.5 text-base font-semibold text-slate-900',
+        kind === 'total' && 'border-t-2 border-slate-800 text-base font-semibold',
       )}
     >
-      <dt>
+      <dt className="min-w-0">
         {label}
         {note && <span className="block text-xs font-normal text-slate-500">{note}</span>}
       </dt>
@@ -41,7 +33,7 @@ function Line({ label, value, kind = 'plain', note }: { label: string; value: De
   )
 }
 
-/** One person's pay for a UK tax year: headline figures, what they are paid, and how take-home is worked out. */
+/** One person's UK tax year, top to bottom: the key figures, what they are paid, how take-home follows, and each month. */
 export function PersonPay({ person, year, pay, rows, changes }: { person: 'Hope' | 'Vanessa'; year: number; pay: TaxYearPay; rows: Rows; changes: PayChange[] }) {
   const { result, gross, months } = pay
   const thisMonth = today().slice(0, 7)
@@ -51,63 +43,50 @@ export function PersonPay({ person, year, pay, rows, changes }: { person: 'Hope'
   const tax = result.incomeTax
 
   return (
-    <Card className="flex flex-col gap-6">
-      <header className="flex flex-col gap-3">
-        <div className="flex items-end justify-between gap-3">
-          <h2 className="text-xl font-semibold tracking-tight">{person}</h2>
-          <p className="text-right">
-            <span className="block text-xs font-medium uppercase tracking-wide text-slate-500">Take-home {taxYearLabel(year)}</span>
-            <span className="text-2xl font-semibold tracking-tight tabular-nums">
-              <Money value={result.netAnnual} />
-            </span>
-          </p>
-        </div>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-          <Headline label={`Take-home, ${monthLabel(month.month)}`}>
-            <Money value={month.netSalary} />
-          </Headline>
-          <Headline label="Tax and NI">
-            <Money value={result.totalTaxAndNi} />
-          </Headline>
-          <Headline label="Effective rate">
-            <Percent value={effectiveRate(result.totalTaxAndNi, gross)} />
-          </Headline>
-        </div>
-      </header>
+    <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Take-home" value={<Money value={result.netAnnual} />} sub={`Tax year ${taxYearLabel(year)}`} />
+        <Stat label={monthLabel(month.month)} value={<Money value={month.netSalary.plus(month.netBonus)} />} sub={month.netBonus.isZero() ? 'Take-home that month' : 'Take-home, with bonus'} />
+        <Stat label="Tax and NI" value={<Money value={result.totalTaxAndNi} />} sub={<>On <Money value={gross} /> gross</>} />
+        <Stat label="Effective rate" value={<Percent value={effectiveRate(result.totalTaxAndNi, gross)} />} sub="Tax and NI over gross pay" />
+      </div>
 
-      <PayPackageEditor person={person} rows={rows} changes={changes} />
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Card>
+          <PayPackageEditor person={person} rows={rows} changes={changes} />
+        </Card>
+        <Card>
+          <h2 className="text-base font-semibold">Calculation</h2>
+          <p className="mb-3 text-xs text-slate-500">Gross to take-home for {taxYearLabel(year)}</p>
+          <dl className="text-sm">
+            <Line label="Gross pay" value={gross} />
+            {!sacrificed.isZero() && <Line label="Salary and bonus sacrifice" value={sacrificed.negated()} />}
+            <Line label="Taxable pay" value={result.taxablePay} kind="subtotal" note={<>Personal allowance after taper: <Money value={result.adjustedPersonalAllowance} /></>} />
+            <Line label="Income tax, basic rate" value={tax.basic.negated()} />
+            <Line label="Income tax, higher rate" value={tax.higher.negated()} />
+            <Line label="Income tax, additional rate" value={tax.additional.negated()} />
+            <Line label="National Insurance" value={result.ni.total.negated()} />
+            <Line label="Take-home" value={result.netAnnual} kind="total" />
+            <Line label="From salary" value={result.netSalary} />
+            <Line
+              label="From bonus"
+              value={result.netBonus}
+              note={
+                result.netBonus.isZero() ? undefined : (
+                  <>
+                    After <Money value={result.bonusTaxAndNi} /> tax and NI (<Percent value={result.impliedBonusRate} />)
+                  </>
+                )
+              }
+            />
+          </dl>
+        </Card>
+      </div>
 
-      <section>
-        <SectionTitle>How {taxYearLabel(year)} is worked out</SectionTitle>
-        <dl className="text-sm">
-          <Line label="Gross pay" value={gross} />
-          {!sacrificed.isZero() && <Line label="Salary and bonus sacrifice" value={sacrificed.negated()} kind="detail" />}
-          <Line label="Taxable pay" value={result.taxablePay} kind="subtotal" note={<>Personal allowance after taper: <Money value={result.adjustedPersonalAllowance} /></>} />
-          <Line label="Income tax at the basic rate" value={tax.basic.negated()} kind="detail" />
-          <Line label="Income tax at the higher rate" value={tax.higher.negated()} kind="detail" />
-          <Line label="Income tax at the additional rate" value={tax.additional.negated()} kind="detail" />
-          <Line label="National Insurance" value={result.ni.total.negated()} kind="detail" />
-          <Line label="Take-home" value={result.netAnnual} kind="total" />
-          <Line label="From salary" value={result.netSalary} kind="detail" />
-          <Line
-            label="From bonus"
-            value={result.netBonus}
-            kind="detail"
-            note={
-              result.netBonus.isZero() ? undefined : (
-                <>
-                  After <Money value={result.bonusTaxAndNi} /> tax and NI (<Percent value={result.impliedBonusRate} />)
-                </>
-              )
-            }
-          />
-        </dl>
-      </section>
-
-      <details className="group rounded-xl border border-slate-200 text-sm">
-        <summary className="cursor-pointer px-3 py-2.5 font-medium">Take-home month by month</summary>
-        <div className="px-3 pb-2">
-          <table className="w-full tabular-nums" aria-label={`${person} take-home by month`}>
+      <Card>
+        <details className="text-sm">
+          <summary className="cursor-pointer text-base font-semibold">Month by month</summary>
+          <table className="mt-3 w-full tabular-nums" aria-label={`${person} take-home by month`}>
             <thead>
               <tr className="text-left text-xs uppercase tracking-wide text-slate-500">
                 <th className="py-1 font-medium">Month</th>
@@ -131,8 +110,8 @@ export function PersonPay({ person, year, pay, rows, changes }: { person: 'Hope'
               ))}
             </tbody>
           </table>
-        </div>
-      </details>
-    </Card>
+        </details>
+      </Card>
+    </div>
   )
 }
