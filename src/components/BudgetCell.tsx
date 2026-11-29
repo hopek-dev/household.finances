@@ -6,7 +6,7 @@ import type { OutlookCell } from '@/lib/finance'
 
 /**
  * One category-month. Click to type a value over it: an actual for a finished month, otherwise a forecast.
- * `manual` marks a hand-typed figure, which can be reset to the automatic one.
+ * Automatic figures are black and hand-typed ones (`manual`) blue; a typed one can be reset to the automatic figure.
  */
 export function BudgetCell({
   label,
@@ -32,6 +32,7 @@ export function BudgetCell({
 }) {
   const [text, setText] = useState<string | null>(null)
   const actual = cell.source === 'actual'
+  const colour = manual ? 'text-blue-700' : 'text-slate-900'
 
   if (text === null) {
     return (
@@ -39,14 +40,14 @@ export function BudgetCell({
         type="button"
         aria-label={`${label}: edit`}
         title={soFar ? `Month not finished: ${soFar.toFixed(2)} so far, ${manual ? 'typed' : 'calculated'} forecast ${cell.value.toFixed(2)}` : manual ? 'Typed by hand' : actual ? 'From transactions' : 'Calculated forecast'}
-        className={`w-full rounded px-0.5 py-0.5 text-right leading-tight hover:ring-1 hover:ring-slate-400 ${actual ? 'text-slate-900' : 'italic text-slate-600'} ${manual ? 'bg-amber-100' : ''}`}
+        className={`w-full rounded px-0.5 py-0.5 text-right leading-tight hover:ring-1 hover:ring-slate-400 ${colour} ${actual ? '' : 'italic'}`}
         onClick={() => setText(empty ? '' : String(cell.value.toDecimalPlaces(2).toNumber()))}
       >
         {empty ? (
           <span className="text-slate-400">–</span>
         ) : soFar ? (
           <>
-            <span className="block not-italic font-medium text-slate-900">
+            <span className="block font-medium not-italic text-slate-900">
               <Whole value={soFar} />
             </span>
             {!hideForecast && (
@@ -96,5 +97,46 @@ export function BudgetCell({
         </Button>
       )}
     </span>
+  )
+}
+
+/** A budget figure, typed by hand (so blue): click to change it. */
+export function PlanCell({ label, value, disabled, onSave }: { label: string; value: number; disabled: boolean; onSave: (v: number) => void }) {
+  const [text, setText] = useState<string | null>(null)
+  const shown = Math.round(value * 100) / 100
+
+  if (text === null) {
+    return (
+      <button
+        type="button"
+        aria-label={`${label}: edit`}
+        title="Budget (typed by hand)"
+        disabled={disabled}
+        className="w-full rounded px-0.5 py-0.5 text-right text-blue-700 hover:ring-1 hover:ring-slate-400"
+        onClick={() => setText(String(shown))}
+      >
+        <Whole value={value} />
+      </button>
+    )
+  }
+  const commit = () => {
+    const v = Number(text)
+    if (text.trim() !== '' && Number.isFinite(v) && v >= 0 && v !== shown) onSave(v)
+    setText(null)
+  }
+  return (
+    <input
+      aria-label={label}
+      autoFocus
+      inputMode="decimal"
+      className="h-6 w-16 rounded border border-slate-400 px-0.5 text-right text-[11px]"
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') commit()
+        if (e.key === 'Escape') setText(null)
+      }}
+    />
   )
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { differenceInCalendarDays, format, parseISO } from 'date-fns'
-import { BudgetCell } from '@/components/BudgetCell'
+import { BudgetCell, PlanCell } from '@/components/BudgetCell'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { MonthSettings } from '@/components/MonthSettings'
@@ -16,6 +16,7 @@ import {
   useIncomeSources,
   useOverrides,
   useRates,
+  useSaveBudgetPlans,
   useSetAssumption,
   useSetOverride,
 } from '@/lib/data'
@@ -85,6 +86,7 @@ export function Budget() {
   const { rates, isLoading: ratesLoading, error: ratesError } = useRates()
   const setOverride = useSetOverride()
   const delOverride = useDeleteOverride()
+  const savePlans = useSaveBudgetPlans()
   const setAssumption = useSetAssumption()
 
   const queries = [categories, plans, txns, overrides, assumptionRows, income]
@@ -130,6 +132,13 @@ export function Budget() {
   }
 
   const planOf = new Map((plans.data ?? []).map((p) => [p.category_id, p.plan_annual]))
+  const carried = (plans.data ?? []).some((p) => p.budget_year !== year)
+  const savePlan = (category_id: string, plan_annual: number) => {
+    // Editing a carried-forward budget copies the whole of it into this year first.
+    const lines = new Map(carried ? planOf : [])
+    lines.set(category_id, Number(plan_annual.toFixed(4)))
+    savePlans.mutate([...lines].map(([id, amount]) => ({ budget_year: year, category_id: id, plan_annual: amount })))
+  }
   const isBonus = (name: string) => name.startsWith('Bonus')
   const bonusMonth = (name: string) =>
     isBonus(name) ? (income.data?.find((i) => i.type === 'bonus' && name.endsWith(i.person) && i.pay_month)?.pay_month ?? null) : null
@@ -179,6 +188,10 @@ export function Budget() {
   const shownColumns = columns.filter(([, k]) => showForecast || (k !== 'toGo' && k !== 'outlook'))
   const shownMonths = months.filter((m) => showForecast || statusOf.get(m) !== 'future')
 
+  const incomeRows = rows.filter((r) => r.c.kind === 'income')
+  const expenseRows = rows.filter((r) => r.c.kind === 'expense')
+  const disposable = (pick: (r: (typeof rows)[number]) => Parameters<typeof money>[0] | undefined) => sum(incomeRows.map(pick)).minus(sum(expenseRows.map(pick)))
+  const monthly = (r: (typeof rows)[number]) => (isBonus(r.c.name) ? 0 : r.planAnnual.div(12))
   const sections = [
     { title: 'Income', rows: rows.filter((r) => r.c.kind === 'income') },
     { title: 'Required spending', rows: rows.filter((r) => r.c.kind === 'expense' && r.c.group === 'required') },
@@ -221,7 +234,7 @@ export function Budget() {
       </div>
 
       {(plans.data ?? []).length === 0 && <Card className="text-sm text-slate-600">No budget plan for this year yet. Import the workbook (README) or add plan lines.</Card>}
-      <ErrorNote error={setOverride.error ?? delOverride.error ?? setAssumption.error} />
+      <ErrorNote error={setOverride.error ?? delOverride.error ?? setAssumption.error ?? savePlans.error} />
       {(plans.data?.[0]?.budget_year ?? year) !== year && (
         <p className="text-sm text-slate-600">
           No budget was set for {year}, so the {plans.data![0]!.budget_year} budget is carried forward.
@@ -272,7 +285,7 @@ export function Budget() {
             {[
               ['Income', (k: (typeof columns)[number][1]) => <Money value={inc[k]} />],
               ['Spending', (k: (typeof columns)[number][1]) => <Money value={exp[k]} />],
-              ['Net savings', (k: (typeof columns)[number][1]) => <Money value={inc[k].minus(exp[k])} />],
+              ['Disposable income', (k: (typeof columns)[number][1]) => <Money value={inc[k].minus(exp[k])} />],
               ['Savings rate', (k: (typeof columns)[number][1]) => (inc[k].isZero() ? '—' : <Percent value={savingsRate(inc[k], exp[k])} />)],
             ].map(([label, cell]) => (
               <tr key={label as string} className="border-t border-slate-100">
@@ -329,9 +342,11 @@ export function Budget() {
         <span className="rounded border border-slate-200 px-2 py-0.5">Actual: from transactions</span>
         {showForecast && <span className="rounded border border-slate-200 bg-sky-50 px-2 py-0.5 italic">Forecast</span>}
         <span className="rounded border border-slate-200 bg-amber-50 px-2 py-0.5">{showForecast ? 'In progress: so far, of the month’s forecast' : 'In progress: so far'}</span>
-        <span className="rounded bg-amber-100 px-2 py-0.5">Typed by hand</span>
         <span>
-          Click any figure to change it. Transfers and uncategorised transactions do not count; <a className="underline" href="/transactions">categorise them</a>.
+          Black figures are automatic; <span className="font-semibold text-blue-700">blue</span> ones are typed by hand.
+        </span>
+        <span>
+          Click any figure to change it, including the budget. Transfers and uncategorised transactions do not count; <a className="underline" href="/transactions">categorise them</a>.
         </span>
       </p>
 
@@ -365,7 +380,13 @@ export function Budget() {
               {s.rows.map(({ c, perMonth, cells, planAnnual, ytdActual, ytdBudget, outlook }) => (
                 <tr key={c.id} className="border-t border-slate-100">
                   <td className="py-1 pr-1">{c.name}</td>
-                  <td className="py-1 pr-1 text-right">{isBonus(c.name) ? '—' : <Whole value={planAnnual.div(12)} />}</td>
+                  <td className="py-1 pr-1 text-right">
+                    {isBonus(c.name) ? (
+                      '—'
+                    ) : (
+                      <PlanCell label={`${c.name} monthly budget`} value={planAnnual.div(12).toNumber()} disabled={savePlans.isPending} onSave={(v) => savePlan(c.id, v * 12)} />
+                    )}
+                  </td>
                   {shownMonths.map((m) => {
                     const key = `${c.id}|${m}`
                     const cell = cells.get(m) as OutlookCell
@@ -397,7 +418,7 @@ export function Budget() {
                     </td>
                   )}
                   <td className="py-1 pl-1 text-right">
-                    <Whole value={planAnnual} />
+                    <PlanCell label={`${c.name} yearly budget`} value={planAnnual.toNumber()} disabled={savePlans.isPending} onSave={(v) => savePlan(c.id, v)} />
                   </td>
                 </tr>
               ))}
@@ -431,34 +452,59 @@ export function Budget() {
         </Card>
       ))}
 
-      {(overrides.data ?? []).length > 0 && (
-        <Card>
-          <details>
-            <summary className="cursor-pointer font-semibold">Actuals typed by hand ({overrides.data!.length})</summary>
-            <p className="my-2 text-sm text-slate-600">
-              A typed actual replaces the bank-transaction total for that category and month (the workbook import creates them for months before the bank feed). Delete one to
-              use the transactions instead.
-            </p>
-            <ErrorNote error={delOverride.error} />
-            <table className="text-sm">
-              <tbody className="tabular-nums">
-                {overrides.data!.map((o) => (
-                  <tr key={o.id} className="border-t border-slate-100">
-                    <td className="py-1 pr-3">{o.month.slice(0, 7)}</td>
-                    <td className="py-1 pr-3">{cats.find((c) => c.id === o.category_id)?.name}</td>
-                    <td className="py-1 pr-3 text-right"><Money value={o.amount} /></td>
-                    <td>
-                      <Button size="sm" variant="ghost" onClick={() => delOverride.mutate(o.id)}>
-                        Delete
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </details>
-        </Card>
-      )}
+      <Card className="overflow-x-auto p-2">
+        <h2 className="mb-1 text-sm font-semibold">
+          Disposable income <span className="font-normal text-slate-500">(£, income less all spending)</span>
+        </h2>
+        <table className={`w-full text-[11px] leading-tight tabular-nums ${showForecast ? 'min-w-[56rem]' : 'min-w-[40rem]'}`} aria-label="Disposable income">
+          <thead>
+            <tr className="text-right text-slate-600">
+              <th />
+              <th className="py-1 pr-1">Budget / month</th>
+              {shownMonths.map((m) => (
+                <th key={m} className={`px-0.5 py-1 ${monthShade(m)}`}>
+                  {monthLabel(m)} {m.slice(2, 4)}
+                </th>
+              ))}
+              <th className="py-1 pl-1">Done months</th>
+              <th className="py-1 pl-1">vs budget</th>
+              {showForecast && <th className="py-1 pl-2">Year outlook</th>}
+              <th className="py-1 pl-1">Year budget</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="border-t border-slate-300 text-right font-semibold">
+              <td className="py-1 pr-1 text-left">Disposable income</td>
+              <td className="py-1 pr-1">
+                <Whole value={disposable(monthly)} />
+              </td>
+              {shownMonths.map((m) => (
+                <td key={m} className={`px-0.5 py-1 ${monthShade(m)}`}>
+                  {done.includes(m) && !dataMonths.includes(m) ? (
+                    <span className="font-normal text-slate-400">–</span>
+                  ) : (
+                    <Whole value={disposable((r) => (!showForecast && m === current ? r.soFar : r.cells.get(m)?.value))} />
+                  )}
+                </td>
+              ))}
+              <td className="py-1 pl-1">
+                <Whole value={disposable((r) => r.ytdActual)} />
+              </td>
+              <td className="py-1 pl-1">
+                <Whole value={disposable((r) => (r.ytdBudget ? r.ytdActual.minus(r.ytdBudget) : 0))} />
+              </td>
+              {showForecast && (
+                <td className="py-1 pl-1">
+                  <Whole value={disposable((r) => r.outlook)} />
+                </td>
+              )}
+              <td className="py-1 pl-1">
+                <Whole value={disposable((r) => r.planAnnual)} />
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </Card>
     </div>
   )
 }

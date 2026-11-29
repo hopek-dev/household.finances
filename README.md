@@ -90,6 +90,8 @@ The page has clickable tabs (the tab is kept in the address, e.g. `/student-loan
 
 **Hiding forecasts.** Untick "Show forecasts" on the Budget page to drop future months, the outlook figures and the forecast assumptions; the choice is remembered in that browser.
 
+**Editing the budget.** Click a category's monthly or yearly budget to change it (a year using a carried-forward budget gets its own copy). Black figures are automatic and blue ones typed by hand. "Disposable income" is income less all spending.
+
 **Budget year.** January to December. A year with no budget of its own carries the latest earlier one forward. The workbook's records start in May 2026, so January to April 2026 show "No data". The Wealth model still takes planned investments as the twelve months from May.
 
 **Budget.** Finished months show actuals, taken automatically from categorised transactions (other currencies at today's rate); the rest of the year is a forecast, shaded and in italics. Forecasts come from the budget or recent actuals, with an income and a spending percentage change; bonuses fall in their pay month. Click any cell to type over it (an actual for a finished month, otherwise a forecast), and Reset to go back to the automatic figure. A typed actual, including those from the workbook import, takes the place of transactions for that month until reset.

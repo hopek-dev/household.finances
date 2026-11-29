@@ -233,6 +233,12 @@ async function budgetPlanFor(year: number) {
 
 export const useBudgetPlans = (year: number) => useQuery({ queryKey: ['budget-plans', year], queryFn: () => budgetPlanFor(year) })
 
+/** Saves budget figures for a year. Pass every line when the year has none of its own yet, so none is lost. */
+export const useSaveBudgetPlans = () =>
+  useInvalidating<{ budget_year: number; category_id: string; plan_annual: number }[]>(['budget-plans', 'budget-plan-lines'], async (rows) =>
+    unwrap(await supabase.from('budget_plans').upsert(rows, { onConflict: 'household_id,budget_year,category_id' }).select('id')),
+  )
+
 export const useOverrides = (from: string, to: string) =>
   useQuery({
     queryKey: ['overrides', from, to],
