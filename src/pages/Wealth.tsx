@@ -295,7 +295,7 @@ export function Wealth() {
                 <LineChart data={chart} margin={{ left: 8, right: 8 }}>
                   <CartesianGrid {...gridProps} />
                   <XAxis dataKey="year" {...axisProps} height={40} label={axisTitle('Years from now', 'x')} />
-                  <YAxis tickFormatter={formatCompactGBP} width={68} {...axisProps} axisLine={false} label={axisTitle('Pounds', 'y')} />
+                  <YAxis tickFormatter={formatCompactGBP} width={80} {...axisProps} axisLine={false} label={axisTitle('Pounds', 'y')} />
                   <Tooltip {...tooltipProps} labelFormatter={(y) => `Year ${y}`} />
                   <Legend {...legendProps} />
                   <Line type="monotone" dataKey="nw" name="Net worth" stroke="var(--series-1)" strokeWidth={2.5} dot={false} />

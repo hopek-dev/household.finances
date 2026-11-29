@@ -221,7 +221,7 @@ export function StudentLoans() {
                     <LineChart data={chart} margin={{ left: 8, right: 8 }}>
                       <CartesianGrid {...gridProps} />
                       <XAxis dataKey="month" {...axisProps} minTickGap={32} height={40} label={axisTitle('Month', 'x')} />
-                      <YAxis tickFormatter={formatCompactGBP} width={68} {...axisProps} axisLine={false} label={axisTitle('Pounds', 'y')} />
+                      <YAxis tickFormatter={formatCompactGBP} width={80} {...axisProps} axisLine={false} label={axisTitle('Pounds', 'y')} />
                       <Tooltip {...tooltipProps} />
                       <Legend {...legendProps} />
                       <Line strokeWidth={2} type="monotone" dataKey="Hope" stroke="var(--series-1)" dot={false} />

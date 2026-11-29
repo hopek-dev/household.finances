@@ -319,7 +319,7 @@ export function LoanWhatIf({ base, start, currentMonthly, currentLump, loanNames
                 <LineChart data={chart} margin={{ left: 8, right: 8 }}>
                   <CartesianGrid {...gridProps} />
                   <XAxis dataKey="month" {...axisProps} minTickGap={40} height={40} label={axisTitle('Month', 'x')} />
-                  <YAxis tickFormatter={(v: number) => formatCompactGBP(v)} width={68} {...axisProps} axisLine={false} label={axisTitle('Pounds', 'y')} />
+                  <YAxis tickFormatter={(v: number) => formatCompactGBP(v)} width={80} {...axisProps} axisLine={false} label={axisTitle('Pounds', 'y')} />
                   <Tooltip {...tooltipProps} />
                   <Legend {...legendProps} />
                   <Line type="monotone" dataKey="Today’s plan" stroke="#94a3b8" strokeDasharray="5 4" dot={false} />

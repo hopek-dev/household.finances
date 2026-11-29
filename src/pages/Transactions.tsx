@@ -314,7 +314,6 @@ export function Transactions() {
                   ].map(([name, value]) => ({ name, value: Math.round(value * 100) / 100 }))}
                   label="Spending by category"
                   valueLabel="Spending"
-                  exact
                   limit={100}
                 />
               </ChartCard>

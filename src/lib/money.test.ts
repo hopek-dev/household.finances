@@ -43,16 +43,8 @@ describe('negative figures', () => {
 })
 
 describe('chart axis amounts', () => {
-  it('shortens and brackets negatives', () => {
-    expect(formatCompactGBP(250000)).toBe('£250k')
-    expect(formatCompactGBP(-300000)).toBe('(£300k)')
-    expect(formatCompactGBP(1_234_567)).toBe('£1.2m')
-    expect(formatCompactGBP(-2_500_000)).toBe('(£2.5m)')
-    expect(formatCompactGBP(0)).toBe('£0')
-  })
-  it('shows the actual figure below £10,000', () => {
-    expect([6050, 950.5, -1932.5, 9999.99].map(formatCompactGBP)).toEqual(['£6,050', '£950.50', '(£1,932.50)', '£9,999.99'])
-    expect([10000, 9999.999, -10400].map(formatCompactGBP)).toEqual(['£10k', '£10k', '(£10k)'])
-    expect(formatCompactGBP(-0.001)).toBe('£0')
+  it('is always in thousands to two places, with negatives bracketed', () => {
+    expect([740, 6050, 250000, 1_234_567, 0].map(formatCompactGBP)).toEqual(['£0.74k', '£6.05k', '£250.00k', '£1,234.57k', '£0.00k'])
+    expect([-300000, -1932.5, -1].map(formatCompactGBP)).toEqual(['(£300.00k)', '(£1.93k)', '£0.00k'])
   })
 })
