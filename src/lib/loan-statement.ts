@@ -116,13 +116,16 @@ export function applyLoanMapping(read: ReadStatement, m: LoanStatementMapping, l
   const rows: LoanLine[] = []
   const errors: string[] = []
   let ignored = 0
+  // A saved or guessed date format that cannot read every date is replaced by one that can (US servicer files are month-first).
+  const dates = read.rows.filter((r) => !r.cells.every((c) => c.trim() === '')).map((r) => (r.cells[idx(m.date)] ?? '').trim())
+  const dateFormat = ([m.dateFormat, 'mdy', 'dmy', 'iso', 'dmy_text'] as DateFormat[]).find((f) => dates.every((d) => parseStatementDate(d, f))) ?? m.dateFormat
   const words = (m.negateWhen ?? '').split(',').map((w) => w.trim().toLowerCase()).filter(Boolean)
   for (const { line, cells } of read.rows) {
     const cell = (name: string | undefined) => (idx(name) >= 0 ? (cells[idx(name)] ?? '').trim() : '')
     if (cells.every((c) => c.trim() === '')) continue
     const bad: string[] = []
-    const date = parseStatementDate(cell(m.date), m.dateFormat)
-    if (!date) bad.push(`date "${cell(m.date)}" (read as ${m.dateFormat})`)
+    const date = parseStatementDate(cell(m.date), dateFormat)
+    if (!date) bad.push(`date "${cell(m.date)}" (read as ${dateFormat})`)
     const description = cell(m.description)
     if (description === '') bad.push('description is empty')
     let loanId = fileLoanId

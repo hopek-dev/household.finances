@@ -109,6 +109,19 @@ describe('applyLoanMapping', () => {
   })
 })
 
+describe('date format fallback', () => {
+  const m = { headerRow: 1, flip: { principal: false, interest: false, fees: false }, date: 'Date', dateFormat: 'dmy' as const, description: 'Description', principal: 'Principal', interest: 'Interest' }
+  const ref = [{ id: 'L1', name: 'UAS Loan 1' }]
+  it('reads month-first dates even when the mapping says day-first, but never reinterprets dates that already parse', () => {
+    const read = readStatement(['Date,Description,Principal,Interest', '11/26/2026,Payment,-10,-1', '10/31/2026,Payment,-10,-1'].join('\n'), 1)
+    const r = applyLoanMapping(read, m, ref, 'L1')
+    expect(r.errors).toEqual([])
+    expect(r.rows.map((x) => x.date)).toEqual(['2026-11-26', '2026-10-31'])
+    const ok = applyLoanMapping(readStatement(['Date,Description,Principal,Interest', '05/06/2026,Payment,-10,-1'].join('\n'), 1), m, ref, 'L1')
+    expect(ok.rows[0]!.date).toBe('2026-06-05')
+  })
+})
+
 describe('matching, occurrences and summary', () => {
   it('matches loans by exact name or by a trailing label', () => {
     expect(matchLoan('UAS Loan 2', loans)?.id).toBe('L2')
