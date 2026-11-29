@@ -15,3 +15,6 @@ reference/*.json
 # Edge Function secrets (local)
 supabase/functions/.env
 reference/*.sql
+
+# compiled Python
+__pycache__/
