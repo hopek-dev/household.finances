@@ -1,8 +1,10 @@
+import { PERIODS, periodRange, type Period } from '@/lib/date-range'
+import { currentAssumptions, parseMonthConfig } from '@/lib/finance'
 import { PageHeader, PageTabs, usePageTab } from '@/components/page'
 import { Stat } from '@/components/ui/stat'
 import { ChartCard, RankedBars } from '@/components/charts'
 import { useState } from 'react'
-import { endOfMonth, format, formatDistanceToNow, parseISO } from 'date-fns'
+import { format, formatDistanceToNow, parseISO } from 'date-fns'
 import { useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -11,6 +13,8 @@ import { Input } from '@/components/ui/input'
 import {
   useAccounts,
   useAddRule,
+  today,
+  useAssumptionRows,
   useApplyRules,
   useCategories,
   useConnections,
@@ -158,13 +162,18 @@ const TABS = [
 export function Transactions() {
   const [tab, setTab] = usePageTab(TABS)
   const [params, setParams] = useSearchParams()
-  const [month, setMonth] = useState('')
+  const [period, setPeriod] = useState<Period>('all')
+  const [custom, setCustom] = useState({ from: '', to: '' })
+  const assumptionRows = useAssumptionRows()
   const [accountId, setAccountId] = useState('')
   const [category, setCategory] = useState('')
   const [search, setSearch] = useState('')
 
+  const monthConfig = parseMonthConfig(currentAssumptions(assumptionRows.data ?? [], today()).get('month_start_rules'))
+  const range = periodRange(period, today(), monthConfig, custom)
+  const shortDate = (d: string) => format(parseISO(d), 'd MMM yyyy')
   const filter: TxnFilter = {
-    ...(month ? { from: `${month}-01`, to: format(endOfMonth(parseISO(`${month}-01`)), 'yyyy-MM-dd') } : {}),
+    ...range,
     ...(accountId ? { accountId } : {}),
     ...(category ? { category } : {}),
     ...(search ? { search } : {}),
@@ -247,11 +256,38 @@ export function Transactions() {
       <PageTabs tabs={TABS} active={tab} onChange={setTab} label="Transaction views">
         {tab === 'list' && (
           <>
-          <Card className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <Card className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label className="flex flex-col gap-1 text-sm">
-              <span className="font-medium text-slate-700">Month</span>
-              <Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
+              <span className="font-medium text-slate-700">Dates</span>
+              <Select
+                aria-label="Dates"
+                value={period}
+                onChange={(e) => {
+                  const next = e.target.value as Period
+                  // A custom range starts from whatever was showing, so it only needs adjusting.
+                  if (next === 'custom') setCustom({ from: range.from ?? '', to: range.to ?? '' })
+                  setPeriod(next)
+                }}
+              >
+                {PERIODS.map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
             </label>
+            {period === 'custom' && (
+              <div className="grid grid-cols-2 gap-2 sm:col-span-1 lg:col-span-3 lg:max-w-md">
+                <label className="flex flex-col gap-1 text-sm">
+                  <span className="font-medium text-slate-700">From</span>
+                  <Input type="date" aria-label="From date" value={custom.from} max={custom.to || undefined} onChange={(e) => setCustom({ ...custom, from: e.target.value })} />
+                </label>
+                <label className="flex flex-col gap-1 text-sm">
+                  <span className="font-medium text-slate-700">To</span>
+                  <Input type="date" aria-label="To date" value={custom.to} min={custom.from || undefined} onChange={(e) => setCustom({ ...custom, to: e.target.value })} />
+                </label>
+              </div>
+            )}
             <label className="flex flex-col gap-1 text-sm">
               <span className="font-medium text-slate-700">Account</span>
               <Select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
@@ -281,6 +317,12 @@ export function Transactions() {
               <Input value={search} onChange={(e) => setSearch(e.target.value)} />
             </label>
           </Card>
+          {(range.from || range.to) && (
+            <p className="text-sm text-slate-500" role="status">
+              Showing {range.from ? `from ${shortDate(range.from)}` : 'everything'}
+              {range.to ? ` to ${shortDate(range.to)}` : ' onwards'}.
+            </p>
+          )}
           <ErrorNote error={error ?? setCat.error ?? addRule.error} />
           {(txns.data?.rows ?? []).length > 0 && (
             <>
@@ -311,7 +353,7 @@ export function Transactions() {
             {txns.isLoading ? (
               <p>Loading…</p>
             ) : (txns.data?.rows ?? []).length === 0 ? (
-              <p className="text-slate-600">No transactions{month || accountId || category || search ? ' match these filters' : ' yet. Connect Monzo to import them'}.</p>
+              <p className="text-slate-600">No transactions{period !== 'all' || accountId || category || search ? ' match these filters' : ' yet. Connect Monzo to import them'}.</p>
             ) : (
               <table className="w-full min-w-[56rem] text-sm">
                 <thead>
@@ -390,7 +432,7 @@ export function Transactions() {
               </table>
             )}
             {txns.data && txns.data.rows.length >= txns.data.limit && (
-              <p className="mt-2 text-xs text-slate-500">Showing the latest {txns.data.limit}. Narrow the month or filters to see others.</p>
+              <p className="mt-2 text-xs text-slate-500">Showing the latest {txns.data.limit}. Narrow the dates or other filters to see the rest.</p>
             )}
           </Card>
           </>
