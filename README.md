@@ -98,6 +98,8 @@ The page has clickable tabs (the tab is kept in the address, e.g. `/student-loan
 
 **Suggested rules.** The Transactions page proposes a category for every uncategorised payee (from your earlier choices, a list of common UK payees, then Monzo's category). Check them and press "Create rules and categorise". "Add standard UK payee rules" covers common payees in advance.
 
+**Manual overrides** are off until you tick "Allow manual overrides" on the Budget page: actuals then come only from transactions, and typed actuals, typed forecasts and typed-over linked lines are kept but ignored. Plain budget amounts stay editable.
+
 **Budget year.** January to December. A year with no budget of its own carries the latest earlier one forward. The workbook's records start in May 2026, so January to April 2026 show "No data". The Wealth model still takes planned investments as the twelve months from May.
 
 **Budget.** Finished months show actuals, taken automatically from categorised transactions (other currencies at today's rate); the rest of the year is a forecast, shaded and in italics. Forecasts come from the budget or recent actuals, with an income and a spending percentage change; bonuses fall in their pay month. Click any cell to type over it (an actual for a finished month, otherwise a forecast), and Reset to go back to the automatic figure. A typed actual, including those from the workbook import, takes the place of transactions for that month until reset.

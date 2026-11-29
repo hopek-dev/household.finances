@@ -745,7 +745,9 @@ export function useBudgetLinks(year: number) {
   const assumptions = currentAssumptions(assumptionRows.data ?? [], today())
   return {
     linked: ready ? linkedBudget({ year, categories: categories.data!, income: income.data!, taxYears: taxYears.data!, assumptions }) : new Map<string, MonthlyAmounts>(),
-    overrides: parseBudgetOverrides(assumptions.get('budget_overrides')),
+    // Until hand-typed figures are switched on, the budget shows only what is worked out and what the transactions say.
+    manualOn: assumptions.get('budget_manual_enabled') === 'yes',
+    overrides: assumptions.get('budget_manual_enabled') === 'yes' ? parseBudgetOverrides(assumptions.get('budget_overrides')) : new Set<string>(),
     categories: categories.data ?? [],
     isLoading: queries.some((q) => q.isLoading),
     error: queries.find((q) => q.error)?.error ?? null,

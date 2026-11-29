@@ -15,6 +15,7 @@ export function BudgetCell({
   manual,
   soFar,
   hideForecast = false,
+  readOnly = false,
   onSave,
   onReset,
 }: {
@@ -27,6 +28,8 @@ export function BudgetCell({
   soFar?: Decimal | undefined
   /** With forecasts hidden, the month in progress shows only what has happened. */
   hideForecast?: boolean
+  /** Hand-typed figures are switched off. */
+  readOnly?: boolean
   onSave: (v: number) => void
   onReset: () => void
 }) {
@@ -39,8 +42,9 @@ export function BudgetCell({
       <button
         type="button"
         aria-label={`${label}: edit`}
+        disabled={readOnly}
         title={soFar ? `Month not finished: ${soFar.toFixed(2)} so far, ${manual ? 'typed' : 'calculated'} forecast ${cell.value.toFixed(2)}` : manual ? 'Typed by hand' : actual ? 'From transactions' : 'Calculated forecast'}
-        className={`w-full rounded px-0.5 py-0.5 text-right leading-tight hover:ring-1 hover:ring-slate-400 ${colour} ${actual ? '' : 'italic'}`}
+        className={`w-full rounded px-0.5 py-0.5 text-right leading-tight enabled:hover:ring-1 enabled:hover:ring-slate-400 ${colour} ${actual ? '' : 'italic'}`}
         onClick={() => setText(empty ? '' : String(cell.value.toDecimalPlaces(2).toNumber()))}
       >
         {empty ? (

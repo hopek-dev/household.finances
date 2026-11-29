@@ -115,17 +115,20 @@ export function Budget() {
     }
     return [{ ...t, amount: rate.rate.times(t.amount).toNumber() }]
   })
-  const typedActuals = (overrides.data ?? []).map((o) => ({ month: o.month, category_id: o.category_id, amount: o.amount }))
+  const manualOn = links.manualOn
+  // With hand-typed figures off, the transactions are the only source of actuals; what was typed is kept, not shown.
+  const typed = manualOn ? (overrides.data ?? []) : []
+  const typedActuals = typed.map((o) => ({ month: o.month, category_id: o.category_id, amount: o.amount }))
   const actuals = monthlyActuals(
     inPounds.map((t) => ({ ...t, date: `${monthOfDate(t.date, monthConfig)}-01` })),
     cats,
     typedActuals,
   )
-  const overrideId = new Map((overrides.data ?? []).map((o) => [`${o.category_id}|${o.month.slice(0, 7)}`, o.id]))
+  const overrideId = new Map(typed.map((o) => [`${o.category_id}|${o.month.slice(0, 7)}`, o.id]))
   const dataMonths = done.filter((m) => [...actuals.values()].some((per) => per.has(m)))
 
   const settings = parseForecastSettings(assumptions.get('budget_forecast_settings'))
-  const typedForecasts = parseForecastOverrides(assumptions.get('budget_forecast_overrides'))
+  const typedForecasts = manualOn ? parseForecastOverrides(assumptions.get('budget_forecast_overrides')) : {}
   const saveSettings = (next: ForecastSettings) =>
     setAssumption.mutate({ key: 'budget_forecast_settings', value_type: 'text', value_text: JSON.stringify(next), notes: 'Budget forecast basis' })
   const saveForecast = (key: string, v: number | null) => {
@@ -272,10 +275,26 @@ export function Budget() {
             .filter((m) => !dataMonths.includes(m))
             .map((m) => monthLabel(m))
             .join(', ')}{' '}
-          {done.length - dataMonths.length === 1 ? 'has' : 'have'} no actuals recorded, so the actual and outlook totals are missing {done.length - dataMonths.length === 1 ? 'it' : 'them'}. Click a cell to type a
-          figure, or upload the statements.
+          {done.length - dataMonths.length === 1 ? 'has' : 'have'} no actuals recorded, so the actual and outlook totals are missing {done.length - dataMonths.length === 1 ? 'it' : 'them'}. {manualOn ? 'Click a cell to type a figure, or upload the statements.' : 'Upload the statements for those months.'}
         </p>
       )}
+
+      <Card className={`flex flex-wrap items-center gap-3 p-3 text-sm ${manualOn ? '' : 'border-amber-300 bg-amber-50'}`}>
+        <label className="flex items-center gap-2 font-medium">
+          <input
+            type="checkbox"
+            checked={manualOn}
+            disabled={setAssumption.isPending}
+            onChange={(e) => setAssumption.mutate({ key: 'budget_manual_enabled', value_type: 'text', value_text: e.target.checked ? 'yes' : 'no', notes: 'Hand-typed budget figures count' })}
+          />
+          Allow manual overrides
+        </label>
+        <span className="text-slate-600">
+          {manualOn
+            ? 'Typed actuals and forecasts count, in blue, and take the place of the automatic figures.'
+            : 'Transactions only: actuals come from the transaction feed, and anything typed earlier (including the workbook’s monthly figures) is kept but not used. Budget amounts can still be edited.'}
+        </span>
+      </Card>
 
       <MonthSettings
         config={monthConfig}
@@ -372,7 +391,7 @@ export function Budget() {
           Black figures are automatic (pay from Income &amp; tax, loan repayments from the loan settings); <span className="font-semibold text-blue-700">blue</span> ones are typed by hand.
         </span>
         <span>
-          Click any figure to change it, including the budget. Transfers and uncategorised transactions do not count; <a className="underline" href="/transactions">categorise them</a>.
+          {manualOn ? 'Click any figure to change it, including the budget.' : 'Click a budget figure to change it.'} Transfers and uncategorised transactions do not count; <a className="underline" href="/transactions">categorise them</a>.
         </span>
       </p>
 
@@ -410,7 +429,7 @@ export function Budget() {
                     {isBonus(c.name) ? (
                       '—'
                     ) : (
-                      <PlanCell manual={manualPlan} onReset={reset} label={`${c.name} monthly budget`} value={planAnnual.div(12).toNumber()} disabled={savePlans.isPending} onSave={(v) => savePlan(c.id, v * 12)} />
+                      <PlanCell manual={manualPlan} onReset={reset} label={`${c.name} monthly budget`} value={planAnnual.div(12).toNumber()} disabled={savePlans.isPending || (!manualOn && !manualPlan)} onSave={(v) => savePlan(c.id, v * 12)} />
                     )}
                   </td>
                   {shownMonths.map((m) => {
@@ -428,6 +447,7 @@ export function Budget() {
                           manual={finished ? id !== undefined : cell.source === 'override'}
                           soFar={soFar}
                           hideForecast={!showForecast}
+                          readOnly={!manualOn}
                           onSave={(v) => (finished ? setOverride.mutate({ month: `${m}-01`, category_id: c.id, amount: v }) : saveForecast(key, v))}
                           onReset={() => (finished ? id && delOverride.mutate(id) : saveForecast(key, null))}
                         />
@@ -444,7 +464,7 @@ export function Budget() {
                     </td>
                   )}
                   <td className="py-1 pl-1 text-right">
-                    <PlanCell manual={manualPlan} onReset={reset} label={`${c.name} yearly budget`} value={planAnnual.toNumber()} disabled={savePlans.isPending} onSave={(v) => savePlan(c.id, v)} />
+                    <PlanCell manual={manualPlan} onReset={reset} label={`${c.name} yearly budget`} value={planAnnual.toNumber()} disabled={savePlans.isPending || (!manualOn && !manualPlan)} onSave={(v) => savePlan(c.id, v)} />
                   </td>
                 </tr>
               ))}

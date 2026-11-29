@@ -463,6 +463,7 @@ test('budget: actuals and forecast are labelled, and a forecast can be typed ove
   await signIn(page)
   await page.goto('/budget')
   await expect(page.getByRole('table', { name: 'Budget summary' })).toContainText('Full-year outlook')
+  await page.getByLabel('Allow manual overrides').check() // typed figures are off by default
   const label = await page.getByRole('button', { name: /^Groceries \d{4}-\d{2} forecast: edit$/ }).last().getAttribute('aria-label')
   const cell = page.getByRole('button', { name: label! })
   const usual = await cell.innerText()
