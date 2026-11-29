@@ -102,6 +102,19 @@ export function guessDateFormat(samples: string[]): DateFormat {
   return 'dmy' // UK default
 }
 
+/**
+ * A saved or suggested date format that cannot read this file gives way to one that reads every date in it
+ * (day-first before month-first). Otherwise the mapping is left as it is, so the problems are shown.
+ */
+export function fitDateFormat(read: ReadStatement, m: StatementMapping): StatementMapping {
+  const column = read.headers.indexOf(m.date)
+  const dates = column < 0 ? [] : read.rows.map((r) => (r.cells[column] ?? '').trim())
+  const reads = (format: DateFormat) => dates.every((d) => parseStatementDate(d, format) !== null)
+  if (dates.length === 0 || reads(m.dateFormat)) return m
+  const fits = (['dmy', 'iso', 'dmy_text', 'mdy'] as const).find(reads)
+  return fits ? { ...m, dateFormat: fits } : m
+}
+
 /** A starting mapping from the headings and a few rows. The person confirms it in the preview. */
 export function suggestMapping(read: ReadStatement, headerRow = 1): StatementMapping {
   const h = read.headers

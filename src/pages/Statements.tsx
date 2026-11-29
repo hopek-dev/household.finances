@@ -22,6 +22,7 @@ import {
   applyMapping,
   detectHeaderRow,
   fileHash,
+  fitDateFormat,
   readStatement,
   suggestMapping,
   summariseStatement,
@@ -388,7 +389,11 @@ export function Statements() {
   const mappingFor = (sourceId: string, file: UploadedFile): StatementMapping | undefined => {
     const src = list.find((s) => s.id === sourceId)
     if (!src) return undefined
-    return mappings[sourceId] ?? (src.mapping as StatementMapping | null) ?? suggestMapping(readStatement(file.text, detectHeaderRow(file.text)), detectHeaderRow(file.text))
+    // What the person has just chosen is kept as it is; a remembered or suggested date format is checked against the file.
+    if (mappings[sourceId]) return mappings[sourceId]
+    const header = detectHeaderRow(file.text)
+    const m = (src.mapping as StatementMapping | null) ?? suggestMapping(readStatement(file.text, header), header)
+    return fitDateFormat(readStatement(file.text, m.headerRow), m)
   }
 
   const onFiles = async (e: ChangeEvent<HTMLInputElement>) => {

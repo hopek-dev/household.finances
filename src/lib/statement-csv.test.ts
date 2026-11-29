@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyMapping, detectHeaderRow, fileHash, guessDateFormat, parseStatementDate, readStatement, suggestMapping, summariseStatement, withExternalIds, type StatementMapping } from './statement-csv'
+import { applyMapping, fitDateFormat, detectHeaderRow, fileHash, guessDateFormat, parseStatementDate, readStatement, suggestMapping, summariseStatement, withExternalIds, type StatementMapping } from './statement-csv'
 
 describe('parseStatementDate', () => {
   it('reads each format and refuses to guess', () => {
@@ -144,3 +144,19 @@ describe('fileHash', () => {
     expect(await fileHash('abc ')).not.toBe(await fileHash('abc'))
   })
 })
+
+describe('a remembered date format that does not fit the file', () => {
+  const read = readStatement('Date,Description,Amount\n02/09/2026,SHOP,4.50\n31/08/2026,SHOP,2.00')
+  const saved = { ...suggestMapping(read), dateFormat: 'iso' as const }
+
+  it('gives way to the one that reads every date', () => {
+    expect(fitDateFormat(read, saved).dateFormat).toBe('dmy')
+    expect(applyMapping(read, fitDateFormat(read, saved)).errors).toEqual([])
+  })
+
+  it('is kept when it fits, or when nothing does', () => {
+    expect(fitDateFormat(read, { ...saved, dateFormat: 'dmy' }).dateFormat).toBe('dmy')
+    expect(fitDateFormat(readStatement('Date,Description,Amount\nsoon,SHOP,1'), saved).dateFormat).toBe('iso')
+  })
+})
+
