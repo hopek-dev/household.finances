@@ -211,7 +211,12 @@ async function main() {
     .filter((x): x is string => Boolean(x && setting(`${x}CLIENT_ID`)))
   const clients: string[] = []
   for (const prefix of prefixes) {
-    if (!setting(`${prefix}CLIENT_SECRET`)) console.log(`  ${prefix}CLIENT_ID has no ${prefix}CLIENT_SECRET: skipped.`)
+    const id = setting(`${prefix}CLIENT_ID`)
+    const secret = setting(`${prefix}CLIENT_SECRET`)
+    if (!secret) console.log(`  ${prefix}CLIENT_ID has no ${prefix}CLIENT_SECRET: skipped.`)
+    // The developer site's playground shows a user ID and an access token, which are easy to paste by mistake.
+    else if (/^(user|acc)_/.test(id) || secret.startsWith('eyJ'))
+      console.log(`  ${prefix}*: skipped. Those look like a user ID or access token. Create a confidential client and use its client ID and client secret.`)
     else {
       secrets[`${prefix}CLIENT_ID`] = setting(`${prefix}CLIENT_ID`)
       secrets[`${prefix}CLIENT_SECRET`] = setting(`${prefix}CLIENT_SECRET`)
