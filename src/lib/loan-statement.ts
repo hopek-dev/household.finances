@@ -35,7 +35,11 @@ export interface LoanStatementMapping {
 export interface LoanRef {
   id: string
   name: string
+  loan_number?: string | null
 }
+
+/** "UAS Loan 1 · 360021747374": the loan's name with the servicer's loan number, when it has one. */
+export const loanLabel = (l: { name: string; loan_number?: string | null }) => (l.loan_number ? `${l.name} · ${l.loan_number}` : l.name)
 
 export interface LoanLine {
   line: number
@@ -89,7 +93,12 @@ export function suggestLoanMapping(read: ReadStatement, headerRow = 1): LoanStat
 export function matchLoan(label: string, loans: LoanRef[]): LoanRef | undefined {
   const l = label.trim().toLowerCase()
   if (l === '') return undefined
-  return loans.find((x) => x.name.toLowerCase() === l) ?? loans.find((x) => x.name.toLowerCase().endsWith(l))
+  const digits = l.replace(/\D/g, '')
+  return (
+    loans.find((x) => x.name.toLowerCase() === l) ??
+    loans.find((x) => x.name.toLowerCase().endsWith(l)) ??
+    (digits.length >= 4 ? loans.find((x) => x.loan_number === digits) : undefined)
+  )
 }
 
 export function applyLoanMapping(read: ReadStatement, m: LoanStatementMapping, loans: LoanRef[], fileLoanId: string | null): MappedLoanStatement {

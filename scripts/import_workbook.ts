@@ -147,6 +147,10 @@ try {
       pl.loans.map((l) => ({ household_id, name: l.name, owner: 'Hope' as const, currency: 'USD', opening_balance: l.opening_balance, open_date: l.open_date, account_id: accountId.get('Hope Student Loan') ?? null })),
       { onConflict: 'household_id,name' }).select('id, name')
     fail('loans', loanRes.error)
+    // The servicer's loan numbers, as printed on the loan statements.
+    for (const [name, loan_number] of Object.entries({ 'UAS Loan 1': '360021747374', 'UAS Loan 2': '360021592791' })) {
+      fail('loan numbers', (await admin.from('loans').update({ loan_number }).eq('household_id', household_id).eq('name', name)).error)
+    }
     const loanOf = new Map(pl.loans.map((l) => [l.loan_id, loanRes.data!.find((x) => x.name === l.name)!.id]))
     // Identical lines on one day are separate transactions: number them 1, 2, ... in file order.
     const seen = new Map<string, number>()

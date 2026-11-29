@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { existingLoanKeys, useImportLoanStatement, useLoanImports } from '@/lib/data'
 import {
   applyLoanMapping,
+  loanLabel,
   storedKey,
   suggestLoanMapping,
   summariseLoanLines,
@@ -13,7 +14,8 @@ import {
   type LoanStatementMapping,
 } from '@/lib/loan-statement'
 import { detectHeaderRow, fileHash, readStatement, type DateFormat } from '@/lib/statement-csv'
-import { formatMoney, money } from '@/lib/money'
+import { money } from '@/lib/money'
+import { Money, Num } from '@/components/ui/money'
 
 export interface LoanForUpload {
   id: string
@@ -21,6 +23,7 @@ export interface LoanForUpload {
   currency: string
   opening_balance: number
   statement_mapping: unknown
+  loan_number?: string | null
 }
 export interface LedgerLine {
   loan_id: string
@@ -143,7 +146,7 @@ function FileCard({
   const [loaded, setLoaded] = useState<{ key: string; keys: Set<string> } | null>(null)
 
   const loan = loans.find((l) => l.id === loanId)
-  const refs = useMemo(() => loans.map((l) => ({ id: l.id, name: l.name })), [loans])
+  const refs = useMemo(() => loans.map((l) => ({ id: l.id, name: l.name, loan_number: l.loan_number })), [loans])
   const read = useMemo(() => (mapping ? readStatement(file.text, mapping.headerRow) : null), [file.text, mapping])
   const mapped = useMemo(() => (read && mapping ? applyLoanMapping(read, mapping, refs, loanId || null) : null), [read, mapping, refs, loanId])
   const lines = useMemo(() => (mapped ? withOccurrence(mapped.rows) : []), [mapped])
@@ -239,7 +242,7 @@ function FileCard({
             <option value="">{mapping?.loan ? 'From the loan column' : 'Choose a loan…'}</option>
             {loans.map((l) => (
               <option key={l.id} value={l.id}>
-                {l.name}
+                {loanLabel(l)}
               </option>
             ))}
           </Select>
@@ -272,8 +275,8 @@ function FileCard({
             <>
               <p className="mb-2 text-sm" role="status">
                 {summary.count} lines, {summary.from} to {summary.to}
-                {mapped.ignored > 0 ? ` (${mapped.ignored} empty line${mapped.ignored === 1 ? '' : 's'} ignored)` : ''}. Principal {formatMoney(summary.principal.toString(), currency)}, interest{' '}
-                {formatMoney(summary.interest.toString(), currency)}, fees {formatMoney(summary.fees.toString(), currency)}.{' '}
+                {mapped.ignored > 0 ? ` (${mapped.ignored} empty line${mapped.ignored === 1 ? '' : 's'} ignored)` : ''}. Principal <Money value={summary.principal.toString()} currency={currency} />, interest{' '}
+                <Money value={summary.interest.toString()} currency={currency} />, fees <Money value={summary.fees.toString()} currency={currency} />.{' '}
                 {fresh === null ? 'Checking what is already stored…' : <strong>{fresh.length} new, {summary.count - fresh.length} already stored.</strong>}
               </p>
               <table className="mb-3 w-full max-w-3xl text-sm tabular-nums">
@@ -291,9 +294,9 @@ function FileCard({
                     <tr key={r.line} className="border-t border-slate-100">
                       <td className="py-1">{r.date}</td>
                       <td className="py-1">{r.description}</td>
-                      <td className="py-1 text-right">{r.principal.toFixed(2)}</td>
-                      <td className="py-1 text-right">{r.interest.toFixed(2)}</td>
-                      <td className="py-1 text-right">{r.fees.toFixed(2)}</td>
+                      <td className="py-1 text-right"><Num value={r.principal} /></td>
+                      <td className="py-1 text-right"><Num value={r.interest} /></td>
+                      <td className="py-1 text-right"><Num value={r.fees} /></td>
                     </tr>
                   ))}
                 </tbody>
@@ -312,8 +315,15 @@ function FileCard({
               </div>
               {ledgerAtEnd && (
                 <p className={`mt-2 text-sm ${difference ? (difference.abs().lt(0.01) ? 'text-green-800' : 'text-red-800') : 'text-slate-600'}`} role="status">
-                  Ledger balance at {summary.to} after this import: <strong>{formatMoney(ledgerAtEnd.toString(), currency)}</strong>
-                  {difference && (difference.abs().lt(0.01) ? ': matches the statement.' : `: differs from the statement by ${formatMoney(difference.toString(), currency)}. Check for missing lines or a wrong sign before relying on the balance.`)}
+                  Ledger balance at {summary.to} after this import: <strong><Money value={ledgerAtEnd.toString()} currency={currency} /></strong>
+                  {difference &&
+                    (difference.abs().lt(0.01) ? (
+                      ': matches the statement.'
+                    ) : (
+                      <>
+                        : differs from the statement by <Money value={difference.toString()} currency={currency} />. Check for missing lines or a wrong sign before relying on the balance.
+                      </>
+                    ))}
                 </p>
               )}
               {!statedValid && <p className="mt-1 text-sm text-red-800">Enter the balance as a number.</p>}
@@ -439,12 +449,12 @@ export function LoanStatements({ loans, ledger }: { loans: LoanForUpload[]; ledg
                   <tr key={i.id} className="border-t border-slate-100">
                     <td className="py-1">{i.imported_at.slice(0, 16).replace('T', ' ')}</td>
                     <td className="py-1">{i.file_name}</td>
-                    <td className="py-1">{loans.find((l) => l.id === i.loan_id)?.name ?? '—'}</td>
+                    <td className="py-1">{(() => { const l = loans.find((x) => x.id === i.loan_id); return l ? loanLabel(l) : '—' })()}</td>
                     <td className="py-1">{i.period_start ?? '—'} to {i.period_end ?? '—'}</td>
                     <td className="py-1 text-right">{i.inserted_count}</td>
                     <td className="py-1 text-right">{i.skipped_count}</td>
                     <td className={`py-1 text-right ${diff === null ? 'text-slate-400' : Math.abs(diff) < 0.01 ? 'text-green-800' : 'text-red-800'}`}>
-                      {diff === null ? 'not checked' : Math.abs(diff) < 0.01 ? 'matches' : `off by ${diff.toFixed(2)}`}
+                      {diff === null ? 'not checked' : Math.abs(diff) < 0.01 ? 'matches' : <>off by <Num value={diff} /></>}
                     </td>
                   </tr>
                 )

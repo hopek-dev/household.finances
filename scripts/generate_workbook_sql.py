@@ -120,6 +120,10 @@ begin
       + rows([["hid", q(l["name"]), "'Hope'::public.member_name_t", "'USD'", repr(l["opening_balance"]), q(l["open_date"]) + "::date",
                "(select id from public.accounts where household_id = hid and name = 'Hope Student Loan')"] for l in loans])
       + "\n  on conflict (household_id, name) do update set account_id = excluded.account_id;\n")
+    # The servicer's loan numbers, as printed on the loan statements.
+    for loan_name, number in {"UAS Loan 1": "360021747374", "UAS Loan 2": "360021592791"}.items():
+        w(f"  update public.loans set loan_number = {q(number)} where household_id = hid and name = {q(loan_name)};")
+    w("")
     seen, ledger = {}, []
     for t in p["loan_transactions"]:
         k = (t["loan_id"], t["date"], t["description"], t["principal"], t["interest"], t["fees"])

@@ -5,7 +5,8 @@ import { Card } from '@/components/ui/card'
 import { ErrorNote, Select } from '@/components/ui/field'
 import { today, useBudgetPlans, useBudgetTransactions, useCategories, useDeleteOverride, useOverrides } from '@/lib/data'
 import { budgetMonths, budgetRows, budgetYearOf, completedMonths, monthlyActuals, savingsRate } from '@/lib/finance'
-import { formatGBP, money } from '@/lib/money'
+import { money } from '@/lib/money'
+import { Money, Percent } from '@/components/ui/money'
 
 const lastDayOf = (month: string) => format(new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0), 'yyyy-MM-dd')
 const monthLabel = (m: string) => format(parseISO(`${m}-01`), 'MMM')
@@ -68,12 +69,12 @@ export function Budget() {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
-          ['Income, year to date', formatGBP(income)],
-          ['Spending, year to date', formatGBP(expenses)],
-          ['Net savings, year to date', formatGBP(income.minus(expenses))],
-          ['Savings rate', done.length === 0 ? '—' : `${savingsRate(income, expenses).times(100).toFixed(1)}%`],
+          ['Income, year to date', <Money key="i" value={income} />],
+          ['Spending, year to date', <Money key="s" value={expenses} />],
+          ['Net savings, year to date', <Money key="n" value={income.minus(expenses)} />],
+          ['Savings rate', done.length === 0 ? '—' : <Percent key="r" value={savingsRate(income, expenses)} />],
         ].map(([label, value]) => (
-          <Card key={label} className="p-4">
+          <Card key={String(label)} className="p-4">
             <p className="text-sm text-slate-600">{label}</p>
             <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
           </Card>
@@ -99,7 +100,7 @@ export function Budget() {
                 ))}
                 <th className="py-1 pl-2 text-right">YTD plan</th>
                 <th className="py-1 pl-2 text-right">YTD actual</th>
-                <th className="py-1 pl-2 text-right">Variance</th>
+                <th className="py-1 pl-2 text-right" title="Actual minus plan: in brackets means below plan">Variance</th>
               </tr>
             </thead>
             <tbody className="tabular-nums">
@@ -107,18 +108,17 @@ export function Budget() {
                 const r = rows.get(c.id)
                 const noSpread = isBonus(c.name) // a bonus is paid in one month, so a monthly plan is meaningless
                 const variance = r && !noSpread ? r.ytdVariance : null
-                const bad = variance !== null && (c.kind === 'expense' ? variance.gt(0) : variance.lt(0))
                 return (
                   <tr key={c.id} className="border-t border-slate-100">
                     <td className="py-1 pr-2">{c.name}</td>
-                    <td className="py-1 pr-2 text-right">{r && !noSpread ? formatGBP(r.planMonthly) : '—'}</td>
+                    <td className="py-1 pr-2 text-right">{r && !noSpread ? <Money value={r.planMonthly} /> : '—'}</td>
                     {months.map((m) => {
                       const v = actuals.get(c.id)?.get(m)
                       return (
                         <td key={m} className={`py-1 px-1 text-right ${done.includes(m) ? '' : 'text-slate-400'}`}>
                           {v && !v.isZero() ? (
                             <span title={overridden.has(`${c.id}|${m}`) ? 'Manual override' : undefined}>
-                              {formatGBP(v).replace('.00', '')}
+                              <Money value={v} compact />
                               {overridden.has(`${c.id}|${m}`) ? '*' : ''}
                             </span>
                           ) : (
@@ -127,9 +127,9 @@ export function Budget() {
                         </td>
                       )
                     })}
-                    <td className="py-1 pl-2 text-right">{r && !noSpread ? formatGBP(r.ytdPlan) : '—'}</td>
-                    <td className="py-1 pl-2 text-right">{r ? formatGBP(r.ytdActual) : '—'}</td>
-                    <td className={`py-1 pl-2 text-right ${bad ? 'text-red-800' : ''}`}>{variance ? formatGBP(variance) : '—'}</td>
+                    <td className="py-1 pl-2 text-right">{r && !noSpread ? <Money value={r.ytdPlan} /> : '—'}</td>
+                    <td className="py-1 pl-2 text-right">{r ? <Money value={r.ytdActual} /> : '—'}</td>
+                    <td className="py-1 pl-2 text-right">{variance ? <Money value={variance} /> : '—'}</td>
                   </tr>
                 )
               })}
@@ -153,7 +153,7 @@ export function Budget() {
                   <tr key={o.id} className="border-t border-slate-100">
                     <td className="py-1 pr-3">{o.month.slice(0, 7)}</td>
                     <td className="py-1 pr-3">{cats.find((c) => c.id === o.category_id)?.name}</td>
-                    <td className="py-1 pr-3 text-right">{formatGBP(o.amount)}</td>
+                    <td className="py-1 pr-3 text-right"><Money value={o.amount} /></td>
                     <td>
                       <Button size="sm" variant="ghost" onClick={() => delOverride.mutate(o.id)}>
                         Delete

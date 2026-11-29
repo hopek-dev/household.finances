@@ -8,7 +8,8 @@ import { ErrorNote, Field, Select } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { today, useAccounts, useAddAccount, useAssumptions, useRates, useRecordBalance, useSetAccountActive, useSnapshots } from '@/lib/data'
 import { isStale, valueAccounts, type ValuedAccount } from '@/lib/finance'
-import { formatGBP, formatMoney } from '@/lib/money'
+
+import { Money } from '@/components/ui/money'
 
 const typeLabels = {
   cash: 'Cash',
@@ -103,8 +104,8 @@ function Row({ v, stale }: { v: ValuedAccount; stale: boolean }) {
       <td className="py-2 pr-2">{a.name}</td>
       <td className="py-2 pr-2">{a.owner}</td>
       <td className="py-2 pr-2">{typeLabels[a.type]}</td>
-      <td className="py-2 pr-2 text-right tabular-nums">{v.native ? formatMoney(v.native, a.currency) : '—'}</td>
-      <td className="py-2 pr-2 text-right tabular-nums">{v.gbp ? formatGBP(v.gbp) : '—'}</td>
+      <td className="py-2 pr-2 text-right tabular-nums">{v.native ? <Money value={v.native} currency={a.currency} /> : '—'}</td>
+      <td className="py-2 pr-2 text-right tabular-nums">{v.gbp ? <Money value={v.gbp} /> : '—'}</td>
       <td className="py-2 pr-2">
         {v.asOf ?? 'never'}
         {a.is_active && stale && <span className="ml-1 rounded bg-amber-100 px-1 text-xs text-amber-900">stale</span>}

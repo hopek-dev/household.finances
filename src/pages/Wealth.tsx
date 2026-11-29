@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -36,7 +36,8 @@ import {
   valueAccounts,
   type WealthYear,
 } from '@/lib/finance'
-import { formatGBP, money } from '@/lib/money'
+import { formatCompactGBP, money } from '@/lib/money'
+import { Money } from '@/components/ui/money'
 
 const YEARS = 30
 const MILESTONES = [0, 1, 2, 3, 5, 10, 15, 20, 25, 30]
@@ -214,8 +215,8 @@ export function Wealth() {
         {[5, 10, 20, 30].map((y) => (
           <Card key={y} className="p-4">
             <p className="text-sm text-slate-600">Net worth in {y} years</p>
-            <p className="mt-1 text-2xl font-semibold tabular-nums">{formatGBP(years[y]!.netWorth)}</p>
-            <p className="text-xs text-slate-500">{formatGBP(years[y]!.realNetWorth)} in today&apos;s money</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums"><Money value={years[y]!.netWorth} /></p>
+            <p className="text-xs text-slate-500"><Money value={years[y]!.realNetWorth} /> in today&apos;s money</p>
           </Card>
         ))}
       </div>
@@ -271,8 +272,8 @@ export function Wealth() {
             <LineChart data={chart} margin={{ left: 8, right: 8 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} />
               <XAxis dataKey="year" tick={{ fontSize: 11 }} />
-              <YAxis tickFormatter={(v: number) => `£${(v / 1e6).toFixed(1)}m`} width={64} />
-              <Tooltip formatter={(v) => formatGBP(Number(v))} labelFormatter={(y) => `Year ${y}`} />
+              <YAxis tickFormatter={formatCompactGBP} width={64} />
+              <Tooltip formatter={(v) => <Money value={Number(v)} />} labelFormatter={(y) => `Year ${y}`} />
               <Legend />
               <Line type="monotone" dataKey="nw" name="Net worth" stroke="#0f172a" dot={false} />
               <Line type="monotone" dataKey="real" name="In today's money" stroke="#15803d" dot={false} />
@@ -280,8 +281,8 @@ export function Wealth() {
           </ResponsiveContainer>
         </div>
         <p className="mt-2 text-xs text-slate-500">
-          Planned savings {formatGBP(totals.annualNetSavings)} a year (of which {formatGBP(planned)} invested), spending {formatGBP(totals.monthlyExpenses)} a month, pension contributions{' '}
-          {formatGBP(pensionMonthly)} a month. Cash is held at the buffer and the surplus is invested. Hope&apos;s loan clears in {plan.hope.monthsToPayoff} months and the freed-up payment
+          Planned savings <Money value={totals.annualNetSavings} /> a year (of which <Money value={planned} /> invested), spending <Money value={totals.monthlyExpenses} /> a month, pension contributions{' '}
+          <Money value={pensionMonthly} /> a month. Cash is held at the buffer and the surplus is invested. Hope&apos;s loan clears in {plan.hope.monthsToPayoff} months and the freed-up payment
           then goes to savings (the workbook dropped it after year 14). Planned asset sales {plan.scenario === 'debt_paydown' ? 'repay the loan' : 'are invested'}.
         </p>
       </Card>
@@ -306,10 +307,10 @@ export function Wealth() {
                   <td className="py-1">{m === 0 ? 'Now' : m}</td>
                   {[y.cash, y.investments, y.pensions, y.home, y.otherProperty, y.mortgage, y.studentLoans].map((v, idx) => (
                     <td key={idx} className="py-1 text-right">
-                      {formatGBP(v)}
+                      <Money value={v} />
                     </td>
                   ))}
-                  <td className="py-1 text-right font-medium">{formatGBP(y.netWorth)}</td>
+                  <td className="py-1 text-right font-medium"><Money value={y.netWorth} /></td>
                 </tr>
               )
             })}
@@ -337,7 +338,7 @@ export function Wealth() {
                 <td className="py-1">This projection</td>
                 {[5, 10, 20, 30].map((y) => (
                   <td key={y} className="py-1 text-right">
-                    {formatGBP(nwByYear[y] ?? 0)}
+                    <Money value={nwByYear[y] ?? 0} />
                   </td>
                 ))}
                 <td />
@@ -352,7 +353,7 @@ export function Wealth() {
                     </td>
                     {[5, 10, 20, 30].map((y) => (
                       <td key={y} className="py-1 text-right">
-                        {nw[String(y)] !== undefined ? formatGBP(nw[String(y)]!) : '—'}
+                        {nw[String(y)] !== undefined ? <Money value={nw[String(y)]!} /> : '—'}
                         {nw[String(y)] !== undefined && <span className="block text-xs text-slate-500">{diff(nw[String(y)]!, nwByYear[y] ?? 0)}</span>}
                       </td>
                     ))}
@@ -373,9 +374,16 @@ export function Wealth() {
   )
 }
 
-function diff(saved: number, current: number): string {
+function diff(saved: number, current: number): ReactNode {
   const d = saved - current
-  return d === 0 ? 'same' : `${d > 0 ? '+' : '−'}${formatGBP(Math.abs(d))}`
+  if (d === 0) return 'same'
+  return d > 0 ? (
+    <>
+      +<Money value={d} />
+    </>
+  ) : (
+    <Money value={d} />
+  )
 }
 
 function summarise(a: unknown): string {

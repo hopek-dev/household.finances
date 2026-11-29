@@ -6,7 +6,8 @@ import { ErrorNote, Field, Select } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { today, useAllowedEmails, useAssumptionRows, usePlannedSales, useSetAssumption, useUpdateSale } from '@/lib/data'
 import { currentAssumptions } from '@/lib/finance'
-import { formatGBP } from '@/lib/money'
+
+import { Money } from '@/components/ui/money'
 
 const labels: Record<string, string> = {
   cash_growth: 'Cash growth (savings interest)',
@@ -172,7 +173,7 @@ export function Settings() {
           </tbody>
         </table>
         <p className="mt-2 text-xs text-slate-500">
-          Where the proceeds go is the &quot;Planned asset sale proceeds go to&quot; assumption above. Value today is {formatGBP((sales.data ?? []).reduce((a, s) => a + s.proceeds, 0))} in total.
+          Where the proceeds go is the &quot;Planned asset sale proceeds go to&quot; assumption above. Value today is <Money value={(sales.data ?? []).reduce((a, s) => a + s.proceeds, 0)} /> in total.
         </p>
       </Card>
 

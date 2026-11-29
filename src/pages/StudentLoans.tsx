@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
@@ -6,6 +7,7 @@ import { ErrorNote } from '@/components/ui/field'
 import { TabPanel, Tabs, type TabDef } from '@/components/ui/tabs'
 import { LoanLedger, LoanMonthly, LoanSchedule } from '@/components/LoanTables'
 import { LoanStatements } from '@/components/LoanStatements'
+import { loanLabel } from '@/lib/loan-statement'
 import { LoanWhatIf } from '@/components/LoanWhatIf'
 import {
   today,
@@ -30,9 +32,10 @@ import {
   valueAccounts,
 } from '@/lib/finance'
 import type { PlanBase } from '@/lib/loan-whatif'
-import { formatGBP, formatMoney, money } from '@/lib/money'
+import { formatCompactGBP, money } from '@/lib/money'
+import { Money, Percent } from '@/components/ui/money'
 
-const pct = (d: { times: (n: number) => { toFixed: (n: number) => string } } | null) => (d ? `${d.times(100).toFixed(3)}%` : '—')
+const pct = (d: { toNumber(): number } | null) => (d ? <Percent value={d.toNumber()} decimals={3} /> : '—')
 
 type TabKey = 'overview' | 'ledger' | 'monthly' | 'schedule' | 'whatif' | 'upload'
 const TABS: TabDef<TabKey>[] = [
@@ -106,7 +109,7 @@ function computeLoanView({ loanList, allTxns, accounts, snapshots, rates, assump
   return { a, asOf, perLoan, l1, l2, suggested, modelRate, start, firstLumpMonth, scenario, monthlyPayment, annualLump, hope, hopeTotalGbp, vanessa, vanessaStartMonth, vanessaClearedAt, scenarios, chart, whatIfBase }
 }
 
-function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
+function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
   return (
     <Card className="p-4">
       <p className="text-sm text-slate-600">{label}</p>
@@ -146,9 +149,9 @@ export function StudentLoans() {
     )
   }
 
-  const tableLoans = loanList.map((l) => ({ id: l.id, name: l.name, currency: l.currency, open_date: l.open_date, opening_balance: l.opening_balance }))
+  const tableLoans = loanList.map((l) => ({ id: l.id, name: l.name, loan_number: l.loan_number, currency: l.currency, open_date: l.open_date, opening_balance: l.opening_balance }))
   const upload = (
-    <LoanStatements loans={loanList.map((l) => ({ id: l.id, name: l.name, currency: l.currency, opening_balance: l.opening_balance, statement_mapping: l.statement_mapping }))} ledger={allTxns} />
+    <LoanStatements loans={loanList.map((l) => ({ id: l.id, name: l.name, loan_number: l.loan_number, currency: l.currency, opening_balance: l.opening_balance, statement_mapping: l.statement_mapping }))} ledger={allTxns} />
   )
 
   let view: ReturnType<typeof computeLoanView> | null = null
@@ -193,9 +196,9 @@ export function StudentLoans() {
           {tab === 'overview' && (
             <>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <Stat label="Hope: UAS balance" value={formatMoney(l1.balanceUsd.plus(l2.balanceUsd), 'USD')} sub={formatGBP(hopeTotalGbp)} />
+                <Stat label="Hope: UAS balance" value={<Money value={l1.balanceUsd.plus(l2.balanceUsd)} currency="USD" />} sub={<Money value={hopeTotalGbp} />} />
                 <Stat label="Hope: cleared" value={scheduleMonthLabel(start, hope.monthsToPayoff)} sub={`${hope.monthsToPayoff} months from ${start}`} />
-                <Stat label="Hope: interest to clear" value={formatGBP(hope.totalInterest)} />
+                <Stat label="Hope: interest to clear" value={<Money value={hope.totalInterest} />} />
                 <Stat
                   label="Vanessa: repayments"
                   value={!vanessa ? 'no balance' : !vanessaStartMonth ? 'Start date not set' : vanessaClearedAt > 0 ? `Cleared ${scheduleMonthLabel(start, vanessaClearedAt)}` : 'Not cleared in 20 years'}
@@ -217,8 +220,8 @@ export function StudentLoans() {
                     <tbody>
                       {perLoan.map((p) => (
                         <tr key={p.loan.id} className="border-t border-slate-100">
-                          <td className="py-1.5">{p.loan.name}</td>
-                          <td className="py-1.5 text-right">{formatMoney(p.balanceUsd, 'USD')}</td>
+                          <td className="py-1.5">{loanLabel(p.loan)}</td>
+                          <td className="py-1.5 text-right"><Money value={p.balanceUsd} currency={'USD'} /></td>
                           <td className="py-1.5 text-right">{pct(p.apr)}</td>
                         </tr>
                       ))}
@@ -246,11 +249,11 @@ export function StudentLoans() {
                   <h2 className="mb-3 text-base font-semibold">How the plan works</h2>
                   <ul className="flex flex-col gap-2 text-sm text-slate-700">
                     <li>
-                      Hope pays <strong>{formatGBP(monthlyPayment)}</strong> a month, shared across the two loans by balance, plus a <strong>{formatGBP(annualLump)}</strong> lump each May
+                      Hope pays <strong><Money value={monthlyPayment} /></strong> a month, shared across the two loans by balance, plus a <strong><Money value={annualLump} /></strong> lump each May
                       {scenario === 'debt_paydown' ? ', and planned asset sales go to the loan' : ''}.
                     </li>
                     <li>
-                      Vanessa pays {formatGBP(numAssumption(a, 'vanessa_loan_monthly_payment'))} a month from a start date you decide, whatever Hope is doing.{' '}
+                      Vanessa pays <Money value={numAssumption(a, 'vanessa_loan_monthly_payment')} /> a month from a start date you decide, whatever Hope is doing.{' '}
                       {vanessaStartMonth ? `Her payments begin in ${scheduleMonthLabel(start, vanessaStartMonth)}.` : 'No start date is set yet, so none are assumed and her interest is added to her balance.'}{' '}
                       <Link className="underline" to="/settings">
                         Set the start date in Settings
@@ -274,8 +277,8 @@ export function StudentLoans() {
                     <LineChart data={chart} margin={{ left: 8, right: 8 }}>
                       <CartesianGrid strokeDasharray="3 3" vertical={false} />
                       <XAxis dataKey="month" tick={{ fontSize: 11 }} minTickGap={32} />
-                      <YAxis tickFormatter={(v: number) => `£${Math.round(v / 1000)}k`} width={56} />
-                      <Tooltip formatter={(v) => formatGBP(Number(v))} />
+                      <YAxis tickFormatter={formatCompactGBP} width={56} />
+                      <Tooltip formatter={(v) => <Money value={Number(v)} />} />
                       <Legend />
                       <Line type="monotone" dataKey="Hope" stroke="#0f172a" dot={false} />
                       <Line type="monotone" dataKey="Vanessa" stroke="#b45309" dot={false} />
@@ -309,26 +312,26 @@ export function StudentLoans() {
                     ).map(([name, sc]) => (
                       <tr key={name} className="border-t border-slate-100">
                         <td className="py-1.5">{name}</td>
-                        <td className="py-1.5 text-right">{formatGBP(sc.monthly)}</td>
-                        <td className="py-1.5 text-right">{formatGBP(sc.lump)}</td>
-                        <td className="py-1.5 text-right">{formatGBP(sc.totalInterest)}</td>
-                        <td className="py-1.5 text-right">{formatGBP(sc.totalPaid)}</td>
-                        <td className="py-1.5 text-right">{formatGBP(hope.totalInterest.minus(sc.totalInterest))}</td>
+                        <td className="py-1.5 text-right"><Money value={sc.monthly} /></td>
+                        <td className="py-1.5 text-right"><Money value={sc.lump} /></td>
+                        <td className="py-1.5 text-right"><Money value={sc.totalInterest} /></td>
+                        <td className="py-1.5 text-right"><Money value={sc.totalPaid} /></td>
+                        <td className="py-1.5 text-right"><Money value={hope.totalInterest.minus(sc.totalInterest)} /></td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
                 <p className="mt-3 text-sm text-slate-700">
-                  Hitting the target with monthly payments only needs about <strong>{formatGBP(scenarios.extraCash.requiredOutlay)}</strong> a year, which is{' '}
-                  <strong>{formatGBP(scenarios.extraCash.extraPerYear)}</strong> ({formatGBP(scenarios.extraCash.extraPerMonth)} a month) more than today&apos;s {formatGBP(scenarios.extraCash.currentOutlay)}.
+                  Hitting the target with monthly payments only needs about <strong><Money value={scenarios.extraCash.requiredOutlay} /></strong> a year, which is{' '}
+                  <strong><Money value={scenarios.extraCash.extraPerYear} /></strong> (<Money value={scenarios.extraCash.extraPerMonth} /> a month) more than today&apos;s <Money value={scenarios.extraCash.currentOutlay} />.
                 </p>
               </Card>
             </>
           )}
           {tab === 'ledger' && <LoanLedger loans={tableLoans} txns={allTxns} />}
           {tab === 'monthly' && <LoanMonthly loans={tableLoans} txns={allTxns} />}
-          {tab === 'schedule' && <LoanSchedule hope={hope} vanessa={vanessa} start={start} vanessaStartMonth={vanessaStartMonth} />}
-          {tab === 'whatif' && <LoanWhatIf base={whatIfBase} start={start} currentMonthly={monthlyPayment.toNumber()} currentLump={annualLump.toNumber()} />}
+          {tab === 'schedule' && <LoanSchedule hope={hope} vanessa={vanessa} start={start} vanessaStartMonth={vanessaStartMonth} loans={tableLoans} />}
+          {tab === 'whatif' && <LoanWhatIf base={whatIfBase} start={start} currentMonthly={monthlyPayment.toNumber()} currentLump={annualLump.toNumber()} loanNames={[loanList[0] ? loanLabel(loanList[0]) : 'Loan 1', loanList[1] ? loanLabel(loanList[1]) : 'Loan 2']} />}
           {tab === 'upload' && upload}
         </TabPanel>
       </Tabs>

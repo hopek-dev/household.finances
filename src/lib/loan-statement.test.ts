@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyLoanMapping, loanLineKey, matchLoan, storedKey, suggestLoanMapping, summariseLoanLines, withOccurrence } from './loan-statement'
+import { applyLoanMapping, loanLabel, loanLineKey, matchLoan, storedKey, suggestLoanMapping, summariseLoanLines, withOccurrence } from './loan-statement'
 import { readStatement } from './statement-csv'
 
 const loans = [
@@ -113,6 +113,11 @@ describe('matching, occurrences and summary', () => {
   it('matches loans by exact name or by a trailing label', () => {
     expect(matchLoan('UAS Loan 2', loans)?.id).toBe('L2')
     expect(matchLoan('loan 1', loans)?.id).toBe('L1')
+    const numbered = [{ ...loans[0]!, loan_number: '360021747374' }, { ...loans[1]!, loan_number: '360021592791' }]
+    expect(matchLoan('360021592791', numbered)?.id).toBe(loans[1]!.id)
+    expect(matchLoan('Loan 360021747374', numbered)?.id).toBe(loans[0]!.id)
+    expect(loanLabel(numbered[0]!)).toBe(`${loans[0]!.name} · 360021747374`)
+    expect(loanLabel(loans[0]!)).toBe(loans[0]!.name)
     expect(matchLoan('Loan 3', loans)).toBeUndefined()
     expect(matchLoan('', loans)).toBeUndefined()
   })

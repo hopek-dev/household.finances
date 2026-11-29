@@ -21,7 +21,8 @@ import {
   type TxnFilter,
 } from '@/lib/data'
 import type { RuleRow } from '@/lib/finance'
-import { formatMoney } from '@/lib/money'
+
+import { Money } from '@/components/ui/money'
 
 const TRANSFER = '__transfer__'
 
@@ -289,7 +290,7 @@ export function Transactions() {
                   <td className="py-1 pr-2">{t.date}</td>
                   <td className="py-1 pr-2">{t.description}</td>
                   <td className="py-1 pr-2">{accountName(t.account_id)}</td>
-                  <td className={`py-1 pr-2 text-right ${t.amount < 0 ? '' : 'text-green-800'}`}>{formatMoney(t.amount, t.currency.trim())}</td>
+                  <td className={`py-1 pr-2 text-right ${t.amount < 0 ? '' : 'text-green-800'}`}><Money value={t.amount} currency={t.currency.trim()} /></td>
                   <td className="py-1 pr-2">
                     <Select
                       aria-label={`Category for ${t.description ?? 'transaction'} on ${t.date}`}

@@ -19,14 +19,14 @@ import {
   type PlanSummary,
   type WhatIfInputs,
 } from '@/lib/loan-whatif'
-import { formatGBP } from '@/lib/money'
+import { Money } from '@/components/ui/money'
+import { formatCompactGBP, formatMoney } from '@/lib/money'
 
 type Run = { plan: LoanPlan; summary: PlanSummary } | { error: string }
 const GRID_AMOUNTS = [1000, 2500, 5000, 10000, 20000]
 const GRID_OFFSETS = [1, 6, 12, 24] // months after the schedule start
 
 type Allocation = WhatIfInputs['oneOffs'][number]['allocation']
-const allocationLabel: Record<Allocation, string> = { pro_rata: 'both loans', loan1: 'UAS Loan 1', loan2: 'UAS Loan 2' }
 let counter = 0
 const uid = () => `w${Date.now()}-${counter++}`
 
@@ -48,19 +48,17 @@ const asSaved = (s: PlanSummary): SavedResults => ({
   totalPaid: s.totalPaid.toDecimalPlaces(2).toNumber(),
 })
 
-function Delta({ v, good = 'negative', money = true, unit = '' }: { v: number; good?: 'negative' | 'positive'; money?: boolean; unit?: string }) {
+/** Change against today's plan: lower is shown red in brackets, higher with a plus sign. */
+function Delta({ v, money = true, unit = '' }: { v: number; money?: boolean; unit?: string }) {
   if (Math.abs(v) < 0.005) return <span className="text-slate-400">no change</span>
-  const better = good === 'negative' ? v < 0 : v > 0
-  return (
-    <span className={better ? 'text-green-800' : 'text-red-800'}>
-      {v > 0 ? '+' : '−'}
-      {money ? formatGBP(Math.abs(v)) : Math.abs(v)}
-      {unit}
-    </span>
-  )
+  if (!money) return v < 0 ? <span className="text-red-700">({Math.abs(v)}{unit})</span> : <span>+{v}{unit}</span>
+  return v < 0 ? <Money value={v} /> : <span>+<Money value={v} /></span>
 }
 
-export function LoanWhatIf({ base, start, currentMonthly, currentLump }: { base: PlanBase; start: string; currentMonthly: number; currentLump: number }) {
+export function LoanWhatIf({ base, start, currentMonthly, currentLump, loanNames }: { base: PlanBase; start: string; currentMonthly: number; currentLump: number; loanNames: [string, string] }) {
+  const allocationLabel: Record<Allocation, string> = { pro_rata: 'both loans', loan1: loanNames[0], loan2: loanNames[1] }
+  const [showSaved, setShowSaved] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
   const [inputs, setInputs] = useState<WhatIfInputs>(EMPTY_WHATIF)
   const [oneOff, setOneOff] = useState<{ month: string; amount: string; allocation: Allocation }>({ month: nextMonthNamed(start, 6), amount: '', allocation: 'pro_rata' })
   const [change, setChange] = useState({ from: addMonthsYm(start, 3), monthly: '' })
@@ -106,11 +104,10 @@ export function LoanWhatIf({ base, start, currentMonthly, currentLump }: { base:
     setChange({ ...change, monthly: '' })
   }
 
-  const rows: { label: string; a: string; b: string; d: React.ReactNode }[] = scenario
+  const rows: { label: string; a: React.ReactNode; b: React.ReactNode; d: React.ReactNode }[] = scenario
     ? [
         { label: 'Hope’s loans cleared', a: `${baseline.hopeCleared} (${baseline.hopeMonths} months)`, b: `${scenario.summary.hopeCleared} (${scenario.summary.hopeMonths} months)`, d: <Delta v={scenario.summary.hopeMonths - baseline.hopeMonths} money={false} unit=" months" /> },
-        { label: 'Hope: interest paid', a: formatGBP(baseline.hopeInterest), b: formatGBP(scenario.summary.hopeInterest), d: <Delta v={scenario.summary.hopeInterest.minus(baseline.hopeInterest).toNumber()} /> },
-        { label: 'Hope: total paid', a: formatGBP(baseline.hopePaid), b: formatGBP(scenario.summary.hopePaid), d: <Delta v={scenario.summary.hopePaid.minus(baseline.hopePaid).toNumber()} /> },
+        { label: 'Hope: interest paid', a: <Money value={baseline.hopeInterest} />, b: <Money value={scenario.summary.hopeInterest} />, d: <Delta v={scenario.summary.hopeInterest.minus(baseline.hopeInterest).toNumber()} /> },
         { label: 'Vanessa starts paying', a: baseline.vanessaStart ?? 'not decided yet', b: scenario.summary.vanessaStart ?? 'not decided yet', d: null },
         {
           label: 'Vanessa’s loan cleared',
@@ -118,9 +115,9 @@ export function LoanWhatIf({ base, start, currentMonthly, currentLump }: { base:
           b: scenario.summary.vanessaStatus,
           d: baseline.vanessaMonth && scenario.summary.vanessaMonth ? <Delta v={scenario.summary.vanessaMonth - baseline.vanessaMonth} money={false} unit=" months" /> : null,
         },
-        { label: 'Vanessa: interest paid', a: formatGBP(baseline.vanessaInterest), b: formatGBP(scenario.summary.vanessaInterest), d: <Delta v={scenario.summary.vanessaInterest.minus(baseline.vanessaInterest).toNumber()} /> },
-        { label: 'Both loans: interest paid', a: formatGBP(baseline.totalInterest), b: formatGBP(scenario.summary.totalInterest), d: <Delta v={scenario.summary.totalInterest.minus(baseline.totalInterest).toNumber()} /> },
-        { label: 'Both loans: total paid', a: formatGBP(baseline.totalPaid), b: formatGBP(scenario.summary.totalPaid), d: <Delta v={scenario.summary.totalPaid.minus(baseline.totalPaid).toNumber()} /> },
+        { label: 'Vanessa: interest paid', a: <Money value={baseline.vanessaInterest} />, b: <Money value={scenario.summary.vanessaInterest} />, d: <Delta v={scenario.summary.vanessaInterest.minus(baseline.vanessaInterest).toNumber()} /> },
+        { label: 'Both loans: interest paid', a: <Money value={baseline.totalInterest} />, b: <Money value={scenario.summary.totalInterest} />, d: <Delta v={scenario.summary.totalInterest.minus(baseline.totalInterest).toNumber()} /> },
+        { label: 'Both loans: total paid', a: <Money value={baseline.totalPaid} />, b: <Money value={scenario.summary.totalPaid} />, d: <Delta v={scenario.summary.totalPaid.minus(baseline.totalPaid).toNumber()} /> },
       ]
     : []
 
@@ -131,8 +128,8 @@ export function LoanWhatIf({ base, start, currentMonthly, currentLump }: { base:
       <Card>
         <h2 className="mb-1 text-base font-semibold">What if…</h2>
         <p className="mb-3 text-sm text-slate-600">
-          Change anything below and the comparison updates straight away. Nothing is saved or changed in your real figures unless you save a scenario. Amounts are in pounds; the loans are in dollars
-          and converted at today&apos;s rate. Schedules start in {start}.
+          Try a change and compare it with today&apos;s plan. Nothing is saved unless you save a scenario. Amounts are in pounds (the loans are in dollars, converted at today&apos;s rate); schedules
+          start in {start}.
         </p>
         <div className="mb-4 flex flex-wrap gap-2" aria-label="Quick scenarios" role="group">
           <Button size="sm" variant="outline" onClick={() => preset({ oneOffs: [{ id: uid(), month: nextMonthNamed(start, 6), amount: '5000', allocation: 'pro_rata' }] })}>
@@ -152,113 +149,103 @@ export function LoanWhatIf({ base, start, currentMonthly, currentLump }: { base:
           </Button>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-2">
-          <section aria-labelledby="oneoffs">
-            <h3 id="oneoffs" className="mb-2 text-sm font-semibold">
-              One-off payments
-            </h3>
-            <ul className="mb-2 flex flex-col gap-1 text-sm">
-              {inputs.oneOffs.map((o) => (
-                <li key={o.id} className="flex items-center justify-between rounded-md bg-slate-100 px-3 py-1">
-                  <span>
-                    {formatGBP(Number(o.amount) || 0)} in {o.month} to {allocationLabel[o.allocation]}
-                  </span>
-                  <Button size="sm" variant="ghost" aria-label={`Remove the one-off payment in ${o.month}`} onClick={() => patch({ oneOffs: inputs.oneOffs.filter((x) => x.id !== o.id) })}>
-                    Remove
-                  </Button>
-                </li>
-              ))}
-              {inputs.oneOffs.length === 0 && <li className="text-slate-500">None yet.</li>}
-            </ul>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <Field label="Month">
-                <Input aria-label="One-off month" type="month" min={start} value={oneOff.month} onChange={(e) => setOneOff({ ...oneOff, month: e.target.value })} />
-              </Field>
-              <Field label="Amount (£)">
-                <Input aria-label="One-off amount" inputMode="decimal" value={oneOff.amount} onChange={(e) => setOneOff({ ...oneOff, amount: e.target.value })} />
-              </Field>
-              <Field label="Applied to">
-                <Select aria-label="One-off applied to" value={oneOff.allocation} onChange={(e) => setOneOff({ ...oneOff, allocation: e.target.value as Allocation })}>
-                  <option value="pro_rata">Both loans</option>
-                  <option value="loan1">UAS Loan 1</option>
-                  <option value="loan2">UAS Loan 2</option>
+        <h3 className="mb-2 text-sm font-semibold">Add a one-off payment</h3>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <Field label="Month">
+            <Input aria-label="One-off month" type="month" min={start} value={oneOff.month} onChange={(e) => setOneOff({ ...oneOff, month: e.target.value })} />
+          </Field>
+          <Field label="Amount (£)">
+            <Input aria-label="One-off amount" inputMode="decimal" value={oneOff.amount} onChange={(e) => setOneOff({ ...oneOff, amount: e.target.value })} />
+          </Field>
+          <Field label="Applied to">
+            <Select aria-label="One-off applied to" value={oneOff.allocation} onChange={(e) => setOneOff({ ...oneOff, allocation: e.target.value as Allocation })}>
+              <option value="pro_rata">Both loans</option>
+              <option value="loan1">{loanNames[0]}</option>
+              <option value="loan2">{loanNames[1]}</option>
+            </Select>
+          </Field>
+          <div className="flex items-end">
+            <Button type="button" onClick={addOneOff} disabled={oneOff.amount.trim() === ''}>
+              Add payment
+            </Button>
+          </div>
+        </div>
+
+        {(inputs.oneOffs.length > 0 || inputs.changes.length > 0) && (
+          <ul className="mt-3 flex flex-col gap-1 text-sm" aria-label="Your changes">
+            {inputs.oneOffs.map((o) => (
+              <li key={o.id} className="flex items-center justify-between rounded-md bg-slate-100 px-3 py-1">
+                <span>
+                  <Money value={Number(o.amount) || 0} /> in {o.month} to {allocationLabel[o.allocation]}
+                </span>
+                <Button size="sm" variant="ghost" aria-label={`Remove the one-off payment in ${o.month}`} onClick={() => patch({ oneOffs: inputs.oneOffs.filter((x) => x.id !== o.id) })}>
+                  Remove
+                </Button>
+              </li>
+            ))}
+            {inputs.changes.map((c) => (
+              <li key={c.id} className="flex items-center justify-between rounded-md bg-slate-100 px-3 py-1">
+                <span>
+                  From {c.from}: <Money value={Number(c.monthly) || 0} /> a month{Number(c.monthly) === 0 ? ' (paused)' : ''}
+                </span>
+                <Button size="sm" variant="ghost" aria-label={`Remove the payment change from ${c.from}`} onClick={() => patch({ changes: inputs.changes.filter((x) => x.id !== c.id) })}>
+                  Remove
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <details className="mt-4" open={moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)}>
+          <summary className="cursor-pointer text-sm font-medium">More options: change the monthly payment, interest rate, Vanessa&apos;s start, FX</summary>
+          <div className="mt-3 grid gap-2 sm:grid-cols-3">
+            <Field label="Change monthly payment from">
+              <Input aria-label="Change from month" type="month" min={start} value={change.from} onChange={(e) => setChange({ ...change, from: e.target.value })} />
+            </Field>
+            <Field label="To (£ a month, 0 pauses)">
+              <Input aria-label="Change monthly amount" inputMode="decimal" value={change.monthly} onChange={(e) => setChange({ ...change, monthly: e.target.value })} />
+            </Field>
+            <div className="flex items-end">
+              <Button type="button" onClick={addChange} disabled={change.monthly.trim() === ''}>
+                Add change
+              </Button>
+            </div>
+          </div>
+          <p className="mb-2 mt-4 text-xs text-slate-500">Leave blank to keep today&apos;s plan.</p>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <Field label="Hope's monthly payment">
+              <Input aria-label="Monthly payment" inputMode="decimal" placeholder={`now ${formatMoney(currentMonthly, 'GBP', { dropZeroCents: true })}`} value={inputs.monthly} onChange={(e) => patch({ monthly: e.target.value })} />
+            </Field>
+            <Field label="May lump sum">
+              <Input aria-label="May lump sum" inputMode="decimal" placeholder={`now ${formatMoney(currentLump, 'GBP', { dropZeroCents: true })}`} value={inputs.lump} onChange={(e) => patch({ lump: e.target.value })} />
+            </Field>
+            <Field label="Interest rate, % a year">
+              <Input aria-label="Interest rate" inputMode="decimal" placeholder="e.g. 5.5" value={inputs.ratePct} onChange={(e) => patch({ ratePct: e.target.value })} />
+            </Field>
+            <Field label="Vanessa's monthly payment">
+              <Input aria-label="Vanessa monthly payment" inputMode="decimal" value={inputs.vanessaMonthly} onChange={(e) => patch({ vanessaMonthly: e.target.value })} />
+            </Field>
+            <Field label={`Vanessa starts paying (now: ${baseline.vanessaStart ?? 'not decided yet'})`}>
+              <div className="flex gap-2">
+                <Select
+                  aria-label="Vanessa start mode"
+                  value={inputs.vanessaStartMode}
+                  onChange={(e) => patch({ vanessaStartMode: e.target.value as WhatIfInputs['vanessaStartMode'], vanessaStart: inputs.vanessaStart || nextMonthNamed(start, 6) })}
+                >
+                  <option value="settings">As in Settings</option>
+                  <option value="month">From a month…</option>
+                  <option value="none">Not yet (no payments)</option>
                 </Select>
-              </Field>
-              <div className="flex items-end">
-                <Button type="button" onClick={addOneOff} disabled={oneOff.amount.trim() === ''}>
-                  Add payment
-                </Button>
+                {inputs.vanessaStartMode === 'month' && (
+                  <Input aria-label="Vanessa start month" type="month" value={inputs.vanessaStart} onChange={(e) => patch({ vanessaStart: e.target.value })} />
+                )}
               </div>
-            </div>
-          </section>
-
-          <section aria-labelledby="changes">
-            <h3 id="changes" className="mb-2 text-sm font-semibold">
-              Change the monthly payment from a month on
-            </h3>
-            <ul className="mb-2 flex flex-col gap-1 text-sm">
-              {inputs.changes.map((c) => (
-                <li key={c.id} className="flex items-center justify-between rounded-md bg-slate-100 px-3 py-1">
-                  <span>
-                    From {c.from}: {formatGBP(Number(c.monthly) || 0)} a month{Number(c.monthly) === 0 ? ' (paused)' : ''}
-                  </span>
-                  <Button size="sm" variant="ghost" aria-label={`Remove the payment change from ${c.from}`} onClick={() => patch({ changes: inputs.changes.filter((x) => x.id !== c.id) })}>
-                    Remove
-                  </Button>
-                </li>
-              ))}
-              {inputs.changes.length === 0 && <li className="text-slate-500">None yet. Use 0 to pause payments.</li>}
-            </ul>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              <Field label="From month">
-                <Input aria-label="Change from month" type="month" min={start} value={change.from} onChange={(e) => setChange({ ...change, from: e.target.value })} />
-              </Field>
-              <Field label="Monthly (£)">
-                <Input aria-label="Change monthly amount" inputMode="decimal" value={change.monthly} onChange={(e) => setChange({ ...change, monthly: e.target.value })} />
-              </Field>
-              <div className="flex items-end">
-                <Button type="button" onClick={addChange} disabled={change.monthly.trim() === ''}>
-                  Add change
-                </Button>
-              </div>
-            </div>
-          </section>
-        </div>
-
-        <h3 className="mb-2 mt-6 text-sm font-semibold">Other levers (blank = today&apos;s plan)</h3>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Field label={`Hope's monthly payment (now ${formatGBP(currentMonthly)})`}>
-            <Input aria-label="Monthly payment" inputMode="decimal" value={inputs.monthly} onChange={(e) => patch({ monthly: e.target.value })} />
-          </Field>
-          <Field label={`May lump sum (now ${formatGBP(currentLump)})`}>
-            <Input aria-label="May lump sum" inputMode="decimal" value={inputs.lump} onChange={(e) => patch({ lump: e.target.value })} />
-          </Field>
-          <Field label="Interest rate, % a year">
-            <Input aria-label="Interest rate" inputMode="decimal" placeholder="e.g. 5.5" value={inputs.ratePct} onChange={(e) => patch({ ratePct: e.target.value })} />
-          </Field>
-          <Field label="Vanessa's monthly payment">
-            <Input aria-label="Vanessa monthly payment" inputMode="decimal" value={inputs.vanessaMonthly} onChange={(e) => patch({ vanessaMonthly: e.target.value })} />
-          </Field>
-          <Field label={`Vanessa starts paying (now: ${baseline.vanessaStart ?? 'not decided yet'})`}>
-            <div className="flex gap-2">
-              <Select
-                aria-label="Vanessa start mode"
-                value={inputs.vanessaStartMode}
-                onChange={(e) => patch({ vanessaStartMode: e.target.value as WhatIfInputs['vanessaStartMode'], vanessaStart: inputs.vanessaStart || nextMonthNamed(start, 6) })}
-              >
-                <option value="settings">As in Settings</option>
-                <option value="month">From a month…</option>
-                <option value="none">Not yet (no payments)</option>
-              </Select>
-              {inputs.vanessaStartMode === 'month' && (
-                <Input aria-label="Vanessa start month" type="month" value={inputs.vanessaStart} onChange={(e) => patch({ vanessaStart: e.target.value })} />
-              )}
-            </div>
-          </Field>
-          <Field label="USD rate (£ per $)">
-            <Input aria-label="USD rate" inputMode="decimal" placeholder="e.g. 0.74" value={inputs.fx} onChange={(e) => patch({ fx: e.target.value })} />
-          </Field>
-        </div>
+            </Field>
+            <Field label="USD rate (£ per $)">
+              <Input aria-label="USD rate" inputMode="decimal" placeholder="e.g. 0.74" value={inputs.fx} onChange={(e) => patch({ fx: e.target.value })} />
+            </Field>
+          </div>
+        </details>
         {parsed.errors.length > 0 && (
           <ul role="alert" className="mt-3 list-disc pl-5 text-sm text-red-800">
             {parsed.errors.map((e) => (
@@ -274,147 +261,192 @@ export function LoanWhatIf({ base, start, currentMonthly, currentLump }: { base:
         {!changed ? (
           <p className="text-sm text-slate-600">Make a change above, or pick a quick scenario, to compare it with today&apos;s plan.</p>
         ) : scenario ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[36rem] text-sm tabular-nums" aria-label="Today's plan compared with the what-if">
-              <thead>
-                <tr className="text-left text-slate-600">
-                  <th className="py-1"></th>
-                  <th className="py-1 text-right">Today&apos;s plan</th>
-                  <th className="py-1 text-right">What-if</th>
-                  <th className="py-1 text-right">Difference</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.label} className="border-t border-slate-100">
-                    <td className="py-1.5 pr-3">{r.label}</td>
-                    <td className="py-1.5 text-right">{r.a}</td>
-                    <td className="py-1.5 text-right font-medium">{r.b}</td>
-                    <td className="py-1.5 text-right">{r.d}</td>
+          <>
+            <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="rounded-md border border-slate-200 p-3">
+                <p className="text-xs text-slate-600">Hope&apos;s loans cleared</p>
+                <p className="text-lg font-semibold">{scenario.summary.hopeCleared}</p>
+                <p className="text-sm tabular-nums">
+                  <Delta v={scenario.summary.hopeMonths - baseline.hopeMonths} money={false} unit=" months" />
+                </p>
+              </div>
+              <div className="rounded-md border border-slate-200 p-3">
+                <p className="text-xs text-slate-600">Interest, both loans</p>
+                <p className="text-lg font-semibold tabular-nums">
+                  <Money value={scenario.summary.totalInterest} />
+                </p>
+                <p className="text-sm tabular-nums">
+                  <Delta v={scenario.summary.totalInterest.minus(baseline.totalInterest).toNumber()} />
+                </p>
+              </div>
+              <div className="rounded-md border border-slate-200 p-3">
+                <p className="text-xs text-slate-600">Total paid, both loans</p>
+                <p className="text-lg font-semibold tabular-nums">
+                  <Money value={scenario.summary.totalPaid} />
+                </p>
+                <p className="text-sm tabular-nums">
+                  <Delta v={scenario.summary.totalPaid.minus(baseline.totalPaid).toNumber()} />
+                </p>
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[36rem] text-sm tabular-nums" aria-label="Today's plan compared with the what-if">
+                <thead>
+                  <tr className="text-left text-slate-600">
+                    <th className="py-1"></th>
+                    <th className="py-1 text-right">Today&apos;s plan</th>
+                    <th className="py-1 text-right">What-if</th>
+                    <th className="py-1 text-right">Difference</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.label} className="border-t border-slate-100">
+                      <td className="py-1.5 pr-3">{r.label}</td>
+                      <td className="py-1.5 text-right">{r.a}</td>
+                      <td className="py-1.5 text-right font-medium">{r.b}</td>
+                      <td className="py-1.5 text-right">{r.d}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-2 text-xs text-slate-500">Difference is the what-if minus today&apos;s plan: a figure in red brackets is lower than today.</p>
+
+            <div className="mt-4 h-64" role="img" aria-label="Line chart comparing the combined student loan balance under today's plan and the what-if">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={chart} margin={{ left: 8, right: 8 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                  <XAxis dataKey="month" tick={{ fontSize: 11 }} minTickGap={40} />
+                  <YAxis tickFormatter={(v: number) => formatCompactGBP(v)} width={56} />
+                  <Tooltip formatter={(v) => formatMoney(Number(v), 'GBP')} />
+                  <Legend />
+                  <Line type="monotone" dataKey="Today’s plan" stroke="#64748b" strokeDasharray="5 4" dot={false} />
+                  <Line type="monotone" dataKey="What-if" stroke="#0f172a" strokeWidth={2} dot={false} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+            <form
+              className="mt-4 flex flex-wrap items-end gap-2"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (!name.trim()) return
+                save.mutate(
+                  { name: name.trim(), assumptions: { type: 'student_loan', inputs } as never, results: asSaved(scenario.summary) as never },
+                  {
+                    onSuccess: () => {
+                      setName('')
+                      setShowSaved(true)
+                    },
+                  },
+                )
+              }}
+            >
+              <Field label="Save this what-if as a scenario">
+                <Input aria-label="Scenario name" className="w-72" value={name} placeholder="e.g. £10k in June 2027" onChange={(e) => setName(e.target.value)} />
+              </Field>
+              <Button type="submit" disabled={!name.trim() || save.isPending}>
+                Save scenario
+              </Button>
+            </form>
+            <ErrorNote error={save.error} />
+          </>
         ) : (
           <p className="text-sm text-slate-600">Fix the problems above to see the result.</p>
         )}
       </Card>
 
-      {scenario && changed && (
-        <Card>
-          <h2 className="mb-3 text-base font-semibold">Both loans&apos; combined balance</h2>
-          <div className="h-72" role="img" aria-label="Line chart comparing the combined student loan balance under today's plan and the what-if">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={chart} margin={{ left: 8, right: 8 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="month" tick={{ fontSize: 11 }} minTickGap={40} />
-                <YAxis tickFormatter={(v: number) => `£${Math.round(v / 1000)}k`} width={56} />
-                <Tooltip formatter={(v) => formatGBP(Number(v))} />
-                <Legend />
-                <Line type="monotone" dataKey="Today’s plan" stroke="#64748b" strokeDasharray="5 4" dot={false} />
-                <Line type="monotone" dataKey="What-if" stroke="#0f172a" strokeWidth={2} dot={false} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-          <form
-            className="mt-4 flex flex-wrap items-end gap-2"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (!name.trim() || !scenario) return
-              save.mutate({ name: name.trim(), assumptions: { type: 'student_loan', inputs } as never, results: asSaved(scenario.summary) as never }, { onSuccess: () => setName('') })
-            }}
-          >
-            <Field label="Save this what-if as a scenario">
-              <Input aria-label="Scenario name" className="w-72" value={name} placeholder="e.g. £10k in June 2027" onChange={(e) => setName(e.target.value)} />
-            </Field>
-            <Button type="submit" disabled={!name.trim() || save.isPending}>
-              Save scenario
-            </Button>
-          </form>
-          <ErrorNote error={save.error} />
-        </Card>
-      )}
-
       <Card>
-        <h2 className="mb-1 text-base font-semibold">What would a one-off payment save?</h2>
-        <p className="mb-3 text-sm text-slate-600">Interest saved across both loans, and months taken off Hope&apos;s loans, for a single payment on top of today&apos;s plan, split across both loans.</p>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[32rem] text-sm tabular-nums" aria-label="Savings from a one-off payment">
-            <thead>
-              <tr className="text-left text-slate-600">
-                <th className="py-1">One-off amount</th>
-                {GRID_OFFSETS.map((o) => (
-                  <th key={o} className="py-1 text-right">
-                    {scheduleMonthLabel(start, o)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {grid.map((row) => (
-                <tr key={row[0]!.amount} className="border-t border-slate-100">
-                  <td className="py-1.5">{formatGBP(row[0]!.amount)}</td>
-                  {row.map((c) => (
-                    <td key={c.month} className="py-1.5 text-right">
-                      <span className="text-green-800">{formatGBP(c.interestSaved)}</span>
-                      <span className="block text-xs text-slate-500">{c.monthsSaved > 0 ? `${c.monthsSaved} month${c.monthsSaved === 1 ? '' : 's'} sooner` : 'same end date'}</span>
-                    </td>
+        <details>
+          <summary className="cursor-pointer text-base font-semibold">What would a one-off payment save?</summary>
+          <p className="mb-3 mt-2 text-sm text-slate-600">
+            Interest saved across both loans, and months taken off Hope&apos;s loans, for a single payment on top of today&apos;s plan, split across both loans.
+          </p>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[32rem] text-sm tabular-nums" aria-label="Savings from a one-off payment">
+              <thead>
+                <tr className="text-left text-slate-600">
+                  <th className="py-1">One-off amount</th>
+                  {GRID_OFFSETS.map((o) => (
+                    <th key={o} className="py-1 text-right">
+                      {scheduleMonthLabel(start, o)}
+                    </th>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {grid.map((row) => (
+                  <tr key={row[0]!.amount} className="border-t border-slate-100">
+                    <td className="py-1.5">
+                      <Money value={row[0]!.amount} />
+                    </td>
+                    {row.map((c) => (
+                      <td key={c.month} className="py-1.5 text-right">
+                        <Money value={c.interestSaved} />
+                        <span className="block text-xs text-slate-500">{c.monthsSaved > 0 ? `${c.monthsSaved} month${c.monthsSaved === 1 ? '' : 's'} sooner` : 'same end date'}</span>
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
       </Card>
 
       {savedList.length > 0 && (
         <Card className="overflow-x-auto">
-          <h2 className="mb-3 text-base font-semibold">Saved scenarios</h2>
-          <table className="w-full min-w-[44rem] text-sm tabular-nums">
-            <thead>
-              <tr className="text-left text-slate-600">
-                <th className="py-1">Scenario</th>
-                <th className="py-1 text-right">Hope cleared</th>
-                <th className="py-1 text-right">Interest, both loans</th>
-                <th className="py-1 text-right">vs today&apos;s plan</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              <tr className="border-t border-slate-100 font-medium">
-                <td className="py-1.5">Today&apos;s plan</td>
-                <td className="py-1.5 text-right">{baseline.hopeCleared}</td>
-                <td className="py-1.5 text-right">{formatGBP(baseline.totalInterest)}</td>
-                <td />
-                <td />
-              </tr>
-              {savedList.map((s) => {
-                const r = s.results as unknown as SavedResults
-                const stored = (s.assumptions as unknown as { inputs: WhatIfInputs }).inputs
-                return (
-                  <tr key={s.id} className="border-t border-slate-100">
-                    <td className="py-1.5">{s.name}</td>
-                    <td className="py-1.5 text-right">{r.hopeCleared}</td>
-                    <td className="py-1.5 text-right">{formatGBP(r.totalInterest)}</td>
-                    <td className="py-1.5 text-right">
-                      <Delta v={r.totalInterest - baseline.totalInterest.toNumber()} />
-                    </td>
-                    <td className="py-1.5 text-right">
-                      <Button size="sm" variant="outline" onClick={() => setInputs({ ...EMPTY_WHATIF, ...stored })}>
-                        Load
-                      </Button>
-                      <Button size="sm" variant="ghost" onClick={() => del.mutate(s.id)}>
-                        Delete
-                      </Button>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-          <p className="mt-2 text-xs text-slate-500">A scenario keeps the results it was saved with; load it to re-run it against today&apos;s balances. The comparison column uses today&apos;s plan as it is now.</p>
-          <ErrorNote error={del.error} />
+          <details open={showSaved} onToggle={(e) => setShowSaved(e.currentTarget.open)}>
+            <summary className="cursor-pointer text-base font-semibold">Saved scenarios ({savedList.length})</summary>
+            <table className="mt-3 w-full min-w-[44rem] text-sm tabular-nums">
+              <thead>
+                <tr className="text-left text-slate-600">
+                  <th className="py-1">Scenario</th>
+                  <th className="py-1 text-right">Hope cleared</th>
+                  <th className="py-1 text-right">Interest, both loans</th>
+                  <th className="py-1 text-right">vs today&apos;s plan</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                <tr className="border-t border-slate-100 font-medium">
+                  <td className="py-1.5">Today&apos;s plan</td>
+                  <td className="py-1.5 text-right">{baseline.hopeCleared}</td>
+                  <td className="py-1.5 text-right">
+                    <Money value={baseline.totalInterest} />
+                  </td>
+                  <td />
+                  <td />
+                </tr>
+                {savedList.map((s) => {
+                  const r = s.results as unknown as SavedResults
+                  const stored = (s.assumptions as unknown as { inputs: WhatIfInputs }).inputs
+                  return (
+                    <tr key={s.id} className="border-t border-slate-100">
+                      <td className="py-1.5">{s.name}</td>
+                      <td className="py-1.5 text-right">{r.hopeCleared}</td>
+                      <td className="py-1.5 text-right">
+                        <Money value={r.totalInterest} />
+                      </td>
+                      <td className="py-1.5 text-right">
+                        <Delta v={r.totalInterest - baseline.totalInterest.toNumber()} />
+                      </td>
+                      <td className="py-1.5 text-right">
+                        <Button size="sm" variant="outline" onClick={() => setInputs({ ...EMPTY_WHATIF, ...stored })}>
+                          Load
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => del.mutate(s.id)}>
+                          Delete
+                        </Button>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+            <p className="mt-2 text-xs text-slate-500">A scenario keeps the results it was saved with; load it to re-run it against today&apos;s balances. The comparison column uses today&apos;s plan as it is now.</p>
+            <ErrorNote error={del.error} />
+          </details>
         </Card>
       )}
     </>

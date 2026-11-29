@@ -148,7 +148,7 @@ test('student loans: overview, table tabs, and statement upload that rejects bad
   await page.getByRole('tab', { name: 'Ledger' }).click()
   await expect(page).toHaveURL(/tab=ledger/)
   const panel = page.getByRole('tabpanel')
-  await page.getByLabel('Ledger loan').selectOption({ label: 'UAS Loan 1' })
+  await page.getByLabel('Ledger loan').selectOption({ index: 1 }) // the first loan, after "Both loans"
   await expect(page.getByText(/222 lines\./)).toBeVisible()
   await expect(panel.getByRole('row').nth(1)).toContainText('2026-09-30') // newest line first
   await expect(panel.getByRole('row').nth(1)).toContainText('$64,936.19') // running balance after it
@@ -157,7 +157,7 @@ test('student loans: overview, table tabs, and statement upload that rejects bad
   await page.getByLabel('Ledger search').fill('')
 
   await page.getByRole('tab', { name: 'Monthly summary' }).click()
-  await page.getByLabel('Monthly loan').selectOption({ label: 'UAS Loan 1' })
+  await page.getByLabel('Monthly loan').selectOption({ index: 1 })
   await expect(panel.getByRole('row').nth(1)).toContainText('2026-09')
   await expect(panel.getByRole('row').nth(1)).toContainText('$64,936.19') // closing balance for the month
 
@@ -209,7 +209,7 @@ test('student loans what-if: a one-off payment in June 2027, pausing payments, v
   await page.getByRole('button', { name: 'Add payment' }).click()
   await expect(page.getByText(/£10,000\.00 in 2027-06 to both loans/)).toBeVisible()
   const result = page.getByRole('table', { name: /compared with the what-if/ })
-  await expect(result.getByRole('row', { name: /Both loans: interest paid/ })).toContainText(/[−-]£/) // interest goes down
+  await expect(result.getByRole('row', { name: /Both loans: interest paid/ })).toContainText(/\(£/) // interest goes down: red, in brackets
   await expect(result.getByRole('row', { name: /Hope.s loans cleared/ })).toBeVisible()
   await expect(page.getByRole('img', { name: /combined student loan balance/ })).toBeVisible()
 
@@ -222,6 +222,7 @@ test('student loans what-if: a one-off payment in June 2027, pausing payments, v
   await expect(page.getByRole('heading', { name: 'Wealth model' })).toBeVisible()
   await expect(page.getByRole('cell', { name: new RegExp(name) })).toHaveCount(0)
   await page.goto('/student-loans?tab=whatif')
+  await page.getByText(/Saved scenarios \(/).click()
   const saved = page.getByRole('row', { name: new RegExp(name) })
   await expect(saved).toBeVisible()
   await saved.getByRole('button', { name: 'Load' }).click()
@@ -236,12 +237,13 @@ test('student loans what-if: a one-off payment in June 2027, pausing payments, v
 
   // Bad input is explained, not silently ignored.
   await page.getByRole('button', { name: 'Reset' }).click()
+  await page.getByText('More options').click()
   await page.getByLabel('Interest rate').fill('abc')
   await expect(page.getByRole('alert')).toContainText('Interest rate')
   await page.getByLabel('Interest rate').fill('')
 
   // The one-off impact grid.
-  await expect(page.getByRole('heading', { name: 'What would a one-off payment save?' })).toBeVisible()
+  await page.getByText('What would a one-off payment save?').click()
   await expect(page.getByRole('table', { name: 'Savings from a one-off payment' }).getByText(/sooner|same end date/).first()).toBeVisible()
 })
 
@@ -277,6 +279,7 @@ test("Vanessa's repayments start on a date you set, independent of Hope's loans"
 
     // The what-if tab starts from it and can try another date, or none, without saving anything.
     await page.getByRole('tab', { name: 'What-if' }).click()
+    await page.getByText('More options').click()
     await expect(page.getByText(/Vanessa starts paying \(now: 2028-03\)/)).toBeVisible()
     await page.getByLabel('Vanessa start mode').selectOption('month')
     await page.getByLabel('Vanessa start month').fill('2027-06')
@@ -396,7 +399,7 @@ test('statements: upload several card and Wise files at once, skip overlaps, rec
   await page.getByLabel('Search description').fill('AMAZON UK')
   const row = page.getByRole('row', { name: new RegExp(`AMAZON UK.*${names.a}`) })
   await expect(row).toBeVisible()
-  await expect(row.getByText('-£1,019.99')).toBeVisible()
+  await expect(row.getByText('(£1,019.99)')).toBeVisible()
 
   // The card shows as a liability with the balance owed; then tidy up so test data does not stay in net worth.
   await page.getByRole('link', { name: 'Accounts' }).click()

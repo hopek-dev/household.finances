@@ -3,7 +3,8 @@ import { EditableNumber } from '@/components/ui/editable'
 import { ErrorNote } from '@/components/ui/field'
 import { today, useIncomeSources, useTaxYears, useUpdateIncome } from '@/lib/data'
 import { computeTax, effectiveRate, pickTaxYear, taxParams } from '@/lib/finance'
-import { formatGBP, money } from '@/lib/money'
+import { money } from '@/lib/money'
+import { Money, Percent } from '@/components/ui/money'
 
 const rate = (d: { times: (n: number) => { toFixed: (n: number) => string } }) => `${d.times(100).toFixed(1)}%`
 
@@ -44,12 +45,12 @@ export function IncomeTax() {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
-          ['Gross income', formatGBP(gross)],
-          ['Income tax + NI', formatGBP(tax)],
-          ['Net income', formatGBP(net)],
-          ['Effective rate', rate(effectiveRate(tax, gross))],
+          ['Gross income', <Money key="g" value={gross} />],
+          ['Income tax + NI', <Money key="t" value={tax} />],
+          ['Net income', <Money key="n" value={net} />],
+          ['Effective rate', <Percent key="e" value={effectiveRate(tax, gross)} />],
         ].map(([label, value]) => (
-          <Card key={label} className="p-4">
+          <Card key={String(label)} className="p-4">
             <p className="text-sm text-slate-600">{label}</p>
             <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
           </Card>
@@ -98,7 +99,7 @@ export function IncomeTax() {
                 ].map(([label, v]) => (
                   <tr key={label as string} className="border-t border-slate-100">
                     <td className="py-1">{label as string}</td>
-                    <td className="py-1 text-right">{formatGBP(v as never)}</td>
+                    <td className="py-1 text-right"><Money value={v as never} /></td>
                   </tr>
                 ))}
                 <tr className="border-t border-slate-100">
@@ -114,9 +115,9 @@ export function IncomeTax() {
       <Card className="text-sm">
         <h2 className="mb-2 font-semibold">Tax year parameters</h2>
         <p className="tabular-nums text-slate-700">
-          Personal allowance {formatGBP(year.personal_allowance)}, tapered above {formatGBP(year.pa_taper_threshold)}. Basic band {formatGBP(year.basic_limit)} at{' '}
-          {rate(money(year.basic_rate))}; higher to {formatGBP(year.higher_limit)} at {rate(money(year.higher_rate))}; additional {rate(money(year.additional_rate))}. NI between{' '}
-          {formatGBP(year.ni_primary_threshold)} and {formatGBP(year.ni_upper_earnings)} at {rate(money(year.ni_main_rate))}, {rate(money(year.ni_upper_rate))} above.
+          Personal allowance <Money value={year.personal_allowance} />, tapered above <Money value={year.pa_taper_threshold} />. Basic band <Money value={year.basic_limit} /> at{' '}
+          {rate(money(year.basic_rate))}; higher to <Money value={year.higher_limit} /> at {rate(money(year.higher_rate))}; additional {rate(money(year.additional_rate))}. NI between{' '}
+          <Money value={year.ni_primary_threshold} /> and <Money value={year.ni_upper_earnings} /> at {rate(money(year.ni_main_rate))}, {rate(money(year.ni_upper_rate))} above.
         </p>
         <p className="mt-1 text-xs text-slate-500">England rates. Add a row to the tax_years table for a new year; the page picks the latest year not after today.</p>
       </Card>

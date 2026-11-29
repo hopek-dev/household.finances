@@ -375,14 +375,14 @@ isOneToOne: false
                   ]
                 },"loans": {
                   Row: {
-                    "account_id": string | null,"currency": string,"household_id": string,"id": string,"name": string,"open_date": string,"opening_balance": number,"owner": Database["public"]['Enums']["member_name_t"],"rate_source": string,"statement_mapping": Json | null
+                    "account_id": string | null,"currency": string,"household_id": string,"id": string,"loan_number": string | null,"name": string,"open_date": string,"opening_balance": number,"owner": Database["public"]['Enums']["member_name_t"],"rate_source": string,"statement_mapping": Json | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "account_id"?: string | null,"currency": string,"household_id"?: string,"id"?: string,"name": string,"open_date": string,"opening_balance"?: number,"owner": Database["public"]['Enums']["member_name_t"],"rate_source"?: string,"statement_mapping"?: Json | null
+                    "account_id"?: string | null,"currency": string,"household_id"?: string,"id"?: string,"loan_number"?: string | null,"name": string,"open_date": string,"opening_balance"?: number,"owner": Database["public"]['Enums']["member_name_t"],"rate_source"?: string,"statement_mapping"?: Json | null
                   }
                   Update: {
-                    "account_id"?: string | null,"currency"?: string,"household_id"?: string,"id"?: string,"name"?: string,"open_date"?: string,"opening_balance"?: number,"owner"?: Database["public"]['Enums']["member_name_t"],"rate_source"?: string,"statement_mapping"?: Json | null
+                    "account_id"?: string | null,"currency"?: string,"household_id"?: string,"id"?: string,"loan_number"?: string | null,"name"?: string,"open_date"?: string,"opening_balance"?: number,"owner"?: Database["public"]['Enums']["member_name_t"],"rate_source"?: string,"statement_mapping"?: Json | null
                   }
                   Relationships: [
                     {

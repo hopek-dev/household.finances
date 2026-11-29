@@ -26,7 +26,8 @@ import {
   type DateFormat,
   type StatementMapping,
 } from '@/lib/statement-csv'
-import { formatMoney } from '@/lib/money'
+
+import { Money } from '@/components/ui/money'
 
 type Source = NonNullable<ReturnType<typeof useStatementSources>['data']>[number]
 interface UploadedFile {
@@ -304,8 +305,8 @@ function FileCard({
           {mapped && summary && mapped.rows.length > 0 && (
             <>
               <p className="mb-2 text-sm" role="status">
-                {summary.count} transactions, {summary.from} to {summary.to}. Money in {formatMoney(summary.moneyIn.toString(), account?.currency.trim() ?? 'GBP')}, money out{' '}
-                {formatMoney(summary.moneyOut.toString(), account?.currency.trim() ?? 'GBP')}.{' '}
+                {summary.count} transactions, {summary.from} to {summary.to}. Money in <Money value={summary.moneyIn.toString()} currency={account?.currency.trim() ?? 'GBP'} />, money out{' '}
+                <Money value={summary.moneyOut.toString()} currency={account?.currency.trim() ?? 'GBP'} />.{' '}
                 {newCount === null ? 'Checking what is already stored…' : <strong>{newCount} new, {summary.count - newCount} already stored.</strong>}
               </p>
               <table className="mb-3 w-full max-w-2xl text-sm tabular-nums">
@@ -314,7 +315,7 @@ function FileCard({
                     <tr key={r.line} className="border-t border-slate-100">
                       <td className="py-1 pr-3">{r.date}</td>
                       <td className="py-1 pr-3">{r.description}</td>
-                      <td className="py-1 text-right">{formatMoney(r.amount, r.currency)}</td>
+                      <td className="py-1 text-right"><Money value={r.amount} currency={r.currency} /></td>
                     </tr>
                   ))}
                 </tbody>

@@ -7,9 +7,15 @@ import { ErrorNote, Field, Select } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { useCurveInputs, useRates, useSaveCurveInputs, useUpdateZeroRate, useZeroRates } from '@/lib/data'
 import { convertStream, forwardRate, type ZeroRate } from '@/lib/finance'
+import { Percent, Signed } from '@/components/ui/money'
 import { money } from '@/lib/money'
 
-const fmt = (d: { toFixed: (n: number) => string }, dp = 2) => Number(d.toFixed(dp)).toLocaleString('en-GB', { minimumFractionDigits: dp, maximumFractionDigits: dp })
+/** Number with thousands separators and fixed decimals; negatives in brackets. */
+const fmt = (d: { toFixed: (n: number) => string }, dp = 2) => {
+  const n = Number(d.toFixed(dp))
+  const text = Math.abs(n).toLocaleString('en-GB', { minimumFractionDigits: dp, maximumFractionDigits: dp })
+  return n < 0 ? `(${text})` : text
+}
 
 /** GBPUSD forward-rate tool: covered interest parity from zero rates, applied to a monthly stream (workbook "GBPUSD Curve"). */
 export function GbpUsdTool() {
@@ -88,12 +94,17 @@ export function GbpUsdTool() {
         <>
           <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              [`Paid (${from})`, fmt(result.totalPaid)],
-              [`Received (${to})`, fmt(result.totalReceived)],
-              ['Average effective rate', fmt(result.averageEffectiveRate, 4)],
-              [`Against converting at spot`, `${result.differenceVsSpot.gte(0) ? '+' : ''}${fmt(result.differenceVsSpot)} ${to} (${fmt(result.differencePctVsSpot.times(100))}%)`],
+              [`Paid (${from})`, <Signed key="p">{fmt(result.totalPaid)}</Signed>],
+              [`Received (${to})`, <Signed key="r">{fmt(result.totalReceived)}</Signed>],
+              ['Average effective rate', <Signed key="a">{fmt(result.averageEffectiveRate, 4)}</Signed>],
+              [
+                `Against converting at spot`,
+                <span key="d">
+                  <Signed>{fmt(result.differenceVsSpot)}</Signed> {to}, <Percent value={result.differencePctVsSpot} decimals={2} />
+                </span>,
+              ],
             ].map(([label, value]) => (
-              <div key={label} className="rounded-md border border-slate-200 p-3">
+              <div key={String(label)} className="rounded-md border border-slate-200 p-3">
                 <p className="text-xs text-slate-600">{label}</p>
                 <p className="text-lg font-semibold tabular-nums">{value}</p>
               </div>

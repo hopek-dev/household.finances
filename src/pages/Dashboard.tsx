@@ -1,10 +1,12 @@
+import type { ReactNode } from 'react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Link } from 'react-router-dom'
 import { Card } from '@/components/ui/card'
 import { ErrorNote } from '@/components/ui/field'
 import { today, useAccounts, useAssumptions, useRates, useSnapshots } from '@/lib/data'
 import { gbpToUsd, isStale, rateTable, summariseNetWorth, toBalances, valueAccounts, type AccountType } from '@/lib/finance'
-import { formatGBP, formatMoney } from '@/lib/money'
+import { formatCompactGBP } from '@/lib/money'
+import { Money } from '@/components/ui/money'
 
 const typeLabels: Record<AccountType, string> = {
   cash: 'Cash',
@@ -15,7 +17,7 @@ const typeLabels: Record<AccountType, string> = {
   liability: 'Liabilities',
 }
 
-function Kpi({ label, value, sub }: { label: string; value: string; sub?: string }) {
+function Kpi({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
   return (
     <Card className="p-4">
       <p className="text-sm text-slate-600">{label}</p>
@@ -49,7 +51,7 @@ export function Dashboard() {
   }
 
   const s = summariseNetWorth(toBalances(valued), rateTable(rates))
-  const usd = rates.USD ? formatMoney(gbpToUsd(s.netWorth, rates.USD.rate), 'USD') : undefined
+  const usd = rates.USD ? <Money value={gbpToUsd(s.netWorth, rates.USD.rate)} currency="USD" /> : undefined
   const threshold = Number(assumptions.data?.get('stale_balance_days')?.value_numeric ?? 30)
   const staleAccounts = active.filter((v) => isStale(v.asOf, today(), threshold))
   const missingRates = [...new Set(active.filter((v) => !v.rate).map((v) => v.account.currency))]
@@ -82,11 +84,11 @@ export function Dashboard() {
       )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <Kpi label="Net worth" value={formatGBP(s.netWorth)} {...(usd ? { sub: usd } : {})} />
-        <Kpi label="Total assets" value={formatGBP(s.assets)} />
-        <Kpi label="Total liabilities" value={formatGBP(s.liabilities)} />
-        <Kpi label="Investable (cash + S&S)" value={formatGBP(s.investable)} />
-        <Kpi label="Illiquid (pensions + property)" value={formatGBP(s.illiquid)} />
+        <Kpi label="Net worth" value={<Money value={s.netWorth} />} {...(usd ? { sub: usd } : {})} />
+        <Kpi label="Total assets" value={<Money value={s.assets} />} />
+        <Kpi label="Total liabilities" value={<Money value={s.liabilities} />} />
+        <Kpi label="Investable (cash + S&S)" value={<Money value={s.investable} />} />
+        <Kpi label="Illiquid (pensions + property)" value={<Money value={s.illiquid} />} />
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -105,9 +107,9 @@ export function Dashboard() {
               {(['Hope', 'Vanessa', 'Joint'] as const).map((o) => (
                 <tr key={o} className="border-t border-slate-100">
                   <td className="py-1">{o}</td>
-                  <td className="py-1 text-right">{formatGBP(s.byOwner[o].assets)}</td>
-                  <td className="py-1 text-right">{formatGBP(s.byOwner[o].liabilities)}</td>
-                  <td className="py-1 text-right">{formatGBP(s.byOwner[o].netWorth)}</td>
+                  <td className="py-1 text-right"><Money value={s.byOwner[o].assets} /></td>
+                  <td className="py-1 text-right"><Money value={s.byOwner[o].liabilities} /></td>
+                  <td className="py-1 text-right"><Money value={s.byOwner[o].netWorth} /></td>
                 </tr>
               ))}
             </tbody>
@@ -121,8 +123,8 @@ export function Dashboard() {
               <BarChart data={chart} margin={{ left: 8, right: 8 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="name" tick={{ fontSize: 11 }} interval={0} />
-                <YAxis tickFormatter={(v: number) => `£${Math.round(v / 1000)}k`} width={56} />
-                <Tooltip formatter={(v) => formatGBP(Number(v))} />
+                <YAxis tickFormatter={formatCompactGBP} width={56} />
+                <Tooltip formatter={(v) => <Money value={Number(v)} />} />
                 <Bar dataKey="value" fill="#0f172a" />
               </BarChart>
             </ResponsiveContainer>

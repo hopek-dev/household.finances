@@ -4,11 +4,17 @@ import { Card } from '@/components/ui/card'
 import { Select } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { rollForwardLoan, scheduleMonthLabel, type HopeLoanResult, type VanessaLoanResult } from '@/lib/finance'
-import { formatGBP, formatMoney, money } from '@/lib/money'
+import { money } from '@/lib/money'
+import { Money } from '@/components/ui/money'
+import { loanLabel } from '@/lib/loan-statement'
+
+/** "Loan 1 (…2374)": compact enough for a column heading. */
+const shortLoan = (l: { name: string; loan_number?: string | null }) => `${l.name.replace(/^UAS /, '')}${l.loan_number ? ` (…${l.loan_number.slice(-4)})` : ''}`
 
 export interface TableLoan {
   id: string
   name: string
+  loan_number?: string | null
   currency: string
   open_date: string
   opening_balance: number
@@ -25,7 +31,7 @@ export interface TableTxn {
 const ALL = 'all'
 const PAGE = 50
 
-const fmt = (v: number | { toString(): string }, ccy: string) => formatMoney(v.toString(), ccy)
+const fmt = (v: number | { toString(): string }, ccy: string) => <Money value={v.toString()} currency={ccy} />
 const num = 'py-1 text-right tabular-nums'
 
 /** Every ledger line with the loan's running balance, newest first, filterable and downloadable. */
@@ -56,7 +62,7 @@ function Ledger({ loans, txns }: { loans: TableLoan[]; txns: TableTxn[] }) {
   const pages = Math.max(1, Math.ceil(rows.length / PAGE))
   const shown = rows.slice(page * PAGE, page * PAGE + PAGE)
   const sum = (f: (r: (typeof rows)[number]) => number) => rows.reduce((a, r) => a.plus(f(r)), money(0))
-  const name = (id: string) => loans.find((l) => l.id === id)?.name ?? ''
+  const name = (id: string) => { const l = loans.find((x) => x.id === id); return l ? loanLabel(l) : '' }
 
   const download = () => {
     const header = 'Date,Loan,Description,Principal,Interest,Fees,Total,Balance'
@@ -81,7 +87,7 @@ function Ledger({ loans, txns }: { loans: TableLoan[]; txns: TableTxn[] }) {
             <option value={ALL}>Both loans</option>
             {loans.map((l) => (
               <option key={l.id} value={l.id}>
-                {l.name}
+                {loanLabel(l)}
               </option>
             ))}
           </Select>
@@ -187,7 +193,7 @@ function Monthly({ loans, txns }: { loans: TableLoan[]; txns: TableTxn[] }) {
           <option value={ALL}>Both loans</option>
           {loans.map((l) => (
             <option key={l.id} value={l.id}>
-              {l.name}
+              {loanLabel(l)}
             </option>
           ))}
         </Select>
@@ -229,7 +235,7 @@ function Monthly({ loans, txns }: { loans: TableLoan[]; txns: TableTxn[] }) {
 }
 
 /** The projected repayment schedule from the model: Hope's two loans together, and Vanessa's. */
-function Projection({ hope, vanessa, start, vanessaStartMonth }: { hope: HopeLoanResult; vanessa: VanessaLoanResult | null; start: string; vanessaStartMonth: number | null }) {
+function Projection({ hope, vanessa, start, vanessaStartMonth, loans }: { hope: HopeLoanResult; vanessa: VanessaLoanResult | null; start: string; vanessaStartMonth: number | null; loans: TableLoan[] }) {
   const [who, setWho] = useState<'hope' | 'vanessa'>('hope')
   const [all, setAll] = useState(false)
   const hopeRows = hope.months.slice(0, hope.monthsToPayoff)
@@ -261,8 +267,8 @@ function Projection({ hope, vanessa, start, vanessaStartMonth }: { hope: HopeLoa
                 <th className="py-1 text-right">Payment</th>
                 <th className="py-1 text-right">Interest</th>
                 <th className="py-1 text-right">Principal</th>
-                <th className="py-1 text-right">Loan 1 balance</th>
-                <th className="py-1 text-right">Loan 2 balance</th>
+                <th className="py-1 text-right">{loans[0] ? shortLoan(loans[0]) : 'Loan 1'} balance</th>
+                <th className="py-1 text-right">{loans[1] ? shortLoan(loans[1]) : 'Loan 2'} balance</th>
                 <th className="py-1 text-right">Total balance</th>
               </tr>
             </thead>
@@ -271,12 +277,12 @@ function Projection({ hope, vanessa, start, vanessaStartMonth }: { hope: HopeLoa
                 <tr key={m.month} className="border-t border-slate-100">
                   <td className="py-1">{m.month}</td>
                   <td className="py-1">{scheduleMonthLabel(start, m.month)}</td>
-                  <td className={num}>{formatGBP(m.payment)}</td>
-                  <td className={num}>{formatGBP(m.interest)}</td>
-                  <td className={num}>{formatGBP(m.principal)}</td>
-                  <td className={num}>{formatGBP(m.loan1Closing)}</td>
-                  <td className={num}>{formatGBP(m.loan2Closing)}</td>
-                  <td className={num}>{formatGBP(m.closing)}</td>
+                  <td className={num}><Money value={m.payment} /></td>
+                  <td className={num}><Money value={m.interest} /></td>
+                  <td className={num}><Money value={m.principal} /></td>
+                  <td className={num}><Money value={m.loan1Closing} /></td>
+                  <td className={num}><Money value={m.loan2Closing} /></td>
+                  <td className={num}><Money value={m.closing} /></td>
                 </tr>
               ))}
             </tbody>
@@ -297,9 +303,9 @@ function Projection({ hope, vanessa, start, vanessaStartMonth }: { hope: HopeLoa
                 <tr key={i} className="border-t border-slate-100">
                   <td className="py-1">{i + 1}</td>
                   <td className="py-1">{scheduleMonthLabel(start, i + 1)}</td>
-                  <td className={num}>{formatGBP(m.interest)}</td>
-                  <td className={num}>{formatGBP(m.principal)}</td>
-                  <td className={num}>{formatGBP(m.closing)}</td>
+                  <td className={num}><Money value={m.interest} /></td>
+                  <td className={num}><Money value={m.principal} /></td>
+                  <td className={num}><Money value={m.closing} /></td>
                 </tr>
               ))}
             </tbody>
@@ -327,5 +333,5 @@ const panel = (title: string, children: ReactNode) => (
 
 export const LoanLedger = ({ loans, txns }: { loans: TableLoan[]; txns: TableTxn[] }) => panel('Ledger', <Ledger loans={loans} txns={txns} />)
 export const LoanMonthly = ({ loans, txns }: { loans: TableLoan[]; txns: TableTxn[] }) => panel('Monthly summary', <Monthly loans={loans} txns={txns} />)
-export const LoanSchedule = ({ hope, vanessa, start, vanessaStartMonth }: { hope: HopeLoanResult; vanessa: VanessaLoanResult | null; start: string; vanessaStartMonth: number | null }) =>
-  panel('Repayment schedule', <Projection hope={hope} vanessa={vanessa} start={start} vanessaStartMonth={vanessaStartMonth} />)
+export const LoanSchedule = ({ hope, vanessa, start, vanessaStartMonth, loans }: { hope: HopeLoanResult; vanessa: VanessaLoanResult | null; start: string; vanessaStartMonth: number | null; loans: TableLoan[] }) =>
+  panel('Repayment schedule', <Projection hope={hope} vanessa={vanessa} start={start} vanessaStartMonth={vanessaStartMonth} loans={loans} />)

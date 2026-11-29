@@ -12,7 +12,8 @@ import {
   useUpdatePension,
 } from '@/lib/data'
 import { currentAssumptions, numAssumption, potEmployerMonthly, projectPension, valueAccounts } from '@/lib/finance'
-import { formatGBP, money } from '@/lib/money'
+import { money } from '@/lib/money'
+import { Money, Percent } from '@/components/ui/money'
 
 export function Pensions() {
   const pots = usePensionPots()
@@ -61,11 +62,11 @@ export function Pensions() {
       <ErrorNote error={update.error} />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         {[
-          ['Current value', formatGBP(current)],
-          ['Projected at retirement', formatGBP(total)],
-          ['Growth / contribution growth', `${growth.times(100).toFixed(1)}% / ${contributionGrowth.times(100).toFixed(1)}%`],
+          ['Current value', <Money key="c" value={current} />],
+          ['Projected at retirement', <Money key="p" value={total} />],
+          ['Growth / contribution growth', <span key="g"><Percent value={growth} /> / <Percent value={contributionGrowth} /></span>],
         ].map(([label, value]) => (
-          <Card key={label} className="p-4">
+          <Card key={String(label)} className="p-4">
             <p className="text-sm text-slate-600">{label}</p>
             <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
           </Card>
@@ -93,7 +94,7 @@ export function Pensions() {
                   {p.provider && <span className="block text-xs text-slate-500">{p.provider}</span>}
                 </td>
                 <td className="py-2 pr-2">{p.owner}</td>
-                <td className="py-2 pr-2 text-right">{formatGBP(value)}</td>
+                <td className="py-2 pr-2 text-right"><Money value={value} /></td>
                 <td className="py-2 pr-2">
                   <EditableNumber label={`${acct?.account.name} your monthly contribution`} value={p.your_monthly} onSave={(v) => update.mutate({ id: p.id, your_monthly: v })} />
                 </td>
@@ -107,7 +108,7 @@ export function Pensions() {
                         className="w-20"
                         onSave={(v) => update.mutate({ id: p.id, employer_pct_of_base: v })}
                       />
-                      <span className="block text-xs text-slate-500">{formatGBP(employer)} / month from base salary</span>
+                      <span className="block text-xs text-slate-500"><Money value={employer} /> / month from base salary</span>
                     </>
                   ) : (
                     <EditableNumber label={`${acct?.account.name} employer monthly contribution`} value={p.employer_monthly} onSave={(v) => update.mutate({ id: p.id, employer_monthly: v })} />
@@ -116,7 +117,7 @@ export function Pensions() {
                 <td className="py-2 pr-2">
                   <EditableNumber label={`${acct?.account.name} years to retirement`} value={p.years_to_retirement} className="w-16" onSave={(v) => update.mutate({ id: p.id, years_to_retirement: Math.max(0, Math.round(v)) })} />
                 </td>
-                <td className="py-2 text-right font-medium">{formatGBP(projected)}</td>
+                <td className="py-2 text-right font-medium"><Money value={projected} /></td>
               </tr>
             ))}
           </tbody>

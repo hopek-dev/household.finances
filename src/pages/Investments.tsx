@@ -3,11 +3,10 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ErrorNote } from '@/components/ui/field'
 import { useAccounts, useConnections, usePositions, useSyncT212 } from '@/lib/data'
-import { formatMoney, money } from '@/lib/money'
+import { money } from '@/lib/money'
+import { Money, Percent } from '@/components/ui/money'
 
 const statusStyle = { active: 'bg-green-100 text-green-900', error: 'bg-red-100 text-red-900', disabled: 'bg-slate-100 text-slate-700' } as const
-
-const pct = (v: number) => `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}%`
 
 export function Investments() {
   const connections = useConnections()
@@ -98,8 +97,7 @@ export function Investments() {
             <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="font-semibold">{accountName(accountId || null)}</h2>
               <p className="text-sm tabular-nums text-slate-700">
-                {formatMoney(value, ccy)} invested value · {pl.gte(0) ? '+' : ''}
-                {formatMoney(pl, ccy)} ({cost.isZero() ? '—' : pct(pl.div(cost).toNumber())})
+                <Money value={value} currency={ccy} /> invested value · <Money value={pl} currency={ccy} /> ({cost.isZero() ? '—' : <Percent value={pl.div(cost)} />})
               </p>
             </div>
             <table className="w-full min-w-[48rem] text-sm">
@@ -124,12 +122,11 @@ export function Investments() {
                         <span className="ml-2 text-xs text-slate-500">{p.ticker}</span>
                       </td>
                       <td className="py-1 text-right">{money(p.quantity).toSignificantDigits(8).toString()}</td>
-                      <td className="py-1 text-right">{p.average_price_paid === null ? '—' : formatMoney(p.average_price_paid, ic)}</td>
-                      <td className="py-1 text-right">{p.current_price === null ? '—' : formatMoney(p.current_price, ic)}</td>
-                      <td className="py-1 text-right">{p.current_value === null ? '—' : formatMoney(p.current_value, p.wallet_currency?.trim() ?? ccy)}</td>
-                      <td className={`py-1 text-right ${ppl.gte(0) ? 'text-green-800' : 'text-red-800'}`}>
-                        {ppl.gte(0) ? '+' : ''}
-                        {formatMoney(ppl, p.wallet_currency?.trim() ?? ccy)}
+                      <td className="py-1 text-right">{p.average_price_paid === null ? '—' : <Money value={p.average_price_paid} currency={ic} />}</td>
+                      <td className="py-1 text-right">{p.current_price === null ? '—' : <Money value={p.current_price} currency={ic} />}</td>
+                      <td className="py-1 text-right">{p.current_value === null ? '—' : <Money value={p.current_value} currency={p.wallet_currency?.trim() ?? ccy} />}</td>
+                      <td className={`py-1 text-right ${ppl.gt(0) ? 'text-green-800' : ''}`}>
+                        <Money value={ppl} currency={p.wallet_currency?.trim() ?? ccy} />
                       </td>
                     </tr>
                   )
