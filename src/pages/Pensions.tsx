@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { AddPension } from '@/components/AddPension'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { ChartCard, Columns } from '@/components/charts'
 import { EditableNumber } from '@/components/ui/editable'
 import { ErrorNote } from '@/components/ui/field'
 import {
@@ -66,7 +67,7 @@ export function Pensions() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold">Pensions</h1>
+        <h1>Pensions</h1>
         <Button onClick={() => setAdding(!adding)}>{adding ? 'Close' : 'Add pension'}</Button>
       </div>
       {adding && <AddPension rates={rates} onDone={() => setAdding(false)} />}
@@ -83,6 +84,22 @@ export function Pensions() {
           </Card>
         ))}
       </div>
+
+      <ChartCard title="Today and at retirement" subtitle="Each pot's value now and its projection">
+        <Columns
+          data={rows.map(({ acct, value, projected }) => ({
+            pot: (acct?.account.name ?? 'Unlinked').replace(/^Pension - /, ''),
+            today: value.toDecimalPlaces(0).toNumber(),
+            retirement: projected.toDecimalPlaces(0).toNumber(),
+          }))}
+          x="pot"
+          series={[
+            { key: 'today', name: 'Value today' },
+            { key: 'retirement', name: 'Projected at retirement' },
+          ]}
+          label="Column chart of each pension pot today and projected at retirement"
+        />
+      </ChartCard>
 
       <Card className="overflow-x-auto">
         <table className="w-full min-w-[56rem] text-sm">

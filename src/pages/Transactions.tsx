@@ -179,7 +179,7 @@ export function Transactions() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold">Transactions</h1>
+        <h1>Transactions</h1>
         <div className="flex gap-2">
           {(profiles.data ?? []).length === 0 ? (
             <Button variant="outline" onClick={() => connect.mutate(undefined)} disabled={connect.isPending}>

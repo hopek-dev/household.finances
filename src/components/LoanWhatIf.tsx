@@ -1,3 +1,4 @@
+import { axisProps, axisTitle, gridProps, legendProps, tooltipProps } from '@/components/charts'
 import { useMemo, useState } from 'react'
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Button } from '@/components/ui/button'
@@ -316,13 +317,13 @@ export function LoanWhatIf({ base, start, currentMonthly, currentLump, loanNames
             <div className="mt-4 h-64" role="img" aria-label="Line chart comparing the combined student loan balance under today's plan and the what-if">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={chart} margin={{ left: 8, right: 8 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="month" tick={{ fontSize: 11 }} minTickGap={40} />
-                  <YAxis tickFormatter={(v: number) => formatCompactGBP(v)} width={56} />
-                  <Tooltip formatter={(v) => formatMoney(Number(v), 'GBP')} />
-                  <Legend />
-                  <Line type="monotone" dataKey="Today’s plan" stroke="#64748b" strokeDasharray="5 4" dot={false} />
-                  <Line type="monotone" dataKey="What-if" stroke="#0f172a" strokeWidth={2} dot={false} />
+                  <CartesianGrid {...gridProps} />
+                  <XAxis dataKey="month" {...axisProps} minTickGap={40} height={40} label={axisTitle('Month', 'x')} />
+                  <YAxis tickFormatter={(v: number) => formatCompactGBP(v)} width={68} {...axisProps} axisLine={false} label={axisTitle('Pounds', 'y')} />
+                  <Tooltip {...tooltipProps} />
+                  <Legend {...legendProps} />
+                  <Line type="monotone" dataKey="Today’s plan" stroke="#94a3b8" strokeDasharray="5 4" dot={false} />
+                  <Line type="monotone" dataKey="What-if" stroke="var(--series-1)" strokeWidth={2} dot={false} />
                 </LineChart>
               </ResponsiveContainer>
             </div>

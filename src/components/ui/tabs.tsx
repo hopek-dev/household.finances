@@ -14,7 +14,7 @@ export function Tabs<K extends string>({ tabs, active, onChange, label, children
   }
   return (
     <div>
-      <div role="tablist" aria-label={label} className="flex flex-wrap gap-1 border-b border-slate-200">
+      <div role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto rounded-2xl bg-slate-200/60 p-1">
         {tabs.map((t, i) => (
           <button
             key={t.key}
@@ -30,8 +30,8 @@ export function Tabs<K extends string>({ tabs, active, onChange, label, children
               if (e.key === 'ArrowLeft') move(i, -1)
             }}
             className={cn(
-              '-mb-px rounded-t-md border px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-slate-900',
-              active === t.key ? 'border-slate-200 border-b-slate-50 bg-slate-50 text-slate-900' : 'border-transparent text-slate-600 hover:text-slate-900',
+              'min-h-9 shrink-0 rounded-xl px-4 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-blue-600',
+              active === t.key ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900',
             )}
           >
             {t.label}

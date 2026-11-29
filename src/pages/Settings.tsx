@@ -99,7 +99,7 @@ export function Settings() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-xl font-semibold">Settings</h1>
+      <h1>Settings</h1>
       <ErrorNote error={setAssumption.error ?? updateSale.error} />
 
       <Card className="overflow-x-auto">

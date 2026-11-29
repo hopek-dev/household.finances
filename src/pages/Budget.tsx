@@ -3,6 +3,7 @@ import { differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { BudgetCell, PlanCell } from '@/components/BudgetCell'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { ChartCard, Columns } from '@/components/charts'
 import { CategoryManager } from '@/components/CategoryManager'
 import { MonthSettings } from '@/components/MonthSettings'
 import { RefreshBudget } from '@/components/RefreshBudget'
@@ -264,7 +265,7 @@ export function Budget() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold">Budget</h1>
+        <h1>Budget</h1>
         <label className="ml-auto flex items-center gap-2 text-sm">
           <input
             type="checkbox"
@@ -312,31 +313,7 @@ export function Budget() {
         </p>
       )}
 
-      <Card className={`flex flex-wrap items-center gap-3 p-3 text-sm ${manualOn ? '' : 'border-amber-300 bg-amber-50'}`}>
-        <label className="flex items-center gap-2 font-medium">
-          <input
-            type="checkbox"
-            checked={manualOn}
-            disabled={setAssumption.isPending}
-            onChange={(e) => setAssumption.mutate({ key: 'budget_manual_enabled', value_type: 'text', value_text: e.target.checked ? 'yes' : 'no', notes: 'Hand-typed budget figures count' })}
-          />
-          Allow manual overrides
-        </label>
-        <span className="text-slate-600">
-          {manualOn
-            ? 'Typed actuals and forecasts count, in blue, and take the place of the automatic figures.'
-            : 'Transactions only: actuals come from the transaction feed, and anything typed earlier (including the workbook’s monthly figures) is kept but not used. Budget amounts can still be edited.'}
-        </span>
-      </Card>
 
-      <CategoryManager />
-
-      <MonthSettings
-        config={monthConfig}
-        currentMonth={thisMonth}
-        saving={setAssumption.isPending}
-        onSave={(next) => setAssumption.mutate({ key: 'month_start_rules', value_type: 'text', value_text: JSON.stringify(next), notes: 'When the household month starts' })}
-      />
 
       {current && (
         <Card className="border-amber-300 bg-amber-50 text-sm" aria-label="Month in progress">
@@ -388,38 +365,28 @@ export function Budget() {
         </p>
       </Card>
 
-      {showForecast && (
-        <Card>
-          <h2 className="mb-2 font-semibold">Forecast assumptions</h2>
-          <div className="flex flex-wrap items-end gap-4 text-sm">
-            <Field label="Months to come are based on">
-              <Select aria-label="Forecast basis" className="w-64" value={settings.basis} onChange={(e) => saveSettings({ ...settings, basis: e.target.value as ForecastBasis })}>
-                <option value="budget">The budget (a twelfth each month)</option>
-                <option value="last3">Average of the last 3 months of actuals</option>
-                <option value="last">The last month of actuals</option>
-              </Select>
-            </Field>
-            <label className="flex flex-col gap-1">
-              <span className="font-medium text-slate-700">Income change</span>
-              <EditableNumber label="Forecast income change" percent className="w-20" value={settings.incomePct} onSave={(v) => v > -1 && saveSettings({ ...settings, incomePct: v })} />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="font-medium text-slate-700">Spending change</span>
-              <EditableNumber label="Forecast spending change" percent className="w-20" value={settings.expensePct} onSave={(v) => v > -1 && saveSettings({ ...settings, expensePct: v })} />
-            </label>
-            {Object.keys(typedForecasts).length > 0 && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setAssumption.mutate({ key: 'budget_forecast_overrides', value_type: 'text', value_text: '{}', notes: 'Forecasts typed on the Budget page' })}
-              >
-                Clear all typed forecasts
-              </Button>
-            )}
-          </div>
-          <p className="mt-2 text-xs text-slate-500">Bonuses are forecast in the month they are paid. A forecast you type into a cell below wins over these.</p>
-        </Card>
-      )}
+
+      <ChartCard title="Income and spending by month" subtitle={showForecast ? 'Finished months are actuals; later months are the forecast' : 'Actuals'}>
+        <Columns
+          data={shownMonths.map((m) => {
+            const total = (list: typeof rows) => sum(list.map((r) => (!showForecast && m === current ? r.soFar : r.cells.get(m)?.value))).toDecimalPlaces(0).toNumber()
+            const noData = done.includes(m) && !dataMonths.includes(m)
+            return {
+              month: monthLabel(m),
+              income: noData ? null : total(rows.filter((r) => r.c.kind === 'income')),
+              spending: noData ? null : total(rows.filter((r) => isSpending(r.c))),
+              aside: noData ? null : total(rows.filter((r) => isSetAside(r.c))),
+            }
+          })}
+          x="month"
+          series={[
+            { key: 'income', name: 'Income' },
+            { key: 'spending', name: 'Spending' },
+            ...(rows.some((r) => isSetAside(r.c)) ? [{ key: 'aside', name: 'Saved and capital' }] : []),
+          ]}
+          label="Column chart of income and spending for each month of the budget year"
+        />
+      </ChartCard>
 
       <p className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
         <span className="rounded border border-slate-200 px-2 py-0.5">Actual: from transactions</span>
@@ -432,6 +399,7 @@ export function Budget() {
           {manualOn ? 'Click any figure to change it, including the budget.' : 'Click a budget figure to change it.'} Transfers and uncategorised transactions do not count; <a className="underline" href="/transactions">categorise them</a>.
         </span>
       </p>
+
 
       {sections.map((s) => (
         <Card key={s.title} className="overflow-x-auto p-2">
@@ -608,6 +576,64 @@ export function Budget() {
           </tbody>
         </table>
       </Card>
+
+      <h2 className="mt-2 text-base font-semibold">Budget settings</h2>
+      <Card className={`flex flex-wrap items-center gap-3 p-3 text-sm ${manualOn ? '' : 'border-amber-300 bg-amber-50'}`}>
+        <label className="flex items-center gap-2 font-medium">
+          <input
+            type="checkbox"
+            checked={manualOn}
+            disabled={setAssumption.isPending}
+            onChange={(e) => setAssumption.mutate({ key: 'budget_manual_enabled', value_type: 'text', value_text: e.target.checked ? 'yes' : 'no', notes: 'Hand-typed budget figures count' })}
+          />
+          Allow manual overrides
+        </label>
+        <span className="text-slate-600">
+          {manualOn
+            ? 'Typed actuals and forecasts count, in blue, and take the place of the automatic figures.'
+            : 'Transactions only: actuals come from the transaction feed, and anything typed earlier (including the workbook’s monthly figures) is kept but not used. Budget amounts can still be edited.'}
+        </span>
+      </Card>
+      {showForecast && (
+        <Card>
+          <h2 className="mb-2 font-semibold">Forecast assumptions</h2>
+          <div className="flex flex-wrap items-end gap-4 text-sm">
+            <Field label="Months to come are based on">
+              <Select aria-label="Forecast basis" className="w-64" value={settings.basis} onChange={(e) => saveSettings({ ...settings, basis: e.target.value as ForecastBasis })}>
+                <option value="budget">The budget (a twelfth each month)</option>
+                <option value="last3">Average of the last 3 months of actuals</option>
+                <option value="last">The last month of actuals</option>
+              </Select>
+            </Field>
+            <label className="flex flex-col gap-1">
+              <span className="font-medium text-slate-700">Income change</span>
+              <EditableNumber label="Forecast income change" percent className="w-20" value={settings.incomePct} onSave={(v) => v > -1 && saveSettings({ ...settings, incomePct: v })} />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-medium text-slate-700">Spending change</span>
+              <EditableNumber label="Forecast spending change" percent className="w-20" value={settings.expensePct} onSave={(v) => v > -1 && saveSettings({ ...settings, expensePct: v })} />
+            </label>
+            {Object.keys(typedForecasts).length > 0 && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setAssumption.mutate({ key: 'budget_forecast_overrides', value_type: 'text', value_text: '{}', notes: 'Forecasts typed on the Budget page' })}
+              >
+                Clear all typed forecasts
+              </Button>
+            )}
+          </div>
+          <p className="mt-2 text-xs text-slate-500">Bonuses are forecast in the month they are paid. A forecast you type into a cell wins over these.</p>
+        </Card>
+      )}
+      <MonthSettings
+        config={monthConfig}
+        currentMonth={thisMonth}
+        saving={setAssumption.isPending}
+        onSave={(next) => setAssumption.mutate({ key: 'month_start_rules', value_type: 'text', value_text: JSON.stringify(next), notes: 'When the household month starts' })}
+      />
+
+      <CategoryManager />
     </div>
   )
 }

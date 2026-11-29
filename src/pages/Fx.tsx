@@ -42,7 +42,7 @@ export function Fx() {
   const setRate = (id: string, rate: number) => rate > 0 && update.mutate({ id, rate_to_gbp: Number(rate.toFixed(8)), is_override: true })
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-xl font-semibold">FX rates</h1>
+      <h1>FX rates</h1>
       <p className="text-sm text-slate-600">
         Rates are GBP per one unit of the currency (RateToGBP). A manual override stays in force until you add a newer one. Type over any rate or date and press Save to correct it.
       </p>

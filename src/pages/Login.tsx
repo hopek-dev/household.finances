@@ -32,9 +32,12 @@ export function Login() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-sm items-center px-4">
-      <Card className="w-full space-y-4">
-        <h1 className="text-xl font-semibold">Household Finances</h1>
+    <main className="flex min-h-screen items-center justify-center bg-linear-to-br from-slate-900 via-slate-800 to-blue-900 px-4">
+      <Card className="w-full max-w-sm space-y-5 p-6 shadow-2xl sm:p-8">
+        <span aria-hidden className="grid size-11 place-items-center rounded-2xl bg-blue-600 font-semibold text-white">
+          HF
+        </span>
+        <h1>Household Finances</h1>
         {status === 'sent' ? (
           <p role="status">Check your inbox for a sign-in link.</p>
         ) : (

@@ -1,4 +1,5 @@
 import { format, formatDistanceToNow } from 'date-fns'
+import { InvestmentExposure } from '@/components/InvestmentExposure'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ErrorNote } from '@/components/ui/field'
@@ -26,12 +27,17 @@ export function Investments() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold">Investments</h1>
+        <h1>Investments</h1>
         <Button onClick={() => sync.mutate()} disabled={sync.isPending || conns.length === 0}>
           {sync.isPending ? 'Syncing…' : 'Sync Trading 212 now'}
         </Button>
       </div>
 
+      <InvestmentExposure
+        unrealised={(positions.data ?? []).length === 0 ? null : (positions.data ?? []).reduce((a, p) => a.plus(p.unrealized_pl ?? 0), money(0)).toNumber()}
+      />
+
+      <h2 className="mt-2 text-lg font-semibold">Trading 212</h2>
       <ErrorNote error={sync.error} />
       {sync.data && sync.data.length > 0 && (
         <ul className="text-sm" role="status">

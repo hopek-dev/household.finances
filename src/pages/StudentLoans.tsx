@@ -1,3 +1,4 @@
+import { axisProps, axisTitle, gridProps, legendProps, tooltipProps } from '@/components/charts'
 import type { ReactNode } from 'react'
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -145,7 +146,7 @@ export function StudentLoans() {
   if (loanList.length === 0) {
     return (
       <div className="flex flex-col gap-4">
-        <h1 className="text-xl font-semibold">Student loans</h1>
+        <h1>Student loans</h1>
         <Card>No loans yet. Import the workbook (README) to bring in the UAS loans and their transactions.</Card>
       </div>
     )
@@ -174,7 +175,7 @@ export function StudentLoans() {
 
   const header = (
     <div>
-      <h1 className="text-xl font-semibold">Student loans</h1>
+      <h1>Student loans</h1>
       {view && <p className="mt-1 text-sm text-slate-600">Ledger as of {view.asOf || 'no transactions yet'}. Amounts in dollars are the loans as held; pounds use today&apos;s FX rate.</p>}
     </div>
   )
@@ -280,13 +281,13 @@ export function StudentLoans() {
                 <div className="h-64" role="img" aria-label="Line chart of Hope's and Vanessa's student loan balances by month">
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={chart} margin={{ left: 8, right: 8 }}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                      <XAxis dataKey="month" tick={{ fontSize: 11 }} minTickGap={32} />
-                      <YAxis tickFormatter={formatCompactGBP} width={56} />
-                      <Tooltip formatter={(v) => <Money value={Number(v)} />} />
-                      <Legend />
-                      <Line type="monotone" dataKey="Hope" stroke="#0f172a" dot={false} />
-                      <Line type="monotone" dataKey="Vanessa" stroke="#b45309" dot={false} />
+                      <CartesianGrid {...gridProps} />
+                      <XAxis dataKey="month" {...axisProps} minTickGap={32} height={40} label={axisTitle('Month', 'x')} />
+                      <YAxis tickFormatter={formatCompactGBP} width={68} {...axisProps} axisLine={false} label={axisTitle('Pounds', 'y')} />
+                      <Tooltip {...tooltipProps} />
+                      <Legend {...legendProps} />
+                      <Line strokeWidth={2} type="monotone" dataKey="Hope" stroke="var(--series-1)" dot={false} />
+                      <Line type="monotone" dataKey="Vanessa" stroke="var(--series-2)" dot={false} />
                     </LineChart>
                   </ResponsiveContainer>
                 </div>

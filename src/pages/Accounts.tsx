@@ -224,7 +224,7 @@ export function Accounts() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Accounts</h1>
+        <h1>Accounts</h1>
         {!adding && <Button onClick={() => setAdding(true)}>Add account</Button>}
       </div>
       {liveMonzo && placeholders.length > 0 && (

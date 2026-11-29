@@ -29,7 +29,7 @@ export function MonthSettings({ config, currentMonth, onSave, saving }: { config
 
   return (
     <Card className="text-sm">
-      <details open={config.rules.length === 0}>
+      <details>
         <summary className="cursor-pointer font-semibold">
           My month: {month(currentMonth)} runs {day(periodStart(currentMonth, config))} to {day(periodEnd(currentMonth, config))}
         </summary>

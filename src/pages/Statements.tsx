@@ -408,7 +408,7 @@ export function Statements() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-xl font-semibold">Statements</h1>
+      <h1>Statements</h1>
       <p className="text-sm text-slate-600">
         Upload CSV statements for your credit cards and Wise. Pick the card for each file, check the preview, and import. Statements may overlap: anything already stored is skipped.
       </p>

@@ -1,3 +1,4 @@
+import { axisProps, axisTitle, gridProps, legendProps, tooltipProps } from '@/components/charts'
 import { useState, type ReactNode } from 'react'
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Button } from '@/components/ui/button'
@@ -221,7 +222,7 @@ export function Wealth() {
   if (!view) {
     return (
       <div className="flex flex-col gap-4">
-        <h1 className="text-xl font-semibold">Wealth model</h1>
+        <h1>Wealth model</h1>
         <ErrorNote error={failure} />
       </div>
     )
@@ -236,7 +237,7 @@ export function Wealth() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-xl font-semibold">Wealth model</h1>
+      <h1>Wealth model</h1>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[5, 10, 20, 30].map((y) => (
@@ -306,13 +307,13 @@ export function Wealth() {
         <div className="h-72" role="img" aria-label="Line chart of projected net worth, nominal and in today's money, over 30 years">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={chart} margin={{ left: 8, right: 8 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="year" tick={{ fontSize: 11 }} />
-              <YAxis tickFormatter={formatCompactGBP} width={64} />
-              <Tooltip formatter={(v) => <Money value={Number(v)} />} labelFormatter={(y) => `Year ${y}`} />
-              <Legend />
-              <Line type="monotone" dataKey="nw" name="Net worth" stroke="#0f172a" dot={false} />
-              <Line type="monotone" dataKey="real" name="In today's money" stroke="#15803d" dot={false} />
+              <CartesianGrid {...gridProps} />
+              <XAxis dataKey="year" {...axisProps} height={40} label={axisTitle('Years from now', 'x')} />
+              <YAxis tickFormatter={formatCompactGBP} width={68} {...axisProps} axisLine={false} label={axisTitle('Pounds', 'y')} />
+              <Tooltip {...tooltipProps} labelFormatter={(y) => `Year ${y}`} />
+              <Legend {...legendProps} />
+              <Line type="monotone" dataKey="nw" name="Net worth" stroke="var(--series-1)" dot={false} />
+              <Line type="monotone" dataKey="real" name="In today's money" stroke="var(--series-3)" dot={false} />
             </LineChart>
           </ResponsiveContainer>
         </div>

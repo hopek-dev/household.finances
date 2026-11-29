@@ -42,7 +42,7 @@ export function IncomeTax() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-xl font-semibold">
+      <h1>
         Income &amp; tax <span className="text-base font-normal text-slate-500">{taxYearLabel(year.start_year)}</span>
       </h1>
       <ErrorNote error={update.error} />
