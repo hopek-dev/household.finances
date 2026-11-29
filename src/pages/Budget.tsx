@@ -1,3 +1,4 @@
+import { TaxRatesWarning } from '@/components/TaxRatesWarning'
 import { PageHeader, PageTabs, usePageTab } from '@/components/page'
 import { Stat } from '@/components/ui/stat'
 import { useState } from 'react'
@@ -302,6 +303,8 @@ export function Budget() {
           </>
         }
       />
+
+      <TaxRatesWarning year={year} />
 
       {(plans.data ?? []).length === 0 && <Card className="text-sm text-slate-600">No budget plan for this year yet. Import the workbook (README) or add plan lines.</Card>}
       <RefreshBudget

@@ -190,6 +190,9 @@ bonus is paid, and any number of **pay changes**, each from the first month paid
 pay reads these: the budget's salary and bonus lines (by calendar month), pension contributions set as a percentage of
 salary (the salary in force today) and the wealth projection (later years move by the difference the change makes).
 
+Rates are not fetched: add each new tax year on **Tax year rates**. Until then the previous year's rates are used, and
+Income & Tax, Budget and Wealth Model say so.
+
 Tax is worked out on each tax year's actual totals; a month's share of the deductions follows the salary in force that
 month, so months add up to the year. Real payslips can differ month to month (PAYE codes, pro-rata part months, NI by
 pay period).

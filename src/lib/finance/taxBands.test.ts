@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { computeTax, TAX_2025_26 } from './tax'
-import { bandAmounts, differsFromGovUk } from './taxBands'
+import { bandAmounts, differsFromGovUk, missingTaxYears } from './taxBands'
 
 const of = (salary: number) => {
   const r = computeTax(TAX_2025_26, { salary, bonus: 0 })
@@ -27,3 +27,17 @@ describe('the published rates applied to each person’s own pay', () => {
     expect(differsFromGovUk(2030, { ...TAX_2025_26, personalAllowance: 0 })).toEqual([])
   })
 })
+
+describe('rates not yet added', () => {
+  const rows = [{ start_year: 2025 }, { start_year: 2026 }]
+  it('says which months fall back, and to which year', () => {
+    expect(missingTaxYears(rows, 2026)).toEqual([])
+    expect(missingTaxYears(rows, 2027)).toEqual([{ year: 2027, uses: 2026, months: 'April to December 2027' }])
+    expect(missingTaxYears(rows, 2028).map((m) => [m.year, m.uses])).toEqual([[2027, 2026], [2028, 2026]])
+  })
+  it('stays quiet when there is nothing to fall back to', () => {
+    expect(missingTaxYears([], 2027)).toEqual([])
+    expect(missingTaxYears(rows, 2025)).toEqual([])
+  })
+})
+

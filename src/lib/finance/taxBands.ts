@@ -21,3 +21,19 @@ export function differsFromGovUk(startYear: number, params: TaxYearParams): (key
   if (!published) return []
   return (Object.keys(published) as (keyof TaxYearParams)[]).filter((k) => !money(params[k]).eq(published[k]))
 }
+
+/**
+ * The tax years a calendar year's pay draws on (January to March, then April on) that have no rates stored, with the
+ * earlier year whose rates stand in. A year with nothing earlier to stand in is not reported.
+ */
+export function missingTaxYears(rows: { start_year: number }[], calendarYear: number): { year: number; uses: number; months: string }[] {
+  return [
+    { year: calendarYear - 1, months: `January to March ${calendarYear}` },
+    { year: calendarYear, months: `April to December ${calendarYear}` },
+  ].flatMap(({ year, months }) => {
+    const earlier = rows.map((r) => r.start_year).filter((y) => y <= year)
+    const uses = earlier.length > 0 ? Math.max(...earlier) : null
+    return uses === null || uses === year ? [] : [{ year, uses, months }]
+  })
+}
+

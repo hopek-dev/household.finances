@@ -1,3 +1,4 @@
+import { TaxRatesWarning } from '@/components/TaxRatesWarning'
 import { PageHeader, PageTabs, usePageTab } from '@/components/page'
 import { ChartCard, Trend } from '@/components/charts'
 import { axisProps, axisTitle, gridProps, legendProps, tooltipProps } from '@/components/charts'
@@ -268,6 +269,7 @@ export function Wealth() {
   return (
     <div className="flex flex-col gap-4">
       <PageHeader title="Wealth model" description="Where net worth could be, from today's balances, your budget and the growth assumptions." />
+      <TaxRatesWarning year={year} />
 
 
 
