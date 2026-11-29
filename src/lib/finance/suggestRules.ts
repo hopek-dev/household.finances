@@ -1,4 +1,5 @@
 import { money } from '@/lib/money'
+import { isSpending } from './budgetActuals'
 import { categorise, type RuleRow } from './categorise'
 
 /** Where a rule can send a transaction: a budget category (by name) or out of the budget as a transfer. */
@@ -11,6 +12,7 @@ export const TRANSFER_TARGET = 'Transfer (excluded)'
  */
 export const STANDARD_RULES: [string, string][] = [
   // money moving between your own accounts, and paying off cards whose purchases are counted separately
+  ['trading 212', 'Investments'], ['trading212', 'Investments'],
   ['pot_', TRANSFER_TARGET], ['american express', TRANSFER_TARGET], ['amex', TRANSFER_TARGET], ['barclaycard', TRANSFER_TARGET],
   // food: delivery and eating out before the apps and shops they share names with
   ['uber eats', 'Dining Out/Takeaway'], ['uber *eats', 'Dining Out/Takeaway'], ['ubereats', 'Dining Out/Takeaway'], ['deliveroo', 'Dining Out/Takeaway'],
@@ -105,10 +107,11 @@ export function payeeKey(description: string): string {
 }
 
 /** One suggested rule per payee among the transactions that no approved rule or choice covers yet. */
-export function suggestRules(txns: HistoryTxn[], categories: { id: string; name: string; kind: 'income' | 'expense' }[], rules: RuleRow[]): RuleSuggestion[] {
+export function suggestRules(txns: HistoryTxn[], categories: { id: string; name: string; kind: 'income' | 'expense'; group?: string | null }[], rules: RuleRow[]): RuleSuggestion[] {
   const idByName = new Map(categories.map((c) => [c.name, c.id]))
   const targetOf = (name: string | undefined) => (name === undefined ? '' : name === TRANSFER_TARGET ? 'transfer' : (idByName.get(name) ?? ''))
-  const kindOf = new Map(categories.map((c) => [c.id, c.kind]))
+  // Money coming back from savings or a purchase is netted there, so it may be filed under those.
+  const spending = new Set(categories.filter(isSpending).map((c) => c.id))
 
   const learned = new Map<string, Map<string, number>>()
   const open = new Map<string, HistoryTxn[]>()
@@ -144,7 +147,7 @@ export function suggestRules(txns: HistoryTxn[], categories: { id: string; name:
         if (income) [target, reason] = [income, 'known payee']
       }
       // A pay-in must not be filed as spending unless the person has done so before.
-      if (incoming && reason === 'known payee' && target !== 'transfer' && kindOf.get(target) === 'expense') [target, reason] = ['', 'no match']
+      if (incoming && reason === 'known payee' && target !== 'transfer' && spending.has(target)) [target, reason] = ['', 'no match']
       return { match, count: group.length, total: total.toNumber(), example: group[0]!.description ?? '', target, reason }
     })
     .sort((a, b) => b.count - a.count || a.match.localeCompare(b.match))

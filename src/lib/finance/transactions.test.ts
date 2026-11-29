@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { budgetMonths, budgetRows, budgetYearOf, completedMonths, monthlyActuals, monthlyPlan } from './budgetActuals'
+import { budgetMonths, budgetRows, budgetYearOf, completedMonths, isSetAside, isSpending, monthlyActuals, monthlyPlan } from './budgetActuals'
 import { categorise, ruleMatches, type RuleRow } from './categorise'
 import { savingsRate } from './budget'
 
@@ -105,5 +105,19 @@ describe('actuals', () => {
   it('computes a savings rate from income and spend', () => {
     expect(savingsRate(6770.67, 5000).toNumber()).toBeCloseTo(0.26148, 4)
     expect(savingsRate(0, 100).toNumber()).toBe(0)
+  })
+})
+
+describe('money set aside', () => {
+  it('is not spending, and is netted: paid in less taken out', () => {
+    expect([isSpending({ kind: 'expense', group: 'required' }), isSpending({ kind: 'expense', group: 'savings' }), isSetAside({ group: 'capital' })]).toEqual([true, false, true])
+    const actuals = monthlyActuals(
+      [
+        { date: '2026-05-02', amount: -500, category_id: 'inv', is_transfer: false },
+        { date: '2026-05-20', amount: 200, category_id: 'inv', is_transfer: false },
+      ],
+      [{ id: 'inv', kind: 'expense' }],
+    )
+    expect(actuals.get('inv')!.get('2026-05')!.toNumber()).toBe(300)
   })
 })

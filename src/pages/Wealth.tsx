@@ -9,6 +9,7 @@ import {
   useAccounts,
   useAssumptionRows,
   useBudgetLinks,
+  useSetAssumption,
   useBudgetPlanLines,
   useDeleteScenario,
   useIncomeSources,
@@ -24,6 +25,7 @@ import {
 } from '@/lib/data'
 import {
   addMonthsToYm,
+  isSetAside,
   effectiveBudget,
   budgetYearOf,
   currentAssumptions,
@@ -170,6 +172,7 @@ export function Wealth() {
   const plannedInvestments = usePlannedInvestments()
   const scenarios = useScenarios()
   const links = useBudgetLinks(budgetYearOf(today()))
+  const setAssumption = useSetAssumption()
   const save = useSaveScenario()
   const del = useDeleteScenario()
   const [knobs, setKnobs] = useState<Knobs | null>(null)
@@ -185,7 +188,13 @@ export function Wealth() {
   const monthSet = new Set(Array.from({ length: 12 }, (_, i) => `${addMonthsToYm(`${year}-05`, i)}-01`))
   const effective = effectiveBudget(year, planLines.data ?? [], links.linked, links.overrides)
   const kindOf = new Map(links.categories.map((c) => [c.id, c.kind]))
-  const lines = [...effective.values()].filter((l) => kindOf.has(l.category_id)).map((l) => ({ kind: kindOf.get(l.category_id) ?? ('expense' as const), plan_annual: l.plan_annual }))
+  // Money set aside is not spending, so it stays out of the projection's savings and spending figures.
+  const setAside = new Map(links.categories.filter(isSetAside).map((c) => [c.id, c.group]))
+  const lines = [...effective.values()]
+    .filter((l) => kindOf.has(l.category_id) && !setAside.has(l.category_id))
+    .map((l) => ({ kind: kindOf.get(l.category_id)!, plan_annual: l.plan_annual }))
+  const investmentBudget = [...effective.values()].filter((l) => setAside.get(l.category_id) === 'savings').reduce((a, l) => a + l.plan_annual, 0)
+  const useBudget = currentAssumptions(assumptionRows.data ?? [], today()).get('wealth_investments_from_budget') === 'yes'
   const mortgageId = links.categories.find((c) => c.name === 'Mortgage')?.id
   let view: ReturnType<typeof computeWealth> | null = null
   let failure: unknown = null
@@ -203,7 +212,7 @@ export function Wealth() {
       income: income.data ?? [],
       planLines: (planLines.data ?? []).length > 0 ? lines : [],
       budgetMortgage: mortgageId ? (effective.get(mortgageId)?.plan_annual ?? null) : null,
-      plannedInvestments: (plannedInvestments.data ?? []).filter((m) => monthSet.has(m.month)),
+      plannedInvestments: useBudget ? [{ month: `${year}-01-01`, amount: investmentBudget }] : (plannedInvestments.data ?? []).filter((m) => monthSet.has(m.month)),
       knobs,
     })
   } catch (e) {
@@ -280,7 +289,16 @@ export function Wealth() {
             Save scenario
           </Button>
         </form>
-        <ErrorNote error={save.error ?? del.error} />
+        <label className="mt-3 flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={useBudget}
+            disabled={setAssumption.isPending || (!useBudget && investmentBudget <= 0)}
+            onChange={(e) => setAssumption.mutate({ key: 'wealth_investments_from_budget', value_type: 'text', value_text: e.target.checked ? 'yes' : 'no', notes: 'Planned investments come from the budget' })}
+          />
+          Take planned investments from the budget’s savings and investments section (<Money value={investmentBudget} /> a year)
+        </label>
+        <ErrorNote error={save.error ?? del.error ?? setAssumption.error} />
       </Card>
 
       <Card>

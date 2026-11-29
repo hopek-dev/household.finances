@@ -10,7 +10,7 @@ import { matchTypeFor, standardRuleRows, suggestRules, type RuleRow } from '@/li
  * Proposes a rule for each payee that is not yet categorised. Nothing changes until the person presses the button;
  * the ticked rules are then saved and applied to the uncategorised transactions.
  */
-export function RuleSuggestions({ rules, categories }: { rules: RuleRow[]; categories: { id: string; name: string; kind: 'income' | 'expense' }[] }) {
+export function RuleSuggestions({ rules, categories }: { rules: RuleRow[]; categories: { id: string; name: string; kind: 'income' | 'expense'; group?: string | null }[] }) {
   const history = useRuleHistory()
   const add = useAddRules()
   const apply = useApplyRules()

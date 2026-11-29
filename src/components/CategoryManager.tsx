@@ -7,9 +7,17 @@ import { Input } from '@/components/ui/input'
 import { useAddCategory, useAllCategories, useRemoveCategory, useUpdateCategory } from '@/lib/data'
 import { isLinkedCategory } from '@/lib/finance'
 
-type Section = 'income' | 'required' | 'discretionary'
-const SECTIONS: Record<Section, string> = { income: 'Income', required: 'Required spending', discretionary: 'Discretionary spending' }
-const sectionOf = (c: { kind: string; group: string | null }): Section => (c.kind === 'income' ? 'income' : c.group === 'required' ? 'required' : 'discretionary')
+type Section = 'income' | 'required' | 'discretionary' | 'savings' | 'capital'
+const SECTIONS: Record<Section, string> = { income: 'Income', required: 'Required spending', discretionary: 'Discretionary spending', savings: 'Savings and investments', capital: 'Capital purchases' }
+const sectionOf = (c: { kind: string; group: string | null }): Section => (c.kind === 'income' ? 'income' : ((c.group as Section | null) ?? 'discretionary'))
+/** The usual categories for money that is set aside rather than spent. */
+const USUAL: { name: string; section: Section }[] = [
+  { name: 'Investments', section: 'savings' },
+  { name: 'Savings', section: 'savings' },
+  { name: 'Property deposit', section: 'capital' },
+  { name: 'Home buying costs', section: 'capital' },
+  { name: 'Large one-off purchases', section: 'capital' },
+]
 const columnsFor = (s: Section) => ({ kind: s === 'income' ? ('income' as const) : ('expense' as const), group: s === 'income' ? null : s })
 
 /** Add, rename, move and remove budget categories. Removing archives, so it can be undone. */
@@ -26,6 +34,7 @@ export function CategoryManager() {
   const active = all.filter((c) => c.is_active)
   const archived = all.filter((c) => !c.is_active)
   const taken = (n: string, except?: string) => all.some((c) => c.id !== except && c.name.toLowerCase() === n.trim().toLowerCase())
+  const missingUsual = categories.data ? USUAL.filter((u) => !taken(u.name)) : []
   const nextOrder = (s: Section) => Math.max(0, ...all.filter((c) => sectionOf(c) === s).map((c) => c.sort_order)) + 1
 
   return (
@@ -55,6 +64,21 @@ export function CategoryManager() {
           </Button>
           {name.trim() !== '' && taken(name) && <span className="text-amber-900">That name is already used (check the removed ones below).</span>}
         </form>
+
+        {missingUsual.length > 0 && (
+          <Button
+            className="mb-3"
+            size="sm"
+            variant="outline"
+            disabled={add.isPending}
+            onClick={async () => {
+              for (const [i, u] of missingUsual.entries()) await add.mutateAsync({ name: u.name, ...columnsFor(u.section), sort_order: 500 + i }).catch(() => {})
+            }}
+          >
+            Add the usual savings and capital categories
+          </Button>
+        )}
+        {add.error && /enum/i.test(add.error.message) && <p className="text-amber-900">Run migration 20260101000013_savings_capital.sql in Supabase first.</p>}
 
         {(Object.keys(SECTIONS) as Section[]).map((s) => (
           <div key={s} className="mb-3">

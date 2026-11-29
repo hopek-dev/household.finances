@@ -203,10 +203,11 @@ export const useCategories = () =>
 
 const CATEGORY_DEPENDENTS = ['categories', 'rules', 'transactions', 'budget-transactions', 'budget-plans', 'budget-plan-lines']
 
-type CategoryColumns = { name?: string; kind?: 'income' | 'expense'; group?: 'required' | 'discretionary' | null; sort_order?: number; is_active?: boolean }
+export type CategoryGroup = 'required' | 'discretionary' | 'savings' | 'capital'
+type CategoryColumns = { name?: string; kind?: 'income' | 'expense'; group?: CategoryGroup | null; sort_order?: number; is_active?: boolean }
 
 export const useAddCategory = () =>
-  useInvalidating<{ name: string; kind: 'income' | 'expense'; group: 'required' | 'discretionary' | null; sort_order: number }>(CATEGORY_DEPENDENTS, async (v) =>
+  useInvalidating<{ name: string; kind: 'income' | 'expense'; group: CategoryGroup | null; sort_order: number }>(CATEGORY_DEPENDENTS, async (v) =>
     unwrap(await supabase.from('categories').insert(v).select('id')),
   )
 
@@ -634,7 +635,7 @@ export const useBudgetPlanLines = (year: number) =>
   useQuery({
     queryKey: ['budget-plan-lines', year],
     queryFn: async () => {
-      const [plans, cats] = await Promise.all([budgetPlanFor(year), supabase.from('categories').select('id, kind').eq('is_active', true)])
+      const [plans, cats] = await Promise.all([budgetPlanFor(year), supabase.from('categories').select('id, kind, group').eq('is_active', true)])
       const kind = new Map(unwrap(cats).map((c) => [c.id, c.kind]))
       // Removed categories keep their amounts stored, but they no longer count.
       return plans.filter((p) => kind.has(p.category_id)).map((p) => ({ category_id: p.category_id, kind: (kind.get(p.category_id) ?? 'expense') as 'income' | 'expense', plan_annual: p.plan_annual }))

@@ -761,7 +761,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "account_source_t": "manual"|"trading212"|"monzo"|"uas_loan","account_type_t": "cash"|"stocks_shares"|"pension"|"property"|"other_property"|"liability","category_group_t": "required"|"discretionary","category_kind_t": "income"|"expense","frequency_t": "monthly"|"quarterly"|"annual"|"one_off","income_type_t": "salary"|"bonus"|"other","member_name_t": "Hope"|"Vanessa","owner_t": "Hope"|"Vanessa"|"Joint"
+            "account_source_t": "manual"|"trading212"|"monzo"|"uas_loan","account_type_t": "cash"|"stocks_shares"|"pension"|"property"|"other_property"|"liability","category_group_t": "required"|"discretionary"|"savings"|"capital","category_kind_t": "income"|"expense","frequency_t": "monthly"|"quarterly"|"annual"|"one_off","income_type_t": "salary"|"bonus"|"other","member_name_t": "Hope"|"Vanessa","owner_t": "Hope"|"Vanessa"|"Joint"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -881,7 +881,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "account_source_t": ["manual", "trading212", "monzo", "uas_loan"],"account_type_t": ["cash", "stocks_shares", "pension", "property", "other_property", "liability"],"category_group_t": ["required", "discretionary"],"category_kind_t": ["income", "expense"],"frequency_t": ["monthly", "quarterly", "annual", "one_off"],"income_type_t": ["salary", "bonus", "other"],"member_name_t": ["Hope", "Vanessa"],"owner_t": ["Hope", "Vanessa", "Joint"]
+            "account_source_t": ["manual", "trading212", "monzo", "uas_loan"],"account_type_t": ["cash", "stocks_shares", "pension", "property", "other_property", "liability"],"category_group_t": ["required", "discretionary", "savings", "capital"],"category_kind_t": ["income", "expense"],"frequency_t": ["monthly", "quarterly", "annual", "one_off"],"income_type_t": ["salary", "bonus", "other"],"member_name_t": ["Hope", "Vanessa"],"owner_t": ["Hope", "Vanessa", "Joint"]
           }
         }
 } as const

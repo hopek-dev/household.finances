@@ -29,6 +29,8 @@ import {
   categoryOutlook,
   currentAssumptions,
   effectiveBudget,
+  isSetAside,
+  isSpending,
   monthlyActuals,
   monthOfDate,
   parseMonthConfig,
@@ -190,7 +192,7 @@ export function Budget() {
   })
 
   const totals = (kind: 'income' | 'expense') => {
-    const r = rows.filter((x) => x.c.kind === kind)
+    const r = rows.filter((x) => (kind === 'income' ? x.c.kind === 'income' : isSpending(x.c)))
     return {
       actual: sum(r.map((x) => x.ytdActual)),
       soFar: sum(r.map((x) => x.soFar)),
@@ -201,6 +203,18 @@ export function Budget() {
   }
   const inc = totals('income')
   const exp = totals('expense')
+  const aside = (group: 'savings' | 'capital') => {
+    const r = rows.filter((x) => x.c.group === group)
+    return {
+      actual: sum(r.map((x) => x.ytdActual)),
+      soFar: sum(r.map((x) => x.soFar)),
+      toGo: sum(r.map((x) => x.outlook.minus(x.ytdActual).minus(x.soFar))),
+      outlook: sum(r.map((x) => x.outlook)),
+      budget: sum(r.map((x) => x.planAnnual)),
+    }
+  }
+  const saved = aside('savings')
+  const capital = aside('capital')
   const columns = [
     ['Complete months', 'actual'],
     ['This month so far (incomplete)', 'soFar'],
@@ -212,13 +226,16 @@ export function Budget() {
   const shownMonths = months.filter((m) => showForecast || statusOf.get(m) !== 'future')
 
   const incomeRows = rows.filter((r) => r.c.kind === 'income')
-  const expenseRows = rows.filter((r) => r.c.kind === 'expense')
-  const disposable = (pick: (r: (typeof rows)[number]) => Parameters<typeof money>[0] | undefined) => sum(incomeRows.map(pick)).minus(sum(expenseRows.map(pick)))
+  const expenseRows = rows.filter((r) => isSpending(r.c))
   const monthly = (r: (typeof rows)[number]) => (isBonus(r.c.name) ? 0 : r.planAnnual.div(12))
   const sections = [
     { title: 'Income', rows: rows.filter((r) => r.c.kind === 'income') },
     { title: 'Required spending', rows: rows.filter((r) => r.c.kind === 'expense' && r.c.group === 'required') },
-    { title: 'Discretionary spending', rows: rows.filter((r) => r.c.kind === 'expense' && r.c.group === 'discretionary') },
+    { title: 'Discretionary spending', rows: rows.filter((r) => r.c.kind === 'expense' && (r.c.group === 'discretionary' || r.c.group === null)) },
+    ...[
+      { title: 'Savings and investments (paid in less taken out)', rows: rows.filter((r) => r.c.group === 'savings') },
+      { title: 'Capital purchases', rows: rows.filter((r) => r.c.group === 'capital') },
+    ].filter((x) => x.rows.length > 0),
   ]
   const kindOfMonth = (m: string) => {
     if (statusOf.get(m) === 'current') return 'So far'
@@ -334,6 +351,9 @@ export function Budget() {
               ['Income', (k: (typeof columns)[number][1]) => <Money value={inc[k]} />],
               ['Spending', (k: (typeof columns)[number][1]) => <Money value={exp[k]} />],
               ['Disposable income', (k: (typeof columns)[number][1]) => <Money value={inc[k].minus(exp[k])} />],
+              ['Net saved and invested', (k: (typeof columns)[number][1]) => <Money value={saved[k]} />],
+              ['Capital purchases', (k: (typeof columns)[number][1]) => <Money value={capital[k]} />],
+              ['Cash left over', (k: (typeof columns)[number][1]) => <Money value={inc[k].minus(exp[k]).minus(saved[k]).minus(capital[k])} />],
               ['Savings rate', (k: (typeof columns)[number][1]) => (inc[k].isZero() ? '—' : <Percent value={savingsRate(inc[k], exp[k])} />)],
             ].map(([label, cell]) => (
               <tr key={label as string} className="border-t border-slate-100">
@@ -503,9 +523,9 @@ export function Budget() {
 
       <Card className="overflow-x-auto p-2">
         <h2 className="mb-1 text-sm font-semibold">
-          Disposable income <span className="font-normal text-slate-500">(£, income less all spending)</span>
+          What is left <span className="font-normal text-slate-500">(£, income less spending, then less what is set aside)</span>
         </h2>
-        <table className={`w-full text-[11px] leading-tight tabular-nums ${showForecast ? 'min-w-[56rem]' : 'min-w-[40rem]'}`} aria-label="Disposable income">
+        <table className={`w-full text-[11px] leading-tight tabular-nums ${showForecast ? 'min-w-[56rem]' : 'min-w-[40rem]'}`} aria-label="What is left">
           <thead>
             <tr className="text-right text-slate-600">
               <th />
@@ -522,35 +542,54 @@ export function Budget() {
             </tr>
           </thead>
           <tbody>
-            <tr className="border-t border-slate-300 text-right font-semibold">
-              <td className="py-1 pr-1 text-left">Disposable income</td>
-              <td className="py-1 pr-1">
-                <Whole value={disposable(monthly)} />
-              </td>
-              {shownMonths.map((m) => (
-                <td key={m} className={`px-0.5 py-1 ${monthShade(m)}`}>
-                  {done.includes(m) && !dataMonths.includes(m) ? (
-                    <span className="font-normal text-slate-400">–</span>
-                  ) : (
-                    <Whole value={disposable((r) => (!showForecast && m === current ? r.soFar : r.cells.get(m)?.value))} />
+            {[
+              { label: 'Disposable income', parts: [{ rows: incomeRows, sign: 1 }, { rows: expenseRows, sign: -1 }], bold: true },
+              { label: 'less net saved and invested', parts: [{ rows: rows.filter((r) => r.c.group === 'savings'), sign: 1 }], bold: false },
+              { label: 'less capital purchases', parts: [{ rows: rows.filter((r) => r.c.group === 'capital'), sign: 1 }], bold: false },
+              {
+                label: 'Cash left over',
+                parts: [
+                  { rows: incomeRows, sign: 1 },
+                  { rows: expenseRows, sign: -1 },
+                  { rows: rows.filter((r) => isSetAside(r.c)), sign: -1 },
+                ],
+                bold: true,
+              },
+            ].map(({ label, parts, bold }) => {
+              const value = (pick: (r: (typeof rows)[number]) => Parameters<typeof money>[0] | undefined) =>
+                parts.reduce((a, part) => a.plus(sum(part.rows.map(pick)).times(part.sign)), money(0))
+              return (
+                <tr key={label} className={`border-t border-slate-200 text-right ${bold ? 'font-semibold' : ''}`}>
+                  <td className="py-1 pr-1 text-left">{label}</td>
+                  <td className="py-1 pr-1">
+                    <Whole value={value(monthly)} />
+                  </td>
+                  {shownMonths.map((m) => (
+                    <td key={m} className={`px-0.5 py-1 ${monthShade(m)}`}>
+                      {done.includes(m) && !dataMonths.includes(m) ? (
+                        <span className="font-normal text-slate-400">–</span>
+                      ) : (
+                        <Whole value={value((r) => (!showForecast && m === current ? r.soFar : r.cells.get(m)?.value))} />
+                      )}
+                    </td>
+                  ))}
+                  <td className="py-1 pl-1">
+                    <Whole value={value((r) => r.ytdActual)} />
+                  </td>
+                  <td className="py-1 pl-1">
+                    <Whole value={value((r) => (r.ytdBudget ? r.ytdActual.minus(r.ytdBudget) : 0))} />
+                  </td>
+                  {showForecast && (
+                    <td className="py-1 pl-1">
+                      <Whole value={value((r) => r.outlook)} />
+                    </td>
                   )}
-                </td>
-              ))}
-              <td className="py-1 pl-1">
-                <Whole value={disposable((r) => r.ytdActual)} />
-              </td>
-              <td className="py-1 pl-1">
-                <Whole value={disposable((r) => (r.ytdBudget ? r.ytdActual.minus(r.ytdBudget) : 0))} />
-              </td>
-              {showForecast && (
-                <td className="py-1 pl-1">
-                  <Whole value={disposable((r) => r.outlook)} />
-                </td>
-              )}
-              <td className="py-1 pl-1">
-                <Whole value={disposable((r) => r.planAnnual)} />
-              </td>
-            </tr>
+                  <td className="py-1 pl-1">
+                    <Whole value={value((r) => r.planAnnual)} />
+                  </td>
+                </tr>
+              )
+            })}
           </tbody>
         </table>
       </Card>
