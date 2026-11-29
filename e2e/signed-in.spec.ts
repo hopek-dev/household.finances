@@ -10,7 +10,7 @@ async function signIn(page: Page) {
   await fetch(`${MAILPIT}/messages`, { method: 'DELETE' })
   await page.goto('/')
   await page.getByLabel('Email').fill('hope@example.test')
-  await page.getByRole('button', { name: 'Send magic link' }).click()
+  await page.getByRole('button', { name: 'Email me a sign-in link instead' }).click()
 
   let link: string | undefined
   await expect

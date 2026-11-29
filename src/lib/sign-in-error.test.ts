@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describeSignInError } from './sign-in-error'
+import { describePasswordError, describeSignInError } from './sign-in-error'
 
 describe('describeSignInError', () => {
   it('explains an email that is not on the allow-list', () => {
@@ -13,6 +13,14 @@ describe('describeSignInError', () => {
   it('explains rate limits', () => {
     expect(describeSignInError({ code: 'over_email_send_rate_limit', status: 429 })).toMatch(/Wait a minute/)
     expect(describeSignInError({ status: 429 })).toMatch(/Wait a minute/)
+  })
+  it('explains a wrong password, including before one is set', () => {
+    expect(describeSignInError({ code: 'invalid_credentials', status: 400 })).toMatch(/Wrong email or password.*emailed link/)
+  })
+  it('explains why a password could not be saved', () => {
+    expect(describePasswordError({ code: 'weak_password' })).toMatch(/too weak/)
+    expect(describePasswordError({ code: 'reauthentication_needed' })).toMatch(/sign in again/)
+    expect(describePasswordError({ status: 500 })).toContain('500')
   })
   it('explains a network failure', () => {
     expect(describeSignInError({ status: 0 })).toMatch(/Could not reach the server/)

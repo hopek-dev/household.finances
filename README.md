@@ -17,7 +17,11 @@ npm run dev
 
 ### Who can sign in: the `allowed_emails` table
 
-Sign-ups are on in Supabase Auth, but a trigger on `auth.users` refuses any email that is not in `public.allowed_emails`: no account is created and no email is sent for anyone else. When an allowed person first signs in with a magic link they are added to the household as the member named in their row. The first row you add also creates and seeds the household.
+Sign-ups are on in Supabase Auth, but a trigger on `auth.users` refuses any email that is not in `public.allowed_emails`: no account is created and no email is sent for anyone else. People sign in with email and password. The first time, or if the password is forgotten, use **Email me a sign-in link instead**, then set a password under **Settings > Sign-in access** (12 characters or more). Keep **Confirm email** on in Supabase, so nobody can claim an allowed address without its inbox.
+
+**On a phone:** open the site in the browser, choose **Add to Home Screen**, open it from the icon and sign in with the password there (the home screen app keeps its own sign-in, which an emailed link cannot reach).
+
+When an allowed person first signs in with an emailed link they are added to the household as the member named in their row. The first row you add also creates and seeds the household.
 
 Locally, `supabase/seed.sql` allows `hope@example.test` and `vanessa@example.test` on every `supabase db reset`; their links arrive in Mailpit at http://127.0.0.1:58324.
 

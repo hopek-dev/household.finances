@@ -1,3 +1,4 @@
+import { SetPassword } from '@/components/SetPassword'
 import { PageHeader, PageTabs, usePageTab } from '@/components/page'
 import { Link } from 'react-router-dom'
 import { useState } from 'react'
@@ -226,6 +227,7 @@ export function Settings() {
         )}
         {tab === 'access' && (
           <>
+          <SetPassword />
           <Card>
             <h2 className="mb-2 font-semibold">Who can sign in</h2>
             <ul className="text-sm">
