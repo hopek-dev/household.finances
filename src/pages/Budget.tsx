@@ -44,6 +44,22 @@ const shortDay = (d: string) => format(parseISO(d), 'd MMM')
 const monthLabel = (m: string) => format(parseISO(`${m}-01`), 'MMM')
 const sum = (values: (Parameters<typeof money>[0] | undefined)[]) => values.reduce<ReturnType<typeof money>>((a, v) => a.plus(v ?? 0), money(0))
 
+const SHOW_FORECAST = 'budget.showForecast'
+const readPreference = (key: string) => {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+const writePreference = (key: string, value: string) => {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    // Private windows can refuse storage; the toggle still works for this visit.
+  }
+}
+
 export function Budget() {
   const assumptionRows = useAssumptionRows()
   const assumptions = currentAssumptions(assumptionRows.data ?? [], today())
@@ -52,6 +68,8 @@ export function Budget() {
   const thisYear = budgetYearOf(`${thisMonth}-01`)
 
   const [chosenYear, setYear] = useState<number | null>(null)
+  // A viewing preference, so it stays in this browser.
+  const [showForecast, setShowForecast] = useState(() => readPreference(SHOW_FORECAST) !== 'no')
   const year = chosenYear ?? thisYear
   const months = budgetMonths(year)
   // Transactions are fetched for the whole budget year as the household defines its months.
@@ -134,7 +152,8 @@ export function Budget() {
     const soFar = money(current ? (perMonth.get(current) ?? 0) : 0)
     const outlook = sum(months.map((m) => cells.get(m)?.value))
     // A bonus is paid in one month, so it has no meaningful "so far" budget.
-    const ytdBudget = isBonus(c.name) ? null : planAnnual.times(done.length).div(12)
+    // Months with nothing recorded are left out, so a gap in the records does not read as an underspend.
+    const ytdBudget = isBonus(c.name) ? null : planAnnual.times(dataMonths.length).div(12)
     return { c, perMonth, cells, planAnnual, ytdActual, soFar, ytdBudget, outlook }
   })
 
@@ -157,6 +176,8 @@ export function Budget() {
     ['Full-year outlook', 'outlook'],
     ['Full-year budget', 'budget'],
   ] as const
+  const shownColumns = columns.filter(([, k]) => showForecast || (k !== 'toGo' && k !== 'outlook'))
+  const shownMonths = months.filter((m) => showForecast || statusOf.get(m) !== 'future')
 
   const sections = [
     { title: 'Income', rows: rows.filter((r) => r.c.kind === 'income') },
@@ -176,12 +197,23 @@ export function Budget() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl font-semibold">Budget</h1>
+        <label className="ml-auto flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={showForecast}
+            onChange={(e) => {
+              setShowForecast(e.target.checked)
+              writePreference(SHOW_FORECAST, e.target.checked ? 'yes' : 'no')
+            }}
+          />
+          Show forecasts
+        </label>
         <label className="flex items-center gap-2 text-sm">
           <span className="font-medium text-slate-700">Budget year</span>
-          <Select className="w-60" value={year} onChange={(e) => setYear(Number(e.target.value))}>
+          <Select className="w-72" value={year} onChange={(e) => setYear(Number(e.target.value))}>
             {[thisYear - 1, thisYear, thisYear + 1].map((y) => (
               <option key={y} value={y}>
-                {format(parseISO(periodStart(`${y}-05`, monthConfig)), 'd MMM yy')} – {format(parseISO(periodEnd(`${y + 1}-04`, monthConfig)), 'd MMM yy')}
+                {y} ({format(parseISO(periodStart(`${y}-01`, monthConfig)), 'd MMM yy')} – {format(parseISO(periodEnd(`${y}-12`, monthConfig)), 'd MMM yy')})
               </option>
             ))}
           </Select>
@@ -190,6 +222,21 @@ export function Budget() {
 
       {(plans.data ?? []).length === 0 && <Card className="text-sm text-slate-600">No budget plan for this year yet. Import the workbook (README) or add plan lines.</Card>}
       <ErrorNote error={setOverride.error ?? delOverride.error ?? setAssumption.error} />
+      {(plans.data?.[0]?.budget_year ?? year) !== year && (
+        <p className="text-sm text-slate-600">
+          No budget was set for {year}, so the {plans.data![0]!.budget_year} budget is carried forward.
+        </p>
+      )}
+      {done.length > dataMonths.length && (
+        <p className="text-sm text-amber-900">
+          {done
+            .filter((m) => !dataMonths.includes(m))
+            .map((m) => monthLabel(m))
+            .join(', ')}{' '}
+          {done.length - dataMonths.length === 1 ? 'has' : 'have'} no actuals recorded, so the actual and outlook totals are missing {done.length - dataMonths.length === 1 ? 'it' : 'them'}. Click a cell to type a
+          figure, or upload the statements.
+        </p>
+      )}
 
       <MonthSettings
         config={monthConfig}
@@ -214,7 +261,7 @@ export function Budget() {
           <thead>
             <tr className="text-left text-slate-600">
               <th className="py-1"></th>
-              {columns.map(([title]) => (
+              {shownColumns.map(([title]) => (
                 <th key={title} className="py-1 text-right">
                   {title}
                 </th>
@@ -230,7 +277,7 @@ export function Budget() {
             ].map(([label, cell]) => (
               <tr key={label as string} className="border-t border-slate-100">
                 <td className="py-1">{label as string}</td>
-                {columns.map(([title, k]) => (
+                {shownColumns.map(([title, k]) => (
                   <td key={title} className="py-1 text-right">
                     {(cell as (key: typeof k) => React.ReactNode)(k)}
                   </td>
@@ -241,45 +288,47 @@ export function Budget() {
         </table>
         <p className="mt-2 text-xs text-slate-500">
           Complete months: {done.length === 0 ? 'none yet' : `${shortDay(periodStart(done[0]!, monthConfig))} to ${shortDay(periodEnd(done[done.length - 1]!, monthConfig))}`}. A month becomes an actual only
-          after its last day. The outlook is complete months, this month&apos;s forecast and the months to come.
+          after its last day.{showForecast ? ' The outlook is complete months, this month’s forecast and the months to come.' : ' Forecasts are hidden.'}
         </p>
       </Card>
 
-      <Card>
-        <h2 className="mb-2 font-semibold">Forecast assumptions</h2>
-        <div className="flex flex-wrap items-end gap-4 text-sm">
-          <Field label="Months to come are based on">
-            <Select aria-label="Forecast basis" className="w-64" value={settings.basis} onChange={(e) => saveSettings({ ...settings, basis: e.target.value as ForecastBasis })}>
-              <option value="budget">The budget (a twelfth each month)</option>
-              <option value="last3">Average of the last 3 months of actuals</option>
-              <option value="last">The last month of actuals</option>
-            </Select>
-          </Field>
-          <label className="flex flex-col gap-1">
-            <span className="font-medium text-slate-700">Income change</span>
-            <EditableNumber label="Forecast income change" percent className="w-20" value={settings.incomePct} onSave={(v) => v > -1 && saveSettings({ ...settings, incomePct: v })} />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="font-medium text-slate-700">Spending change</span>
-            <EditableNumber label="Forecast spending change" percent className="w-20" value={settings.expensePct} onSave={(v) => v > -1 && saveSettings({ ...settings, expensePct: v })} />
-          </label>
-          {Object.keys(typedForecasts).length > 0 && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setAssumption.mutate({ key: 'budget_forecast_overrides', value_type: 'text', value_text: '{}', notes: 'Forecasts typed on the Budget page' })}
-            >
-              Clear all typed forecasts
-            </Button>
-          )}
-        </div>
-        <p className="mt-2 text-xs text-slate-500">Bonuses are forecast in the month they are paid. A forecast you type into a cell below wins over these.</p>
-      </Card>
+      {showForecast && (
+        <Card>
+          <h2 className="mb-2 font-semibold">Forecast assumptions</h2>
+          <div className="flex flex-wrap items-end gap-4 text-sm">
+            <Field label="Months to come are based on">
+              <Select aria-label="Forecast basis" className="w-64" value={settings.basis} onChange={(e) => saveSettings({ ...settings, basis: e.target.value as ForecastBasis })}>
+                <option value="budget">The budget (a twelfth each month)</option>
+                <option value="last3">Average of the last 3 months of actuals</option>
+                <option value="last">The last month of actuals</option>
+              </Select>
+            </Field>
+            <label className="flex flex-col gap-1">
+              <span className="font-medium text-slate-700">Income change</span>
+              <EditableNumber label="Forecast income change" percent className="w-20" value={settings.incomePct} onSave={(v) => v > -1 && saveSettings({ ...settings, incomePct: v })} />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="font-medium text-slate-700">Spending change</span>
+              <EditableNumber label="Forecast spending change" percent className="w-20" value={settings.expensePct} onSave={(v) => v > -1 && saveSettings({ ...settings, expensePct: v })} />
+            </label>
+            {Object.keys(typedForecasts).length > 0 && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setAssumption.mutate({ key: 'budget_forecast_overrides', value_type: 'text', value_text: '{}', notes: 'Forecasts typed on the Budget page' })}
+              >
+                Clear all typed forecasts
+              </Button>
+            )}
+          </div>
+          <p className="mt-2 text-xs text-slate-500">Bonuses are forecast in the month they are paid. A forecast you type into a cell below wins over these.</p>
+        </Card>
+      )}
 
       <p className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
         <span className="rounded border border-slate-200 px-2 py-0.5">Actual: from transactions</span>
-        <span className="rounded border border-slate-200 bg-sky-50 px-2 py-0.5 italic">Forecast</span>
-        <span className="rounded border border-slate-200 bg-amber-50 px-2 py-0.5">In progress: so far, of the month&apos;s forecast</span>
+        {showForecast && <span className="rounded border border-slate-200 bg-sky-50 px-2 py-0.5 italic">Forecast</span>}
+        <span className="rounded border border-slate-200 bg-amber-50 px-2 py-0.5">{showForecast ? 'In progress: so far, of the month’s forecast' : 'In progress: so far'}</span>
         <span className="rounded bg-amber-100 px-2 py-0.5">Typed by hand</span>
         <span>
           Click any figure to change it. Transfers and uncategorised transactions do not count; <a className="underline" href="/transactions">categorise them</a>.
@@ -291,12 +340,12 @@ export function Budget() {
           <h2 className="mb-1 text-sm font-semibold">
             {s.title} <span className="font-normal text-slate-500">(£, whole pounds)</span>
           </h2>
-          <table className="w-full min-w-[56rem] text-[11px] leading-tight">
+          <table className={`w-full text-[11px] leading-tight ${showForecast ? 'min-w-[56rem]' : 'min-w-[40rem]'}`}>
             <thead>
               <tr className="text-left align-bottom text-slate-600">
                 <th className="py-1 pr-1">Category</th>
                 <th className="py-1 pr-1 text-right">Budget / month</th>
-                {months.map((m) => (
+                {shownMonths.map((m) => (
                   <th key={m} title={`${shortDay(periodStart(m, monthConfig))} to ${shortDay(periodEnd(m, monthConfig))}`} className={`px-0.5 py-1 text-right ${monthShade(m)}`}>
                     {monthLabel(m)} {m.slice(2, 4)}
                     <span className="block whitespace-nowrap text-[9px] font-normal">{shortDay(periodStart(m, monthConfig))} –</span>
@@ -308,7 +357,7 @@ export function Budget() {
                 <th className="py-1 pl-1 text-right" title="Complete months' actuals minus their budget: in brackets means below budget">
                   vs budget
                 </th>
-                <th className="py-1 pl-1 text-right">Year outlook</th>
+                {showForecast && <th className="py-1 pl-2 text-right">Year outlook</th>}
                 <th className="py-1 pl-1 text-right">Year budget</th>
               </tr>
             </thead>
@@ -317,7 +366,7 @@ export function Budget() {
                 <tr key={c.id} className="border-t border-slate-100">
                   <td className="py-1 pr-1">{c.name}</td>
                   <td className="py-1 pr-1 text-right">{isBonus(c.name) ? '—' : <Whole value={planAnnual.div(12)} />}</td>
-                  {months.map((m) => {
+                  {shownMonths.map((m) => {
                     const key = `${c.id}|${m}`
                     const cell = cells.get(m) as OutlookCell
                     const finished = done.includes(m)
@@ -331,6 +380,7 @@ export function Budget() {
                           empty={finished && !perMonth.has(m)}
                           manual={finished ? id !== undefined : cell.source === 'override'}
                           soFar={soFar}
+                          hideForecast={!showForecast}
                           onSave={(v) => (finished ? setOverride.mutate({ month: `${m}-01`, category_id: c.id, amount: v }) : saveForecast(key, v))}
                           onReset={() => (finished ? id && delOverride.mutate(id) : saveForecast(key, null))}
                         />
@@ -341,9 +391,11 @@ export function Budget() {
                     <Whole value={ytdActual} />
                   </td>
                   <td className="py-1 pl-1 text-right">{ytdBudget ? <Whole value={ytdActual.minus(ytdBudget)} /> : '—'}</td>
-                  <td className="py-1 pl-1 text-right font-medium">
-                    <Whole value={outlook} />
-                  </td>
+                  {showForecast && (
+                    <td className="py-1 pl-1 text-right font-medium">
+                      <Whole value={outlook} />
+                    </td>
+                  )}
                   <td className="py-1 pl-1 text-right">
                     <Whole value={planAnnual} />
                   </td>
@@ -354,9 +406,9 @@ export function Budget() {
                 <td className="py-1 pr-1 text-right">
                   <Whole value={sum(s.rows.filter((r) => !isBonus(r.c.name)).map((r) => r.planAnnual.div(12)))} />
                 </td>
-                {months.map((m) => (
+                {shownMonths.map((m) => (
                   <td key={m} className={`px-0.5 py-1 text-right ${monthShade(m)}`}>
-                    <Whole value={sum(s.rows.map((r) => r.cells.get(m)?.value))} />
+                    <Whole value={sum(s.rows.map((r) => (!showForecast && m === current ? r.soFar : r.cells.get(m)?.value)))} />
                   </td>
                 ))}
                 <td className="py-1 pl-1 text-right">
@@ -365,9 +417,11 @@ export function Budget() {
                 <td className="py-1 pl-1 text-right">
                   <Whole value={sum(s.rows.map((r) => (r.ytdBudget ? r.ytdActual.minus(r.ytdBudget) : 0)))} />
                 </td>
-                <td className="py-1 pl-1 text-right">
-                  <Whole value={sum(s.rows.map((r) => r.outlook))} />
-                </td>
+                {showForecast && (
+                  <td className="py-1 pl-1 text-right">
+                    <Whole value={sum(s.rows.map((r) => r.outlook))} />
+                  </td>
+                )}
                 <td className="py-1 pl-1 text-right">
                   <Whole value={sum(s.rows.map((r) => r.planAnnual))} />
                 </td>

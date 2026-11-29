@@ -51,7 +51,7 @@ create table public.categories (
   unique (household_id, name)
 );
 
--- Budget year = May to April; budget_year is the calendar year it starts in (2026 = May 2026 to Apr 2027).
+-- Budget year = the calendar year, January to December.
 create table public.budget_plans (
   id           uuid primary key default gen_random_uuid(),
   household_id uuid not null default public.current_household_id() references public.households (id) on delete cascade,

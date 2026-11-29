@@ -1,20 +1,13 @@
 import Decimal from 'decimal.js'
 import { money, type MoneyInput } from '@/lib/money'
 
-/** The 12 months of a budget year, May to April, as YYYY-MM. Budget year 2026 = 2026-05 ... 2027-04. */
+/** The 12 months of a budget year, January to December, as YYYY-MM. */
 export function budgetMonths(budgetYear: number): string[] {
-  return Array.from({ length: 12 }, (_, i) => {
-    const m = ((4 + i) % 12) + 1
-    const y = budgetYear + (4 + i >= 12 ? 1 : 0)
-    return `${y}-${String(m).padStart(2, '0')}`
-  })
+  return Array.from({ length: 12 }, (_, i) => `${budgetYear}-${String(i + 1).padStart(2, '0')}`)
 }
 
-/** The budget year (May to April) that contains a YYYY-MM-DD date. */
-export function budgetYearOf(date: string): number {
-  const y = Number(date.slice(0, 4))
-  return Number(date.slice(5, 7)) >= 5 ? y : y - 1
-}
+/** The budget year (the calendar year) that contains a YYYY-MM-DD date. */
+export const budgetYearOf = (date: string): number => Number(date.slice(0, 4))
 
 /** Months that have finished before `today`'s month, within the budget year (D2: YTD runs to the last completed month). */
 export function completedMonths(budgetYear: number, today: string): string[] {

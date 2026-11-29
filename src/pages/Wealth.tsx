@@ -22,7 +22,7 @@ import {
   useSnapshots,
 } from '@/lib/data'
 import {
-  budgetMonths,
+  addMonthsToYm,
   budgetYearOf,
   currentAssumptions,
   loanPlan,
@@ -170,7 +170,8 @@ export function Wealth() {
   if (error) return <ErrorNote error={error} />
 
   const year = budgetYearOf(today())
-  const monthSet = new Set(budgetMonths(year).map((m) => `${m}-01`))
+  // Planned investments are a year's worth from May, as the workbook laid them out; a calendar year would count only part of them.
+  const monthSet = new Set(Array.from({ length: 12 }, (_, i) => `${addMonthsToYm(`${year}-05`, i)}-01`))
   let view: ReturnType<typeof computeWealth> | null = null
   let failure: unknown = null
   try {

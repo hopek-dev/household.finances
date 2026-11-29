@@ -7,7 +7,7 @@ See [workbook-logic.md §6](workbook-logic.md) for the findings.
 | # | Decision |
 |---|---|
 | D1 | One tax function (salary and bonus sacrifice applied), parametrised by tax year, used for both people and in projections. |
-| D2 | Budget year is May to April; actuals come only from transactions or overrides; YTD runs to the last completed month. |
+| D2 | Budget year is January to December (changed from May to April on 2026-11-29 at the user's request); actuals come only from transactions or overrides; YTD runs to the last completed month. |
 | D3 | One uniform wealth-model formula (the years 1-14 logic). A test records the diff against the workbook for years 15-30. |
 | D4 | Asset sales are deducted at sale-month value; the workbook behaviour is kept behind a flag for tests. |
 | D5 | One FX table; GBPUSD curve spot defaults to the live rate. |
@@ -69,7 +69,7 @@ Wedding is excluded: no wedding tables, screens or import. The budget category "
 - Not stated in the docs, so designed around rather than assumed: account type (classified by calling `/accounts` once per documented `account_type` filter), transaction ordering and cursors (time windows, any full page is split), pot-transfer representation (rules mark them as transfers), rate limits (gentle pacing, 429 stops the run and retries next time), what a call returns before the app approves (any 401/403 gives an actionable message), units of pot balances (not used: pots are the difference between `total_balance` and `balance`).
 - Balance = `total_balance` (account plus pots). Transactions: declined payments are skipped; pending ones are stored and updated when they settle (a one-week overlap is re-read each run); the date is the London calendar date.
 - Rules: first match by priority wins; suggestions (from recategorising by hand) apply only once approved; a rule can mark transfers. Existing categories are never overwritten by a sync.
-- Budget (D2): May to April; plan = annual / 12; actual = categorised transactions, or a manual override for a month; transfers and uncategorised never count; year to date ends at the last completed month. Bonus lines have no monthly plan. The workbook import brings the plan (income 105,098.04, expenses 75,464.90, matching Budget!B13/B55) and 108 typed actuals for completed months as overrides; typed zeros and carry-forward forecasts are skipped.
+- Budget (D2): January to December; plan = annual / 12; actual = categorised transactions, or a manual override for a month; transfers and uncategorised never count; year to date ends at the last completed month. Bonus lines have no monthly plan. The workbook import brings the plan (income 105,098.04, expenses 75,464.90, matching Budget!B13/B55) and 108 typed actuals for completed months as overrides; typed zeros and carry-forward forecasts are skipped.
 - Workbook import creates placeholder cash accounts that a live Monzo sync duplicates; the Accounts page warns until they are archived. Reconciliation only compares the workbook's own accounts.
 - Tested against a local mock (OAuth, one-shot refresh, newest-first transactions, 240 transactions in one day to force window splitting) plus a browser end-to-end run. Not run against the real Monzo API.
 - Known limits: no time budget on a very large first import (a multi-year history inside the function's time limit is untested); a failed account keeps the connection cursor back so the next run retries from the old point.

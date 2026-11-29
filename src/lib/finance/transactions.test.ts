@@ -50,21 +50,13 @@ describe('rules', () => {
 })
 
 describe('budget year', () => {
-  it('runs May to April', () => {
+  it('runs January to December', () => {
     const m = budgetMonths(2026)
-    expect(m[0]).toBe('2026-05')
-    expect(m[7]).toBe('2026-12')
-    expect(m[8]).toBe('2027-01')
-    expect(m[11]).toBe('2027-04')
-  })
-  it('finds the budget year of a date', () => {
-    expect(budgetYearOf('2026-05-01')).toBe(2026)
-    expect(budgetYearOf('2027-04-30')).toBe(2026)
-    expect(budgetYearOf('2026-04-30')).toBe(2025)
-  })
-  it('counts only completed months (D2)', () => {
-    expect(completedMonths(2026, '2026-05-15')).toEqual([])
-    expect(completedMonths(2026, '2026-07-01')).toEqual(['2026-05', '2026-06'])
+    expect([m[0], m[11], m.length]).toEqual(['2026-01', '2026-12', 12])
+    expect(budgetYearOf('2026-01-01')).toBe(2026)
+    expect(budgetYearOf('2026-12-31')).toBe(2026)
+    expect(completedMonths(2026, '2026-01-15')).toEqual([])
+    expect(completedMonths(2026, '2026-03-01')).toEqual(['2026-01', '2026-02'])
     expect(completedMonths(2026, '2028-01-01')).toHaveLength(12)
   })
 })

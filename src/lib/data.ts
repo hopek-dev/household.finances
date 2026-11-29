@@ -224,11 +224,14 @@ export const useBudgetTransactions = (from: string, to: string) =>
     },
   })
 
-export const useBudgetPlans = (year: number) =>
-  useQuery({
-    queryKey: ['budget-plans', year],
-    queryFn: async () => unwrap(await supabase.from('budget_plans').select('category_id, plan_annual').eq('budget_year', year)),
-  })
+/** The plan for a year; a year without one of its own carries the latest earlier plan forward (`budget_year` says which). */
+async function budgetPlanFor(year: number) {
+  const rows = unwrap(await supabase.from('budget_plans').select('category_id, plan_annual, budget_year').lte('budget_year', year))
+  const latest = rows.reduce((a, r) => Math.max(a, r.budget_year), 0)
+  return rows.filter((r) => r.budget_year === latest)
+}
+
+export const useBudgetPlans = (year: number) => useQuery({ queryKey: ['budget-plans', year], queryFn: () => budgetPlanFor(year) })
 
 export const useOverrides = (from: string, to: string) =>
   useQuery({
@@ -490,12 +493,9 @@ export const useBudgetPlanLines = (year: number) =>
   useQuery({
     queryKey: ['budget-plan-lines', year],
     queryFn: async () => {
-      const [plans, cats] = await Promise.all([
-        supabase.from('budget_plans').select('category_id, plan_annual').eq('budget_year', year),
-        supabase.from('categories').select('id, kind'),
-      ])
+      const [plans, cats] = await Promise.all([budgetPlanFor(year), supabase.from('categories').select('id, kind')])
       const kind = new Map(unwrap(cats).map((c) => [c.id, c.kind]))
-      return unwrap(plans).map((p) => ({ kind: (kind.get(p.category_id) ?? 'expense') as 'income' | 'expense', plan_annual: p.plan_annual }))
+      return plans.map((p) => ({ kind: (kind.get(p.category_id) ?? 'expense') as 'income' | 'expense', plan_annual: p.plan_annual }))
     },
   })
 

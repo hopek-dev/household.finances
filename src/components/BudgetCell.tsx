@@ -14,6 +14,7 @@ export function BudgetCell({
   empty,
   manual,
   soFar,
+  hideForecast = false,
   onSave,
   onReset,
 }: {
@@ -24,6 +25,8 @@ export function BudgetCell({
   manual: boolean
   /** For the month in progress: what has happened so far (an incomplete actual). */
   soFar?: Decimal | undefined
+  /** With forecasts hidden, the month in progress shows only what has happened. */
+  hideForecast?: boolean
   onSave: (v: number) => void
   onReset: () => void
 }) {
@@ -46,9 +49,11 @@ export function BudgetCell({
             <span className="block not-italic font-medium text-slate-900">
               <Whole value={soFar} />
             </span>
-            <span className="block text-[10px]">
-              of <Whole value={cell.value} />
-            </span>
+            {!hideForecast && (
+              <span className="block text-[10px]">
+                of <Whole value={cell.value} />
+              </span>
+            )}
           </>
         ) : (
           <Whole value={cell.value} />
