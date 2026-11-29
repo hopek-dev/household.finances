@@ -46,9 +46,10 @@ export function valuePlannedSales<S extends { account_id: string | null; proceed
 export const API_SOURCES: Record<string, { name: string; page: string }> = {
   trading212: { name: 'Trading 212', page: '/investments' },
   monzo: { name: 'Monzo', page: '/transactions' },
+  lunchflow: { name: 'Lunch Flow', page: '/transactions?tab=cards' },
 }
 
-/** A Trading 212 or Monzo account is worth only what its connector reported: typed or imported balances are ignored. */
+/** A Trading 212, Monzo or Lunch Flow account is worth only what its connector reported: typed or imported balances are ignored. */
 export function apiOnlyBalances<S extends SnapshotRow & { source?: string | null }>(snapshots: S[], accounts: { id: string; source: string }[]): S[] {
   const synced = new Map(accounts.filter((a) => a.source in API_SOURCES).map((a) => [a.id, a.source]))
   return snapshots.filter((s) => !synced.has(s.account_id) || s.source === synced.get(s.account_id))

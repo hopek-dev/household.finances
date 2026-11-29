@@ -14,8 +14,10 @@ import {
   useSaveMapping,
   useStatementImports,
   useStatementSources,
+  syncedCardRows,
 } from '@/lib/data'
 import { categorise, type RuleRow } from '@/lib/finance'
+import { alreadyStored, isCardPayment, type MatchRow } from '../../supabase/functions/_shared/cardMatch'
 import {
   applyMapping,
   detectHeaderRow,
@@ -108,6 +110,13 @@ function AddSource({ sources }: { sources: Source[] }) {
   )
 }
 
+/** The statement lines not yet stored: neither uploaded before, nor already brought in by the card sync. */
+function notStored<T extends MatchRow & { external_id: string }>(txns: T[], ids: Set<string>, synced: MatchRow[]): T[] {
+  const unknown = txns.filter((t) => !ids.has(t.external_id))
+  const covered = alreadyStored(unknown, synced)
+  return unknown.filter((_, i) => !covered.has(i))
+}
+
 /** A copy of the object without one key. */
 const omit = <T extends object, K extends keyof T>(o: T, k: K): Omit<T, K> => Object.fromEntries(Object.entries(o).filter(([key]) => key !== k)) as Omit<T, K>
 
@@ -193,7 +202,7 @@ function FileCard({
   const [closing, setClosing] = useState('')
   const [hash, setHash] = useState('')
   const [done, setDone] = useState<string | null>(null)
-  const [loaded, setLoaded] = useState<{ key: string; ids: Set<string> } | null>(null)
+  const [loaded, setLoaded] = useState<{ key: string; ids: Set<string>; synced: MatchRow[] } | null>(null)
   const imports = useStatementImports()
 
   const source = sources.find((s) => s.id === sourceId)
@@ -212,14 +221,16 @@ function FileCard({
   useEffect(() => {
     if (!source || !summary?.from || !summary.to || !existingKey) return
     let live = true
-    void existingStatementIds(source.account_id, summary.from, summary.to).then((ids) => live && setLoaded({ key: existingKey, ids }))
+    void Promise.all([existingStatementIds(source.account_id, summary.from, summary.to), syncedCardRows(source.account_id, summary.from, summary.to)]).then(
+      ([ids, synced]) => live && setLoaded({ key: existingKey, ids, synced }),
+    )
     return () => {
       live = false
     }
   }, [existingKey, source, summary?.from, summary?.to])
-  const existing = loaded && loaded.key === existingKey ? loaded.ids : null
+  const existing = loaded && loaded.key === existingKey ? loaded : null
 
-  const newCount = existing ? txns.filter((t) => !existing.has(t.external_id)).length : null
+  const newCount = existing ? notStored(txns, existing.ids, existing.synced).length : null
   const canImport = Boolean(source && account && mapped && mapped.rows.length > 0 && mapped.errors.length === 0 && !importer.isPending && done === null)
   const rate = account ? rates[account.currency.trim()]?.rate.toNumber() : undefined
   const closingNumber = closing.trim() === '' ? null : Number(closing)
@@ -228,12 +239,11 @@ function FileCard({
   const run = async (): Promise<string> => {
     if (!source || !account || !mapped || !summary || !closingValid) throw new Error('Not ready')
     // Re-check what is stored right now: an earlier file in the same batch may have added overlapping rows.
-    const fresh = await existingStatementIds(source.account_id, summary.from!, summary.to!)
-    const rows = txns
-      .filter((t) => !fresh.has(t.external_id))
+    const [ids, synced] = await Promise.all([existingStatementIds(source.account_id, summary.from!, summary.to!), syncedCardRows(source.account_id, summary.from!, summary.to!)])
+    const rows = notStored(txns, ids, synced)
       .map((t) => {
         const c = categorise({ description: t.description, merchant: null, monzo_category: null }, rules)
-        return { external_id: t.external_id, date: t.date, amount: t.amount, currency: t.currency, description: t.description, category_id: c.category_id, is_transfer: c.is_transfer }
+        return { external_id: t.external_id, date: t.date, amount: t.amount, currency: t.currency, description: t.description, category_id: c.category_id, is_transfer: c.is_transfer || (c.rule_id === null && source.kind === 'credit_card' && isCardPayment(t)) }
       })
     await importer.mutateAsync({
       sourceId: source.id,

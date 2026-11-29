@@ -1,3 +1,4 @@
+import { CardFeeds } from '@/components/CardFeeds'
 import { PERIODS, periodRange, type Period } from '@/lib/date-range'
 import { currentAssumptions, parseMonthConfig } from '@/lib/finance'
 import { PageHeader, PageTabs, usePageTab } from '@/components/page'
@@ -157,6 +158,7 @@ const TABS = [
   { key: 'list', label: 'Transactions' },
   { key: 'rules', label: 'Categorisation rules' },
   { key: 'bank', label: 'Monzo' },
+  { key: 'cards', label: 'Cards' },
 ] as const
 
 export function Transactions() {
@@ -201,6 +203,7 @@ export function Transactions() {
         title="Transactions"
         description="Every bank and card line, the rules that categorise them, and the bank connection."
         actions={
+          tab !== 'cards' && (
           <>
             {(profiles.data ?? []).length === 0 ? (
               <Button variant="outline" onClick={() => connect.mutate(undefined)} disabled={connect.isPending}>
@@ -217,6 +220,7 @@ export function Transactions() {
               {sync.isPending ? 'Syncing…' : 'Sync Monzo now'}
             </Button>
           </>
+          )
         }
       />
 
@@ -460,6 +464,7 @@ export function Transactions() {
           {monzo.length === 0 && <Card className="text-sm text-slate-500">No Monzo connection yet. Use Connect Monzo above.</Card>}
           </>
         )}
+        {tab === 'cards' && <CardFeeds />}
       </PageTabs>
     </div>
   )

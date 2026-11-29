@@ -175,6 +175,30 @@ npm run connect
 
 **Several accounts:** add one `T212_<NAME>_API_KEY` / `_API_SECRET` pair per Trading 212 account (`HOPE_ISA`, `HOPE_INVEST`, `VANESSA_ISA`...) and one `MONZO_<NAME>_CLIENT_ID` / `_CLIENT_SECRET` per Monzo login (`HOPE`, `VANESSA`, `HOPE_BUSINESS`...); each Monzo login gets its own Connect button. It reads everything from `.env.local` / `.env` without prompting, sends the function secrets, deploys the three functions, stores the Trading 212 keys in Vault, schedules the six-hourly syncs and runs a first sync. Anything not filled in is skipped. Re-run it after changing a value. For Monzo, register the redirect URL it prints on your confidential client, then press **Connect Monzo** on the Transactions page and approve in the Monzo app.
 
+### Amex and other cards (Lunch Flow)
+
+Cards without a usable API of their own sync through [Lunch Flow](https://www.lunchflow.app), a paid service that reads
+them by open banking. It handles your card data, so read its terms first.
+
+1. In Lunch Flow, connect the card provider, add a **REST API** destination and switch on only these cards under
+   **Account Access**.
+2. Put its key in `.env.local` as `LUNCHFLOW_API_KEY` (never with a `VITE_` prefix).
+3. Run `supabase/migrations/20260101000014_card_feeds.sql` in the Supabase SQL editor, then `npm run connect`.
+4. In the app: **Transactions > Cards > Sync cards now**, then give each card an account and an owner and press **Save**.
+
+After that the cards sync every six hours (Lunch Flow itself refreshes daily).
+
+- Only posted transactions are imported; pending ones arrive once they post.
+- Categorisation rules apply as for Monzo. "Payment received - thank you" on a card is marked as a transfer.
+- A linked account's balance (the amount owed) comes only from Lunch Flow.
+- History reaches back about three months. For earlier months, upload CSVs on **Statements** against the same account
+  and check that spending previews as negative. Lines the sync already holds are skipped (same amount, and the same date
+  or a date within three days with matching wording), and the sync likewise skips lines already uploaded.
+- UK bank access expires every 90 days: renew it in Lunch Flow. The API gives no expiry date, so the app cannot warn
+  beforehand; it shows a warning when Lunch Flow stops reporting a card as active or a sync fails.
+- The app only ever sends GET requests to Lunch Flow. The key is one login's key, so the sync refuses to run if the
+  project holds more than one household.
+
 ### Deploying the web app to Vercel
 
 Set **only** `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in Vercel's environment variables (framework Vite; `vercel.json` handles page refreshes). The other secrets belong to Supabase, not Vercel. Then add the Vercel address to Supabase > Authentication > URL configuration, set `APP_URL` to it in `.env.local` and run `npm run connect` again.

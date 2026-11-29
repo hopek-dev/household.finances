@@ -1,4 +1,5 @@
 import { withFriendlyNames } from '../../supabase/functions/_shared/monzoProfiles'
+import type { MatchRow } from '../../supabase/functions/_shared/cardMatch'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import { supabase } from '@/lib/supabase/client'
@@ -875,3 +876,91 @@ export const useDeleteAccount = () =>
     if (deleted.length === 0) throw new Error('The account was not deleted.')
     return deleted
   })
+
+// ------------------------------------------------------------------ cards through Lunch Flow
+export const useCardFeeds = () =>
+  useQuery({ queryKey: ['card-feeds'], queryFn: async () => unwrap(await supabase.from('card_feeds').select('*').order('name')) })
+
+export interface CardSyncResult {
+  status: 'ok' | 'partial' | 'error'
+  cards: { name: string; linked: boolean; added: number; matched: number; message?: string }[]
+  message?: string
+}
+
+const CARD_QUERIES = ['card-feeds', 'connections', 'accounts', 'snapshots', 'transactions', 'budget-transactions', 'statement-sources']
+
+async function syncCards(): Promise<CardSyncResult> {
+  const { data, error } = await supabase.functions.invoke<CardSyncResult>('lunchflow-sync', { body: {} })
+  if (error || !data) throw new Error(error?.message ?? 'The card sync did not answer')
+  return data
+}
+
+export const useSyncCards = () => {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: syncCards,
+    onSettled: () => Promise.all(CARD_QUERIES.map((k) => qc.invalidateQueries({ queryKey: [k] }))),
+  })
+}
+
+export interface CardLink {
+  feedId: string
+  /** An existing account, 'new' to create one, or null to stop syncing the card. */
+  target: string | 'new' | null
+  name: string
+  currency: string
+  owner: 'Hope' | 'Vanessa' | 'Joint'
+}
+
+/**
+ * Chooses the account a card feeds, then syncs. The account is also set up for statement uploads, so that history
+ * from before the connection can be added by CSV.
+ */
+export const useLinkCard = () => {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: CardLink): Promise<CardSyncResult> => {
+      let accountId = v.target
+      if (accountId === 'new') {
+        const created = unwrap(
+          await supabase.from('accounts').insert({ name: v.name, owner: v.owner, type: 'liability', currency: v.currency, provider: 'American Express', source: 'manual' }).select('id'),
+        )
+        accountId = created[0]!.id
+      } else if (accountId) {
+        unwrap(await supabase.from('accounts').update({ owner: v.owner }).eq('id', accountId).select('id'))
+      }
+      if (accountId) {
+        const existing = unwrap(await supabase.from('statement_sources').select('id').eq('account_id', accountId))
+        if (existing.length === 0) unwrap(await supabase.from('statement_sources').insert({ account_id: accountId, name: v.name, kind: 'credit_card' }).select('id'))
+        // An account takes one card: any other card feeding it lets go first.
+        unwrap(await supabase.from('card_feeds').update({ account_id: null }).eq('account_id', accountId).neq('id', v.feedId).select('id'))
+      }
+      unwrap(await supabase.from('card_feeds').update({ account_id: accountId }).eq('id', v.feedId).select('id'))
+      return syncCards()
+    },
+    onSettled: () => Promise.all(CARD_QUERIES.map((k) => qc.invalidateQueries({ queryKey: [k] }))),
+  })
+}
+
+/** Transactions already synced to a card account around a statement's dates, so an overlapping CSV adds nothing twice. */
+export async function syncedCardRows(accountId: string, from: string, to: string): Promise<MatchRow[]> {
+  const shift = (date: string, days: number) => new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10)
+  const rows: MatchRow[] = []
+  for (let offset = 0; ; offset += 1000) {
+    const page = unwrap(
+      await supabase
+        .from('transactions')
+        .select('date, amount, description, merchant_name')
+        .eq('account_id', accountId)
+        .eq('source', 'lunchflow')
+        .gte('date', shift(from, -3))
+        .lte('date', shift(to, 3))
+        .order('id')
+        .range(offset, offset + 999),
+    )
+    for (const r of page) rows.push({ ...r, amount: Number(r.amount) })
+    if (page.length < 1000) break
+  }
+  return rows
+}
+
