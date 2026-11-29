@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { EditableNumber } from '@/components/ui/editable'
@@ -28,27 +28,47 @@ const NAMES: Record<Key, string> = {
 }
 
 const pounds = (v: number) => formatMoney(v, 'GBP').replace(/\.00$/, '')
+const percent = (v: number) => `${Math.round(v * 10_000) / 100}%`
 
-// Band, income range and rate line up down the card; on a phone the band name takes its own line.
-const COLUMNS = 'grid grid-cols-[minmax(0,1fr)_6.5rem] items-center gap-x-4 gap-y-2 sm:grid-cols-[10rem_minmax(0,1fr)_7rem]'
-
-function BandRow({ name, range, rate }: { name: string; range: ReactNode; rate: ReactNode }) {
-  return (
-    <div className={`${COLUMNS} border-t border-slate-100 py-3`}>
-      <p className="col-span-2 font-medium sm:col-span-1">{name}</p>
-      <div className="flex flex-wrap items-center gap-2">{range}</div>
-      <div>{rate}</div>
-    </div>
-  )
+interface Band {
+  name: string
+  from: number
+  /** The top of the band: read-only text, or the editable figure. Null when there is no limit. */
+  to: ReactNode | null
+  rate: ReactNode
 }
 
-function Headings({ title, middle }: { title: string; middle: string }) {
+const cell = 'py-2 text-right tabular-nums'
+
+/** Both tables share their column widths, so every figure lines up down the card. */
+function BandTable({ title, bands }: { title: string; bands: Band[] }) {
   return (
-    <div className={`${COLUMNS} mt-6 pb-2 text-xs font-semibold uppercase tracking-wide text-slate-500`}>
-      <h3 className="col-span-2 text-sm text-slate-900 sm:col-span-1">{title}</h3>
-      <span className="hidden sm:block">{middle}</span>
-      <span className="hidden sm:block">Rate</span>
-    </div>
+    <table className="w-full table-fixed text-sm" aria-label={`${title} bands`}>
+      <colgroup>
+        <col />
+        <col className="w-[22%]" />
+        <col className="w-[28%]" />
+        <col className="w-[18%]" />
+      </colgroup>
+      <thead>
+        <tr className="border-b border-slate-200 text-xs text-slate-500">
+          <th className="py-2 text-left text-sm font-semibold text-slate-900">{title}</th>
+          <th className="py-2 text-right font-medium">From</th>
+          <th className="py-2 text-right font-medium">Up to</th>
+          <th className="py-2 text-right font-medium">Rate</th>
+        </tr>
+      </thead>
+      <tbody>
+        {bands.map((b) => (
+          <tr key={b.name} className="border-b border-slate-100 last:border-b-0">
+            <td className="py-2 pr-2">{b.name}</td>
+            <td className={`${cell} text-slate-600`}>{pounds(b.from)}</td>
+            <td className={cell}>{b.to ?? <span className="text-slate-400">No limit</span>}</td>
+            <td className={`${cell} font-semibold`}>{b.rate}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   )
 }
 
@@ -70,6 +90,7 @@ export function TaxYears({
   people: ({ person: string } & TaxYearPay)[]
 }) {
   const save = useSaveTaxYear()
+  const [editing, setEditing] = useState(false)
   const sorted = [...rows].sort((a, b) => a.start_year - b.start_year)
   const latest = sorted[sorted.length - 1]!
   // The missing current year first; otherwise the one after the latest.
@@ -86,20 +107,17 @@ export function TaxYears({
 
   const store = (values: Partial<TaxYearRow>) => save.mutate({ ...selected, ...values })
   const input = (label: string, value: number, onSave: (v: number) => void, rate = false) => (
-    <span className="inline-flex items-center gap-1.5">
-      {!rate && <span className="text-slate-400">£</span>}
-      <EditableNumber
-        label={`${taxYearLabel(selected.start_year)} ${label}`}
-        value={value}
-        percent={rate}
-        className={rate ? 'w-16 text-right' : 'w-24 text-right'}
-        onSave={(v) => v >= 0 && (!rate || v <= 1) && onSave(v)}
-      />
-    </span>
+    <EditableNumber
+      label={`${taxYearLabel(selected.start_year)} ${label}`}
+      value={value}
+      percent={rate}
+      className={rate ? 'w-12 text-right' : 'w-20 text-right'}
+      onSave={(v) => v >= 0 && (!rate || v <= 1) && onSave(v)}
+    />
   )
-  const amount = (key: Key) => input(NAMES[key], Number(selected[key]), (v) => store({ [key]: v }))
-  const rate = (key: Key) => input(NAMES[key], Number(selected[key]), (v) => store({ [key]: v }), true)
-  const words = (text: string) => <span className="text-slate-600">{text}</span>
+  // Read as text until editing; the boxes then appear in the same places.
+  const limit = (key: Key) => (editing ? input(NAMES[key], Number(selected[key]), (v) => store({ [key]: v })) : pounds(Number(selected[key])))
+  const rate = (key: Key) => (editing ? input(NAMES[key], Number(selected[key]), (v) => store({ [key]: v }), true) : percent(Number(selected[key])))
 
   const usePublished = () =>
     published &&
@@ -128,26 +146,30 @@ export function TaxYears({
   ]
 
   return (
-    <div className="flex max-w-3xl flex-col gap-4 text-sm">
+    <div className="flex max-w-2xl flex-col gap-4 text-sm">
       <Card>
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold">Government rates and thresholds</h2>
-            <p className="text-xs text-slate-500">
-              England, 6 April {selected.start_year} to 5 April {selected.start_year + 1}. The same for everyone, whatever they earn.
-            </p>
+            <p className="text-xs text-slate-500">England. The same for everyone, whatever they earn.</p>
+            {differences.length === 0 && published && <p className="mt-1 text-xs font-medium text-green-800">✓ Matches GOV.UK</p>}
           </div>
-          <Select aria-label="Tax year" className="w-32" value={selected.start_year} onChange={(e) => onSelect(Number(e.target.value))}>
-            {sorted.map((r) => (
-              <option key={r.start_year} value={r.start_year}>
-                {taxYearLabel(r.start_year)}
-              </option>
-            ))}
-          </Select>
+          <div className="flex items-center gap-2">
+            <Select aria-label="Tax year" className="w-28" value={selected.start_year} onChange={(e) => (setEditing(false), onSelect(Number(e.target.value)))}>
+              {sorted.map((r) => (
+                <option key={r.start_year} value={r.start_year}>
+                  {taxYearLabel(r.start_year)}
+                </option>
+              ))}
+            </Select>
+            <Button variant="outline" aria-pressed={editing} onClick={() => setEditing(!editing)}>
+              {editing ? 'Done' : 'Edit'}
+            </Button>
+          </div>
         </div>
         <ErrorNote error={save.error} />
-        {differences.length > 0 ? (
-          <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-amber-50 p-3 text-amber-900">
+        {differences.length > 0 && (
+          <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-amber-50 p-3 text-amber-900">
             <p>
               {differences.length} figure{differences.length === 1 ? ' differs' : 's differ'} from GOV.UK for this year.
             </p>
@@ -155,42 +177,49 @@ export function TaxYears({
               Use GOV.UK figures
             </Button>
           </div>
-        ) : (
-          published && <p className="mt-3 rounded-lg bg-green-50 p-3 text-green-900">These match GOV.UK for this year.</p>
         )}
 
-        <Headings title="Income tax" middle="Income" />
-        <BandRow name="Personal allowance" range={<>{words('Up to')} {amount('personal_allowance')}</>} rate={words('0%')} />
-        <BandRow
-          name="Basic rate"
-          range={
-            <>
-              {words(`${pounds(allowance + 1)} to`)}
-              {input(NAMES.basic_limit, basicEnd, (v) => v >= allowance && store({ basic_limit: v - allowance }))}
-            </>
-          }
-          rate={rate('basic_rate')}
-        />
-        <BandRow name="Higher rate" range={<>{words(`${pounds(basicEnd + 1)} to`)} {amount('higher_limit')}</>} rate={rate('higher_rate')} />
-        <BandRow name="Additional rate" range={words(`Over ${pounds(higherEnd)}`)} rate={rate('additional_rate')} />
-        <div className="rounded-lg bg-slate-50 p-3">
-          <div className="flex flex-wrap items-center gap-2">
-            {words('The allowance falls by £1 for every £2 of income above')} {amount('pa_taper_threshold')}
+        <div className="flex flex-col gap-6">
+          <div>
+            <BandTable
+              title="Income tax"
+              bands={[
+                { name: 'Personal allowance', from: 0, to: limit('personal_allowance'), rate: '0%' },
+                {
+                  name: 'Basic',
+                  from: allowance + 1,
+                  to: editing ? input(NAMES.basic_limit, basicEnd, (v) => v >= allowance && store({ basic_limit: v - allowance })) : pounds(basicEnd),
+                  rate: rate('basic_rate'),
+                },
+                { name: 'Higher', from: basicEnd + 1, to: limit('higher_limit'), rate: rate('higher_rate') },
+                { name: 'Additional', from: higherEnd + 1, to: null, rate: rate('additional_rate') },
+              ]}
+            />
+            <div className="mt-2 flex flex-wrap items-center gap-1 text-xs text-slate-500">
+              <span>The allowance falls by £1 for every £2 above</span>
+              {editing ? input(NAMES.pa_taper_threshold, Number(selected.pa_taper_threshold), (v) => store({ pa_taper_threshold: v })) : <span>{pounds(Number(selected.pa_taper_threshold))},</span>}
+              <span>so there is none from {pounds(noAllowanceFrom)}.</span>
+            </div>
           </div>
-          <p className="mt-1 text-xs text-slate-500">So there is none from {pounds(noAllowanceFrom)}.</p>
+          <BandTable
+            title="National Insurance"
+            bands={[
+              { name: 'Not charged', from: 0, to: limit('ni_primary_threshold'), rate: '0%' },
+              { name: 'Main', from: Number(selected.ni_primary_threshold) + 1, to: limit('ni_upper_earnings'), rate: rate('ni_main_rate') },
+              { name: 'Upper', from: Number(selected.ni_upper_earnings) + 1, to: null, rate: rate('ni_upper_rate') },
+            ]}
+          />
         </div>
 
-        <Headings title="National Insurance" middle="Pay" />
-        <BandRow name="Not charged" range={<>{words('Up to')} {amount('ni_primary_threshold')}</>} rate={words('0%')} />
-        <BandRow name="Main rate" range={<>{words(`${pounds(Number(selected.ni_primary_threshold))} to`)} {amount('ni_upper_earnings')}</>} rate={rate('ni_main_rate')} />
-        <BandRow name="Upper rate" range={words(`Over ${pounds(Number(selected.ni_upper_earnings))}`)} rate={rate('ni_upper_rate')} />
-
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-          <p className="max-w-sm text-xs text-slate-500">Press Save beside a figure to keep a change. Rates are not fetched automatically: check them when you add a year.</p>
-          <Button variant="outline" disabled={save.isPending} onClick={() => save.mutate({ ...source, start_year: toAdd }, { onSuccess: () => onSelect(toAdd) })}>
-            Add {taxYearLabel(toAdd)} (copy of {taxYearLabel(source.start_year)})
-          </Button>
-        </div>
+        {/* A missing current year can be added without opening the editor. */}
+        {(editing || !sorted.some((r) => r.start_year === current)) && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+            <p className="max-w-xs text-xs text-slate-500">Press Save beside a figure to keep a change. Rates are not fetched automatically.</p>
+            <Button variant="outline" disabled={save.isPending} onClick={() => save.mutate({ ...source, start_year: toAdd }, { onSuccess: () => onSelect(toAdd) })}>
+              Add {taxYearLabel(toAdd)} (copy of {taxYearLabel(source.start_year)})
+            </Button>
+          </div>
+        )}
       </Card>
 
       <Card>
