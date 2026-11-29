@@ -175,6 +175,18 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"card_feeds": {
+                  Row: {
+                    "account_id": string | null,"connection_id": string,"created_at": string,"currency": string | null,"external_id": string,"household_id": string,"id": string,"institution": string | null,"last_synced_at": string | null,"name": string,"status": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "account_id"?: string | null,"connection_id": string,"created_at"?: string,"currency"?: string | null,"external_id": string,"household_id": string,"id"?: string,"institution"?: string | null,"last_synced_at"?: string | null,"name": string,"status"?: string | null
+                  }
+                  Update: {
+                    "account_id"?: string | null,"connection_id"?: string,"created_at"?: string,"currency"?: string | null,"external_id"?: string,"household_id"?: string,"id"?: string,"institution"?: string | null,"last_synced_at"?: string | null,"name"?: string,"status"?: string | null
+                  }
+                  Relationships: []
                 },"category_rules": {
                   Row: {
                     "category_id": string | null,"created_at": string,"household_id": string,"id": string,"is_suggestion": boolean,"is_transfer": boolean,"match_field": string,"match_type": string,"match_value": string,"priority": number
@@ -761,7 +773,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "account_source_t": "manual"|"trading212"|"monzo"|"uas_loan","account_type_t": "cash"|"stocks_shares"|"pension"|"property"|"other_property"|"liability","category_group_t": "required"|"discretionary"|"savings"|"capital","category_kind_t": "income"|"expense","frequency_t": "monthly"|"quarterly"|"annual"|"one_off","income_type_t": "salary"|"bonus"|"other","member_name_t": "Hope"|"Vanessa","owner_t": "Hope"|"Vanessa"|"Joint"
+            "account_source_t": "manual"|"trading212"|"monzo"|"uas_loan"|"lunchflow","account_type_t": "cash"|"stocks_shares"|"pension"|"property"|"other_property"|"liability","category_group_t": "required"|"discretionary"|"savings"|"capital","category_kind_t": "income"|"expense","frequency_t": "monthly"|"quarterly"|"annual"|"one_off","income_type_t": "salary"|"bonus"|"other","member_name_t": "Hope"|"Vanessa","owner_t": "Hope"|"Vanessa"|"Joint"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -881,7 +893,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "account_source_t": ["manual", "trading212", "monzo", "uas_loan"],"account_type_t": ["cash", "stocks_shares", "pension", "property", "other_property", "liability"],"category_group_t": ["required", "discretionary", "savings", "capital"],"category_kind_t": ["income", "expense"],"frequency_t": ["monthly", "quarterly", "annual", "one_off"],"income_type_t": ["salary", "bonus", "other"],"member_name_t": ["Hope", "Vanessa"],"owner_t": ["Hope", "Vanessa", "Joint"]
+            "account_source_t": ["manual", "trading212", "monzo", "uas_loan", "lunchflow"],"account_type_t": ["cash", "stocks_shares", "pension", "property", "other_property", "liability"],"category_group_t": ["required", "discretionary", "savings", "capital"],"category_kind_t": ["income", "expense"],"frequency_t": ["monthly", "quarterly", "annual", "one_off"],"income_type_t": ["salary", "bonus", "other"],"member_name_t": ["Hope", "Vanessa"],"owner_t": ["Hope", "Vanessa", "Joint"]
           }
         }
 } as const

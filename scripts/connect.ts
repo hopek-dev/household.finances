@@ -1,7 +1,7 @@
-// Connects Trading 212 and Monzo to your Supabase project from the settings in .env:  npm run connect
+// Connects Trading 212, Monzo and Lunch Flow (cards) to your Supabase project from the settings in .env:  npm run connect
 //
 // Everything is read from .env.local or .env (both git-ignored; see .env.example): no prompts. It checks the database,
-// sends the function secrets, deploys the three Edge Functions, stores the Trading 212 keys (Supabase Vault),
+// sends the function secrets, deploys the Edge Functions, stores the Trading 212 keys (Supabase Vault),
 // schedules the six-hourly syncs and runs a first Trading 212 sync. Safe to run again after changing a value.
 // Running it is the confirmation: the CLI is given --yes, so it changes the hosted project without asking.
 // Never give a secret a VITE_ name: those are built into the web app.
@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const CLI = 'supabase@3.4.0'
-const FUNCTIONS = ['t212-sync', 'monzo-oauth', 'monzo-sync']
+const FUNCTIONS = ['t212-sync', 'monzo-oauth', 'monzo-sync', 'lunchflow-sync']
 const local = process.argv.includes('--local')
 
 // ------------------------------------------------------------------ settings
@@ -77,6 +77,7 @@ const MIGRATIONS = [
   { file: '20260101000010_loan_statements.sql', table: 'loan_imports', column: 'id', needed: false },
   { file: '20260101000011_loan_numbers.sql', table: 'loans', column: 'loan_number', needed: false },
   { file: '20260101000012_monzo_details.sql', table: 'transactions', column: 'merchant_name', needed: true },
+  { file: '20260101000014_card_feeds.sql', table: 'card_feeds', column: 'id', needed: Boolean(setting('LUNCHFLOW_API_KEY')) },
 ]
 
 async function checkDatabase(db: SupabaseClient) {
@@ -228,6 +229,9 @@ async function main() {
   if (monzo) Object.assign(secrets, { MONZO_REDIRECT_URI: redirect, APP_URL: setting('APP_URL') || 'http://localhost:5173' })
   console.log(monzo ? `  Monzo clients: ${clients.join(', ')}` : '  Monzo skipped: add MONZO_<NAME>_CLIENT_ID and _CLIENT_SECRET to .env (Monzo has no API key).')
   console.log(`  Redirect URL for every Monzo client at https://developers.monzo.com:  ${redirect}`)
+  const lunchflow = setting('LUNCHFLOW_API_KEY')
+  if (lunchflow) secrets.LUNCHFLOW_API_KEY = lunchflow
+  console.log(lunchflow ? '  Lunch Flow key found: after this, open Transactions > Cards and press "Sync cards now".' : '  Cards skipped: add LUNCHFLOW_API_KEY to .env to sync cards through Lunch Flow.')
   if (local) console.log('  --local: not deploying. Put CRON_SECRET (and the Monzo settings) in supabase/functions/.env and serve the functions.')
   else {
     if (!setSecrets(ref, secrets)) stop('Setting the function secrets failed (see the message above).')
