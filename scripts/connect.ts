@@ -1,9 +1,9 @@
-// One guided command to connect Trading 212 and Monzo to your Supabase project:  npm run connect
+// Connects Trading 212 and Monzo to your Supabase project from the settings in .env:  npm run connect
 //
-// It checks the database, deploys the three Edge Functions, stores the secrets, runs a first Trading 212 sync and
-// schedules the six-hourly syncs. Keys are typed at hidden prompts in this terminal and go straight to Supabase
-// (Vault for Trading 212 keys, function secrets for the Monzo client): never to the browser, a file in the project,
-// or a command line. Safe to run again, for example to replace a key.
+// Everything is read from .env.local or .env (both git-ignored; see .env.example): no prompts. It checks the database,
+// sends the function secrets, deploys the three Edge Functions, stores the Trading 212 keys (Supabase Vault),
+// schedules the six-hourly syncs and runs a first Trading 212 sync. Safe to run again after changing a value.
+// Never give a secret a VITE_ name: those are built into the web app.
 //
 //   --local   use the local stack (skips deploying and function secrets; run `supabase functions serve` yourself)
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
@@ -12,67 +12,22 @@ import { randomBytes } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createInterface } from 'node:readline'
 
 const CLI = 'supabase@3.4.0'
 const FUNCTIONS = ['t212-sync', 'monzo-oauth', 'monzo-sync']
 const local = process.argv.includes('--local')
 
-// ------------------------------------------------------------------ prompts
-// CONNECT_PIPED=1 (used to test the script) reads the answers from piped input instead, one per line.
-const piped = process.env.CONNECT_PIPED ? readFileSync(0, 'utf8').split(/\r?\n/) : null
-if (!piped && !process.stdin.isTTY) {
-  console.error('This terminal cannot hide what you type. Run `npm run connect` in PowerShell or the VS Code terminal.')
-  process.exit(1)
-}
-
-function ask(question: string, fallback = ''): Promise<string> {
-  const text = `${question}${fallback ? ` [${fallback}]` : ''}: `
-  if (piped) {
-    process.stdout.write(`${text}\n`)
-    return Promise.resolve((piped.shift() ?? '').trim() || fallback)
+// ------------------------------------------------------------------ settings
+/** A setting from the environment, else .env.local, else .env. Spaces around "=" and quotes are allowed. */
+function setting(name: string): string {
+  if (process.env[name]) return process.env[name]!.trim()
+  for (const file of ['.env.local', '.env']) {
+    const line = existsSync(file) ? new RegExp(`^[ \\t]*${name}[ \\t]*=[ \\t]*(.+)$`, 'm').exec(readFileSync(file, 'utf8')) : null
+    if (line) return line[1]!.trim().replace(/^["']|["']$/g, '')
   }
-  const rl = createInterface({ input: process.stdin, output: process.stdout })
-  return new Promise((resolve) =>
-    rl.question(text, (answer) => {
-      rl.close()
-      resolve(answer.trim() || fallback)
-    }),
-  )
+  return ''
 }
 
-/** Reads a secret without echoing it. */
-function askHidden(question: string): Promise<string> {
-  if (piped) return ask(question)
-  process.stdout.write(`${question} (hidden, paste then press Enter): `)
-  const input = process.stdin
-  input.setRawMode(true)
-  input.resume()
-  input.setEncoding('utf8')
-  return new Promise((resolve) => {
-    let value = ''
-    const onData = (chunk: string) => {
-      for (const ch of chunk) {
-        if (ch === '\r' || ch === '\n') {
-          input.off('data', onData)
-          input.setRawMode(false)
-          input.pause()
-          process.stdout.write('\n')
-          return resolve(value.trim())
-        }
-        if (ch === '\u0003') {
-          input.setRawMode(false)
-          process.exit(130)
-        }
-        if (ch === '\u007f' || ch === '\b') value = value.slice(0, -1)
-        else if (ch >= ' ') value += ch
-      }
-    }
-    input.on('data', onData)
-  })
-}
-
-const yes = async (question: string, fallback: 'y' | 'n') => (await ask(`${question} (y/n)`, fallback)).toLowerCase().startsWith('y')
 const heading = (text: string) => console.log(`\n— ${text}`)
 function stop(message: string): never {
   console.error(`\n${message}`)
@@ -80,22 +35,10 @@ function stop(message: string): never {
 }
 
 // ------------------------------------------------------------------ project
-/** A setting from .env.local or .env (both git-ignored). Never give a secret a VITE_ name: those reach the browser. */
-function fromEnvFiles(name: string): string {
-  for (const file of ['.env.local', '.env']) {
-    // Spaces around "=" are allowed, as Vite allows them.
-    const line = existsSync(file) ? new RegExp(`^[ \\t]*${name}[ \\t]*=[ \\t]*(.+)$`, 'm').exec(readFileSync(file, 'utf8')) : null
-    if (line) return line[1]!.trim().replace(/^["']|["']$/g, '')
-  }
-  return ''
-}
-
 function projectUrl(): string {
-  if (process.env.SUPABASE_URL) return process.env.SUPABASE_URL
-  if (local) return 'http://127.0.0.1:58321'
-  const line = existsSync('.env.local') ? /^VITE_SUPABASE_URL=(.+)$/m.exec(readFileSync('.env.local', 'utf8')) : null
-  if (!line) stop('No VITE_SUPABASE_URL in .env.local. Add it (see .env.example) or set SUPABASE_URL.')
-  return line![1]!.trim().replace(/^["']|["']$/g, '')
+  const url = process.env.SUPABASE_URL || (local ? 'http://127.0.0.1:58321' : setting('VITE_SUPABASE_URL'))
+  if (!url) stop('Add VITE_SUPABASE_URL to .env.local (see .env.example).')
+  return url
 }
 
 /** Runs the pinned Supabase CLI. Arguments are fixed names and paths, never secrets. */
@@ -141,41 +84,43 @@ async function checkDatabase(db: SupabaseClient) {
 }
 
 // ------------------------------------------------------------------ trading 212
-async function connectTrading212(db: SupabaseClient): Promise<number> {
-  const accounts = await db.from('accounts').select('id, name, owner').eq('type', 'stocks_shares').eq('is_active', true).order('name')
+const PEOPLE = ['Hope', 'Vanessa']
+
+/** Stores the key of each person whose T212_<NAME>_API_KEY and _API_SECRET are set. */
+async function connectTrading212(db: SupabaseClient) {
+  const accounts = await db.from('accounts').select('id, name, owner, source').eq('type', 'stocks_shares').eq('is_active', true).order('name')
   if (accounts.error) stop(`Could not list accounts: ${accounts.error.message}`)
   const existing = await db.from('connections').select('label, account_id').eq('provider', 'trading212')
   if (existing.error) stop(`Could not list connections: ${existing.error.message}`)
   const labelFor = new Map(existing.data!.map((c) => [c.account_id as string, c.label as string]))
-  console.log('  Create each key in the Trading 212 app with READ permissions only (account data and portfolio).')
-  console.log('  Their API covers Invest and Stocks ISA accounts, not CFD.')
 
-  let stored = 0
-  for (const a of accounts.data!) {
-    const connected = labelFor.has(a.id as string)
-    if (!(await yes(`  ${connected ? 'Replace the key for' : 'Connect'} "${a.name}"?`, connected || /cfd|mtn/i.test(a.name as string) ? 'n' : 'y'))) continue
-    const key = await askHidden('    API key')
-    const secret = await askHidden('    API secret')
+  for (const person of PEOPLE) {
+    const prefix = `T212_${person.toUpperCase()}`
+    const key = setting(`${prefix}_API_KEY`)
+    const secret = setting(`${prefix}_API_SECRET`)
     if (!key || !secret) {
-      console.log('    Skipped: both the key and the secret are needed.')
+      console.log(`  ${person}: skipped (${prefix}_API_KEY and ${prefix}_API_SECRET are both needed in .env)`)
       continue
     }
-    const environment = (await ask('    live or demo', 'live')) === 'demo' ? 'demo' : 'live'
+    // The named account if given, else the usual ISA name, else this person's only Trading 212 account.
+    const named = setting(`${prefix}_ACCOUNT`)
+    const wanted = named || `Stocks & Shares ISA - ${person}`
+    const theirs = accounts.data!.filter((a) => a.owner === person && a.source === 'trading212')
+    const account = accounts.data!.find((a) => a.name === wanted) ?? (!named && theirs.length === 1 ? theirs[0] : undefined)
+    if (!account) {
+      console.log(`  ${person}: no Stocks & Shares account called "${wanted}". Set ${prefix}_ACCOUNT to one of: ${accounts.data!.map((a) => a.name).join(', ')}`)
+      continue
+    }
     const { error } = await db.rpc('upsert_t212_connection', {
-      p_account_id: a.id,
-      p_label: labelFor.get(a.id as string) ?? `T212 ${a.name}`,
-      p_owner: a.owner,
-      p_environment: environment,
+      p_account_id: account.id,
+      p_label: labelFor.get(account.id as string) ?? `T212 ${account.name}`,
+      p_owner: account.owner,
+      p_environment: setting(`${prefix}_ENVIRONMENT`) === 'demo' ? 'demo' : 'live',
       p_api_key: key,
       p_api_secret: secret,
     })
-    if (error) console.log(`    Could not store it: ${error.message}`)
-    else {
-      stored++
-      console.log('    Stored (encrypted).')
-    }
+    console.log(error ? `  ${person}: could not store the key: ${error.message}` : `  ${person}: key stored (encrypted) for "${account.name}"`)
   }
-  return stored
 }
 
 async function firstSync(url: string, cronSecret: string) {
@@ -204,35 +149,23 @@ async function main() {
 
   if (!local && !supabaseCli(['projects', 'list'], true)) stop(`Sign in to Supabase first:  npx ${CLI} login   then run this again.`)
 
-  const saved = process.env.SUPABASE_SERVICE_ROLE_KEY || fromEnvFiles('SUPABASE_SERVICE_ROLE_KEY')
-  if (saved) console.log('Using the service_role key from your environment or .env file.')
-  const serviceKey = saved || (await askHidden('Supabase service_role (secret) key, from Project settings > API keys'))
-  if (!serviceKey) stop('The service_role key is needed.')
+  const serviceKey = setting('SUPABASE_SERVICE_ROLE_KEY')
+  if (!serviceKey) stop('Add SUPABASE_SERVICE_ROLE_KEY to .env.local (Supabase > Project settings > API keys).')
   const db = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } })
 
   heading('1. Checking the database')
   await checkDatabase(db)
 
   heading('2. Function secrets and deployment')
-  const cronSecret = process.env.CRON_SECRET || randomBytes(32).toString('hex')
+  const cronSecret = setting('CRON_SECRET') || randomBytes(32).toString('hex')
   const redirect = `${url}/functions/v1/monzo-oauth`
   const secrets: Record<string, string> = { CRON_SECRET: cronSecret }
-  let monzo = false
-  console.log('  Monzo has no API key: create a client at https://developers.monzo.com, set it to "confidential",')
-  console.log(`  and give it this redirect URL:  ${redirect}`)
-  if (await yes('  Set up Monzo now?', 'y')) {
-    const id = await ask('  Monzo client ID')
-    const secret = await askHidden('  Monzo client secret')
-    if (id && secret) {
-      Object.assign(secrets, {
-        MONZO_CLIENT_ID: id,
-        MONZO_CLIENT_SECRET: secret,
-        MONZO_REDIRECT_URI: redirect,
-        APP_URL: await ask('  Address you open this app at', 'http://localhost:5173'),
-      })
-      monzo = true
-    } else console.log('  Skipped Monzo: both the client ID and secret are needed.')
-  }
+  const clientId = setting('MONZO_CLIENT_ID')
+  const clientSecret = setting('MONZO_CLIENT_SECRET')
+  const monzo = Boolean(clientId && clientSecret)
+  if (monzo) Object.assign(secrets, { MONZO_CLIENT_ID: clientId, MONZO_CLIENT_SECRET: clientSecret, MONZO_REDIRECT_URI: redirect, APP_URL: setting('APP_URL') || 'http://localhost:5173' })
+  else console.log('  Monzo skipped: add MONZO_CLIENT_ID and MONZO_CLIENT_SECRET to .env (Monzo has no API key).')
+  console.log(`  Redirect URL for your Monzo client at https://developers.monzo.com:  ${redirect}`)
   if (local) console.log('  --local: not deploying. Put CRON_SECRET (and the Monzo settings) in supabase/functions/.env and serve the functions.')
   else {
     if (!setSecrets(ref, secrets)) stop('Setting the function secrets failed (see the message above).')
@@ -240,6 +173,7 @@ async function main() {
   }
 
   heading('3. Trading 212 keys')
+  console.log('  Keys need READ permissions only. Their API covers Invest and Stocks ISA accounts, not CFD.')
   await connectTrading212(db)
 
   heading('4. Six-hourly schedule')
@@ -254,7 +188,7 @@ async function main() {
     console.log('  Now open the app, go to Transactions and press "Connect Monzo" (each of you, once).')
     console.log('  Approve access in the Monzo app, then press "Sync Monzo now" within five minutes to get full history.')
   }
-  console.log('  Run `npm run connect` again whenever you need to add or replace a key.')
+  console.log('  Run `npm run connect` again after changing anything in .env.')
 }
 
 await main()

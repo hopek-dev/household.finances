@@ -148,18 +148,18 @@ Statements page: add each card or Wise balance once (a card is tracked as a liab
 
 ### Connect Trading 212 and Monzo (one command)
 
+Put the values in `.env.local` (names in `.env.example`), then:
+
 ```powershell
 npx supabase@3.4.0 login     # once, opens your browser
 npm run connect
 ```
 
-Run it in PowerShell or the VS Code terminal. It checks the database has the tables it needs, sets the function secrets, deploys the three functions, asks for each Trading 212 key and secret at hidden prompts, schedules the six-hourly syncs and runs a first Trading 212 sync. Have ready:
+It reads everything from `.env.local` / `.env` without prompting, sends the function secrets, deploys the three functions, stores the Trading 212 keys in Vault, schedules the six-hourly syncs and runs a first sync. Anything not filled in is skipped. Re-run it after changing a value. For Monzo, register the redirect URL it prints on your confidential client, then press **Connect Monzo** on the Transactions page and approve in the Monzo app.
 
-- the project's **service_role (secret) key** (Project settings > API keys): paste it at the prompt, or add `SUPABASE_SERVICE_ROLE_KEY=...` to `.env.local` (git-ignored). Never prefix it with `VITE_`, which would send it to the browser;
-- for each Invest / Stocks ISA account, a Trading 212 **API key and secret** with read permissions only;
-- for Monzo, a **confidential client** at https://developers.monzo.com with the redirect URL the command prints (Monzo has no API key). Then press **Connect Monzo** on the Transactions page and approve in the Monzo app.
+### Deploying the web app to Vercel
 
-Re-run it to add or replace a key. The sections below describe the same steps by hand.
+Set **only** `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in Vercel's environment variables (framework Vite; `vercel.json` handles page refreshes). The other secrets belong to Supabase, not Vercel. Then add the Vercel address to Supabase > Authentication > URL configuration, set `APP_URL` to it in `.env.local` and run `npm run connect` again.
 
 ### Connect Trading 212
 
