@@ -50,10 +50,12 @@ test('dashboard shows net worth, assets and liabilities', async ({ page }) => {
 test('accounts: lists the register and records a balance', async ({ page }) => {
   await signIn(page)
   await page.getByRole('link', { name: 'Accounts' }).click()
-  await expect(page.getByRole('cell', { name: 'Mortgage' })).toBeVisible()
-  await page.getByLabel('New balance for Cash - Vanessa').fill('3000')
-  await page.getByLabel('New balance for Cash - Vanessa').press('Enter')
-  await expect(page.getByLabel('New balance for Cash - Vanessa')).toHaveValue('')
+  await expect(page.getByRole('cell', { name: 'Mortgage', exact: true }).first()).toBeVisible()
+  // Monzo accounts take balances from Monzo only, so record one on a hand-kept account.
+  await expect(page.getByLabel('New balance for Cash - Vanessa')).toHaveCount(0)
+  await page.getByLabel('New balance for Vanessa Student Loan').fill('14300')
+  await page.getByLabel('New balance for Vanessa Student Loan').press('Enter')
+  await expect(page.getByLabel('New balance for Vanessa Student Loan')).toHaveValue('')
 })
 
 test('fx: validates a new rate', async ({ page }) => {
