@@ -85,7 +85,8 @@ export function ShareBar({ data, label, active, onActive }: { data: Slice[]; lab
           />
         ))}
       </div>
-      <ul className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))] gap-x-6 gap-y-1">
+      {/* One tile per part, in the bar's order: name, then amount and share together, so nothing has to be traced across a gap. */}
+      <ul className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2 sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,13rem))]">
         {shown.map((d, i) => (
           <li key={d.name}>
             <button
@@ -94,12 +95,14 @@ export function ShareBar({ data, label, active, onActive }: { data: Slice[]; lab
               onMouseLeave={() => onActive?.(null)}
               onFocus={() => onActive?.(d.name)}
               onBlur={() => onActive?.(null)}
-              className={`flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-sm hover:bg-slate-100 ${active === d.name ? 'bg-slate-100' : ''}`}
+              style={{ borderLeftColor: d.color ?? SERIES[i % SERIES.length] }}
+              className={`flex h-full w-full flex-col items-start rounded-lg border border-l-4 border-slate-200 px-3 py-2 text-left transition-colors hover:bg-slate-50 ${active === d.name ? 'bg-slate-100' : ''}`}
             >
-              <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: d.color ?? SERIES[i % SERIES.length] }} />
-              <span className="min-w-0 flex-1 truncate">{d.name}</span>
-              <span className="tabular-nums text-slate-700">{formatCompactGBP(d.value)}</span>
-              <span className="w-12 text-right tabular-nums text-slate-500">{percent(d.value, total)}</span>
+              <span className="text-xs text-slate-600">{d.name}</span>
+              <span className="mt-0.5 flex items-baseline gap-2">
+                <span className="text-lg font-semibold tabular-nums">{percent(d.value, total)}</span>
+                <span className="text-sm tabular-nums text-slate-500">{formatCompactGBP(d.value)}</span>
+              </span>
             </button>
           </li>
         ))}
