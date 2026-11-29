@@ -297,12 +297,12 @@ export function Transactions() {
           {(txns.data?.rows ?? []).length > 0 && (
             <>
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <Stat label="Shown" value={txns.data!.rows.length} sub="transactions matching the filters" />
+                <Stat label="Matching" value={txns.data!.rows.length} sub="transactions matching the filters" />
                 <Stat label="Money in" value={<Money value={txns.data!.rows.filter((t) => !t.is_transfer && t.amount > 0).reduce((a, t) => a + t.amount, 0)} />} sub="transfers left out" />
                 <Stat label="Money out" value={<Money value={-txns.data!.rows.filter((t) => !t.is_transfer && t.amount < 0).reduce((a, t) => a + t.amount, 0)} />} sub="transfers left out" />
                 <Stat label="Uncategorised" value={txns.data!.rows.filter((t) => !t.category_id && !t.is_transfer).length} sub="not yet in the budget" />
               </div>
-              <ChartCard title="Spending by category" subtitle="Money out among the transactions shown, in their own currency">
+              <ChartCard title="Spending by category" subtitle="Money out among all matching transactions, in their own currency">
                 <RankedBars
                   data={[
                     ...txns.data!.rows
@@ -314,7 +314,7 @@ export function Transactions() {
                   ].map(([name, value]) => ({ name, value: Math.round(value) }))}
                   label="Spending by category"
                   valueLabel="Spending"
-                  limit={8}
+                  limit={100}
                 />
               </ChartCard>
             </>
@@ -337,7 +337,7 @@ export function Transactions() {
                   </tr>
                 </thead>
                 <tbody className="tabular-nums">
-                  {(txns.data?.rows ?? []).map((t) => (
+                  {(txns.data?.rows ?? []).slice(0, txns.data?.limit).map((t) => (
                     <tr key={t.id} className="border-t border-slate-100">
                       <td className="py-1 pr-2">{t.date}</td>
                       <td className="py-1 pr-2">
@@ -401,8 +401,8 @@ export function Transactions() {
                 </tbody>
               </table>
             )}
-            {txns.data && txns.data.rows.length >= txns.data.limit && (
-              <p className="mt-2 text-xs text-slate-500">Showing the latest {txns.data.limit}. Narrow the dates or other filters to see the rest.</p>
+            {txns.data && txns.data.rows.length > txns.data.limit && (
+              <p className="mt-2 text-xs text-slate-500">Listing the latest {txns.data.limit} of {txns.data.rows.length}; the totals and chart cover all of them. Narrow the filters to list the rest.</p>
             )}
           </Card>
           </>

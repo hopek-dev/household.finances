@@ -245,21 +245,33 @@ export interface TxnFilter {
 
 const TXN_LIMIT = 500
 
+/**
+ * Every transaction matching the filters, so that totals are complete. `limit` is how many of them the list shows.
+ */
 export const useTransactions = (f: TxnFilter) =>
   useQuery({
     queryKey: ['transactions', f],
     queryFn: async () => {
-      let q = supabase.from('transactions').select('*').order('date', { ascending: false }).order('created_at', { ascending: false }).limit(TXN_LIMIT)
-      q = q.gte('date', f.from && f.from > HISTORY_START ? f.from : HISTORY_START)
-      if (f.to) q = q.lte('date', f.to)
-      if (f.accountId) q = q.eq('account_id', f.accountId)
-      if (f.category === 'none') q = q.is('category_id', null).eq('is_transfer', false)
-      else if (f.category === 'transfer') q = q.eq('is_transfer', true)
-      else if (f.category) q = q.eq('category_id', f.category)
       const term = f.search?.trim().replace(/[,()"%_\\*]/g, ' ').trim()
-      // Search the shop name and note as well as the bank's description.
-      if (term) q = q.or(['description', 'merchant_name', 'monzo_notes'].map((column) => `${column}.ilike.*${term}*`).join(','))
-      return { rows: unwrap(await q), limit: TXN_LIMIT }
+      const page = async (offset: number) => {
+        let q = supabase.from('transactions').select('*').order('date', { ascending: false }).order('created_at', { ascending: false }).order('id')
+        q = q.gte('date', f.from && f.from > HISTORY_START ? f.from : HISTORY_START)
+        if (f.to) q = q.lte('date', f.to)
+        if (f.accountId) q = q.eq('account_id', f.accountId)
+        if (f.category === 'none') q = q.is('category_id', null).eq('is_transfer', false)
+        else if (f.category === 'transfer') q = q.eq('is_transfer', true)
+        else if (f.category) q = q.eq('category_id', f.category)
+        // Search the shop name and note as well as the bank's description.
+        if (term) q = q.or(['description', 'merchant_name', 'monzo_notes'].map((column) => `${column}.ilike.*${term}*`).join(','))
+        return unwrap(await q.range(offset, offset + 999))
+      }
+      const rows = await page(0)
+      for (let offset = 1000, got = rows.length; got === 1000; offset += 1000) {
+        const next = await page(offset)
+        got = next.length
+        rows.push(...next)
+      }
+      return { rows, limit: TXN_LIMIT }
     },
   })
 

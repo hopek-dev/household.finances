@@ -114,7 +114,7 @@ export function ShareBar({ data, label, active, onActive }: { data: Slice[]; lab
 /** Amounts by name, largest first, as horizontal bars with the figure at the end of each. */
 export function RankedBars({ data, label, limit = 10, valueLabel = 'Value' }: { data: Slice[]; label: string; limit?: number; valueLabel?: string }) {
   const sorted = [...data].filter((d) => d.value !== 0).sort((a, b) => b.value - a.value)
-  const shown = sorted.length > limit ? [...sorted.slice(0, limit - 1), { name: `Other (${sorted.length - limit + 1})`, value: sorted.slice(limit - 1).reduce((a, d) => a + d.value, 0) }] : sorted
+  const shown = sorted.length > limit ? [...sorted.slice(0, limit - 1), { name: `${sorted.length - limit + 1} smaller items`, value: sorted.slice(limit - 1).reduce((a, d) => a + d.value, 0) }] : sorted
   if (shown.length === 0) return <p className="text-sm text-slate-500">Nothing to show yet.</p>
   // Account names share long prefixes, so abbreviate those first: two ISAs must not truncate to the same label.
   const short = (s: string) => {
