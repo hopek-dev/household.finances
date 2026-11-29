@@ -1,3 +1,6 @@
+import { useState } from 'react'
+import { AddPension } from '@/components/AddPension'
+import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { EditableNumber } from '@/components/ui/editable'
 import { ErrorNote } from '@/components/ui/field'
@@ -8,6 +11,7 @@ import {
   useIncomeSources,
   usePensionPots,
   useRates,
+  useRecordBalance,
   useSnapshots,
   useUpdatePension,
 } from '@/lib/data'
@@ -23,6 +27,8 @@ export function Pensions() {
   const assumptionRows = useAssumptionRows()
   const income = useIncomeSources()
   const update = useUpdatePension()
+  const record = useRecordBalance()
+  const [adding, setAdding] = useState(false)
 
   const error = pots.error ?? accounts.error ?? snapshots.error ?? ratesError ?? assumptionRows.error ?? income.error
   if (pots.isLoading || accounts.isLoading || snapshots.isLoading || ratesLoading || assumptionRows.isLoading || income.isLoading) return <p>Loading…</p>
@@ -39,7 +45,9 @@ export function Pensions() {
   const valued = valueAccounts(accounts.data ?? [], snapshots.data ?? [], rates)
   const baseSalary = (person: string) => income.data?.find((i) => i.person === person && i.type === 'salary')?.gross_annual ?? 0
 
-  const rows = (pots.data ?? []).map((p) => {
+  // A pension whose account has been archived (Accounts page) drops off this list.
+  const livePots = (pots.data ?? []).filter((p) => valued.find((v) => v.account.id === p.account_id)?.account.is_active !== false)
+  const rows = livePots.map((p) => {
     const acct = valued.find((v) => v.account.id === p.account_id)
     const value = acct?.gbp ?? money(0)
     const employer = potEmployerMonthly(p, baseSalary(p.owner))
@@ -58,8 +66,12 @@ export function Pensions() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-xl font-semibold">Pensions</h1>
-      <ErrorNote error={update.error} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-xl font-semibold">Pensions</h1>
+        <Button onClick={() => setAdding(!adding)}>{adding ? 'Close' : 'Add pension'}</Button>
+      </div>
+      {adding && <AddPension rates={rates} onDone={() => setAdding(false)} />}
+      <ErrorNote error={update.error ?? record.error} />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         {[
           ['Current value', <Money key="c" value={current} />],
@@ -79,7 +91,7 @@ export function Pensions() {
             <tr className="text-left text-slate-600">
               <th className="py-1 pr-2">Pot</th>
               <th className="py-1 pr-2">Owner</th>
-              <th className="py-1 pr-2 text-right">Value</th>
+              <th className="py-1 pr-2 text-right">Current value</th>
               <th className="py-1 pr-2">You / month</th>
               <th className="py-1 pr-2">Employer</th>
               <th className="py-1 pr-2">Years to retirement</th>
@@ -94,7 +106,23 @@ export function Pensions() {
                   {p.provider && <span className="block text-xs text-slate-500">{p.provider}</span>}
                 </td>
                 <td className="py-2 pr-2">{p.owner}</td>
-                <td className="py-2 pr-2 text-right"><Money value={value} /></td>
+                <td className="py-2 pr-2 text-right">
+                  {acct?.rate ? (
+                    <>
+                      <EditableNumber
+                        label={`${acct.account.name} current value`}
+                        value={acct.native?.toNumber() ?? 0}
+                        onSave={(v) => v >= 0 && record.mutate({ account_id: p.account_id, native_value: v, fx_rate_to_gbp: acct.rate!.rate.toNumber() })}
+                      />
+                      <span className="block text-xs text-slate-500">
+                        {acct.account.currency.trim() === 'GBP' ? '' : <>{acct.account.currency} = <Money value={value} />; </>}
+                        {acct.asOf ? `as of ${acct.asOf}` : 'no value yet'}
+                      </span>
+                    </>
+                  ) : (
+                    <Money value={value} />
+                  )}
+                </td>
                 <td className="py-2 pr-2">
                   <EditableNumber label={`${acct?.account.name} your monthly contribution`} value={p.your_monthly} onSave={(v) => update.mutate({ id: p.id, your_monthly: v })} />
                 </td>
@@ -123,7 +151,7 @@ export function Pensions() {
           </tbody>
         </table>
         <p className="mt-3 text-xs text-slate-500">
-          Contributions are monthly and grow once a year at the contribution growth rate; the pot grows monthly. The employer figure comes from a percentage of base salary when one
+          Saving a new current value records it as today&apos;s balance (earlier values are kept). Contributions are monthly and grow once a year at the contribution growth rate; the pot grows monthly. The employer figure comes from a percentage of base salary when one
           is set. Change growth rates in Settings. Vanessa&apos;s retirement age and employer contribution are placeholders carried over from the workbook.
         </p>
       </Card>

@@ -182,7 +182,8 @@ export function Wealth() {
       loanList: loans.data ?? [],
       loanTxns: loanTxns.data ?? [],
       sales: sales.data ?? [],
-      pots: pots.data ?? [],
+      // An archived pension's contributions stop counting.
+      pots: (pots.data ?? []).filter((p) => accounts.data?.find((a) => a.id === p.account_id)?.is_active !== false),
       income: income.data ?? [],
       planLines: planLines.data ?? [],
       plannedInvestments: (plannedInvestments.data ?? []).filter((m) => monthSet.has(m.month)),

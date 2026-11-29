@@ -65,6 +65,37 @@ function useInvalidating<TVars>(keys: string[], fn: (v: TVars) => Promise<unknow
 export const useAddAccount = () =>
   useInvalidating<AccountInsert>(['accounts'], async (a) => unwrap(await supabase.from('accounts').insert(a).select().single()))
 
+export interface NewPension {
+  name: string
+  owner: 'Hope' | 'Vanessa'
+  provider: string | null
+  currency: string
+  value: number
+  fx_rate_to_gbp: number
+  your_monthly: number
+  employer_monthly: number
+  years_to_retirement: number
+}
+
+/** A pension is an account, today's balance and a pot. If a later step fails the account is removed again. */
+export const useAddPension = () =>
+  useInvalidating<NewPension>(['accounts', 'snapshots', 'pensions'], async (p) => {
+    const { data: account, error } = await supabase.from('accounts').insert({ name: p.name, owner: p.owner, type: 'pension', currency: p.currency, provider: p.provider, source: 'manual' }).select('id').single()
+    if (error) throw new Error(error.message)
+    try {
+      unwrap(await supabase.from('balance_snapshots').insert({ account_id: account.id, as_of_date: today(), native_value: p.value, fx_rate_to_gbp: p.fx_rate_to_gbp, source: 'manual' }).select('id'))
+      return unwrap(
+        await supabase
+          .from('pension_pots')
+          .insert({ account_id: account.id, owner: p.owner, provider: p.provider, your_monthly: p.your_monthly, employer_monthly: p.employer_monthly, years_to_retirement: p.years_to_retirement })
+          .select('id'),
+      )
+    } catch (e) {
+      await supabase.from('accounts').delete().eq('id', account.id)
+      throw e
+    }
+  })
+
 export const useSetAccountActive = () =>
   useInvalidating<{ id: string; is_active: boolean }>(['accounts'], async ({ id, is_active }) =>
     unwrap(await supabase.from('accounts').update({ is_active }).eq('id', id).select().single()),
