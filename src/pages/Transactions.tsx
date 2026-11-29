@@ -311,9 +311,10 @@ export function Transactions() {
                         const name = cats.find((c) => c.id === t.category_id)?.name ?? 'Uncategorised'
                         return m.set(name, (m.get(name) ?? 0) - t.amount)
                       }, new Map<string, number>()),
-                  ].map(([name, value]) => ({ name, value: Math.round(value) }))}
+                  ].map(([name, value]) => ({ name, value: Math.round(value * 100) / 100 }))}
                   label="Spending by category"
                   valueLabel="Spending"
+                  exact
                   limit={100}
                 />
               </ChartCard>

@@ -112,7 +112,7 @@ export function ShareBar({ data, label, active, onActive }: { data: Slice[]; lab
 }
 
 /** Amounts by name, largest first, as horizontal bars with the figure at the end of each. */
-export function RankedBars({ data, label, limit = 10, valueLabel = 'Value' }: { data: Slice[]; label: string; limit?: number; valueLabel?: string }) {
+export function RankedBars({ data, label, limit = 10, valueLabel = 'Value', exact = false }: { data: Slice[]; label: string; limit?: number; valueLabel?: string; exact?: boolean }) {
   const sorted = [...data].filter((d) => d.value !== 0).sort((a, b) => b.value - a.value)
   const shown = sorted.length > limit ? [...sorted.slice(0, limit - 1), { name: `${sorted.length - limit + 1} smaller items`, value: sorted.slice(limit - 1).reduce((a, d) => a + d.value, 0) }] : sorted
   if (shown.length === 0) return <p className="text-sm text-slate-500">Nothing to show yet.</p>
@@ -125,7 +125,7 @@ export function RankedBars({ data, label, limit = 10, valueLabel = 'Value' }: { 
   return (
     <div style={{ height: shown.length * 40 + 16 }} role="img" aria-label={`${label}: ${shown.map((d) => `${d.name} ${formatMoney(d.value, 'GBP')}`).join(', ')}`}>
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={shown} layout="vertical" margin={{ left: 0, right: 64, top: 0, bottom: 0 }}>
+        <BarChart data={shown} layout="vertical" margin={{ left: 0, right: exact ? 96 : 64, top: 0, bottom: 0 }}>
           <XAxis type="number" hide domain={[(min: number) => Math.min(0, min), 'dataMax']} />
           <YAxis type="category" dataKey="name" width={176} tickFormatter={short} {...axisProps} axisLine={false} interval={0} />
           <Tooltip cursor={{ fill: 'rgb(15 23 42 / 0.04)' }} {...tooltipProps} />
@@ -133,7 +133,7 @@ export function RankedBars({ data, label, limit = 10, valueLabel = 'Value' }: { 
             {shown.map((d) => (
               <Cell key={d.name} fill={d.value < 0 ? '#ec4647' : 'var(--series-1)'} />
             ))}
-            <LabelList dataKey="value" position="right" formatter={(v) => formatCompactGBP(Number(v))} style={{ fontSize: 12, fontWeight: 600, fill: '#334155' }} />
+            <LabelList dataKey="value" position="right" formatter={(v) => (exact ? formatMoney(Number(v), 'GBP') : formatCompactGBP(Number(v)))} style={{ fontSize: 12, fontWeight: 600, fill: '#334155' }} />
           </Bar>
         </BarChart>
       </ResponsiveContainer>
