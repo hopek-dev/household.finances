@@ -2,15 +2,13 @@ import { PageHeader, PageTabs, usePageTab } from '@/components/page'
 import { ChartCard, ShareBar } from '@/components/charts'
 import { useState } from 'react'
 import { TaxYears, taxYearLabel } from '@/components/TaxYears'
-import { monthLabel, PayPackageEditor } from '@/components/PayPackage'
+import { PersonPay } from '@/components/PersonPay'
 import { Card } from '@/components/ui/card'
 import { ErrorNote, Select } from '@/components/ui/field'
 import { today, useAssumptionRows, useIncomeSources, useTaxYears } from '@/lib/data'
 import { currentAssumptions, effectiveRate, parsePayChanges, payForTaxYear, pickTaxYear, taxParams, taxYearOf } from '@/lib/finance'
 import { money } from '@/lib/money'
 import { Money, Percent } from '@/components/ui/money'
-
-const rate = (d: { times: (n: number) => { toFixed: (n: number) => string } }) => `${d.times(100).toFixed(1)}%`
 
 const TABS = [
   { key: 'overview', label: 'Overview' },
@@ -106,64 +104,11 @@ export function IncomeTax() {
           </>
         )}
         {tab === 'details' && (
-          <>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {people.map(({ person, result, months }) => (
-              <Card key={person}>
-                <h2 className="mb-3 font-semibold">{person}</h2>
-                <PayPackageEditor person={person} rows={income.data ?? []} changes={changes} />
-                <p className="mb-1 text-sm font-medium">Tax year {taxYearLabel(shown)}</p>
-                <table className="w-full text-sm tabular-nums">
-                  <tbody>
-                    {[
-                      ['Taxable pay in the year (after sacrifice)', result.taxablePay],
-                      ['Personal allowance after taper', result.adjustedPersonalAllowance],
-                      ['Income tax: basic', result.incomeTax.basic],
-                      ['Income tax: higher', result.incomeTax.higher],
-                      ['Income tax: additional', result.incomeTax.additional],
-                      ['National Insurance', result.ni.total],
-                      ['Net salary', result.netSalary],
-                      ['Tax and NI on the bonus', result.bonusTaxAndNi],
-                      ['Net bonus', result.netBonus],
-                    ].map(([label, v]) => (
-                      <tr key={label as string} className="border-t border-slate-100">
-                        <td className="py-1">{label as string}</td>
-                        <td className="py-1 text-right"><Money value={v as never} /></td>
-                      </tr>
-                    ))}
-                    <tr className="border-t border-slate-100">
-                      <td className="py-1">Rate on the bonus</td>
-                      <td className="py-1 text-right">{rate(result.impliedBonusRate)}</td>
-                    </tr>
-                  </tbody>
-                </table>
-                <details className="mt-3 text-sm">
-                  <summary className="cursor-pointer font-medium">Take-home month by month</summary>
-                  <table className="mt-2 w-full tabular-nums" aria-label={`${person} take-home by month`}>
-                    <thead>
-                      <tr className="text-left text-slate-600">
-                        <th className="py-1">Month</th>
-                        <th className="py-1 text-right">Salary</th>
-                        <th className="py-1 text-right">Bonus</th>
-                        <th className="py-1 text-right">Take-home</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {months.map((m) => (
-                        <tr key={m.month} className="border-t border-slate-100">
-                          <td className="py-1">{monthLabel(m.month)}</td>
-                          <td className="py-1 text-right"><Money value={m.netSalary} /></td>
-                          <td className="py-1 text-right">{m.netBonus.isZero() ? '—' : <Money value={m.netBonus} />}</td>
-                          <td className="py-1 text-right"><Money value={m.netSalary.plus(m.netBonus)} /></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </details>
-              </Card>
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+            {people.map(({ person, ...pay }) => (
+              <PersonPay key={person} person={person} year={shown} pay={pay} rows={income.data ?? []} changes={changes} />
             ))}
           </div>
-          </>
         )}
         {tab === 'rates' && (
           <>

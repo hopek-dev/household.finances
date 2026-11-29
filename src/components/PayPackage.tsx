@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { format, parseISO } from 'date-fns'
 import { Button } from '@/components/ui/button'
 import { EditableNumber } from '@/components/ui/editable'
@@ -24,6 +24,8 @@ function MonthSelect({ label, value, onChange }: { label: string; value: number;
     </Select>
   )
 }
+
+export const SectionTitle = ({ children }: { children: ReactNode }) => <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{children}</h3>
 
 /** One person's pay: the starting figures, when the bonus is paid, and changes that take effect from a month. */
 export function PayPackageEditor({ person, rows, changes }: { person: 'Hope' | 'Vanessa'; rows: Row[]; changes: PayChange[] }) {
@@ -78,56 +80,65 @@ export function PayPackageEditor({ person, rows, changes }: { person: 'Hope' | '
     </Field>
   )
 
-  return (
-    <div className="mb-4 text-sm">
-      <ErrorNote error={update.error ?? create.error ?? set.error} />
-      <p className="mb-2 font-medium">{mine.length > 0 ? 'Starting pay (before the changes below)' : 'Pay'}</p>
-      <dl className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2">
-        <dt>Gross salary (annual)</dt>
-        <dd>
-          <EditableNumber label={`${person} gross salary`} value={starting.salary} onSave={(v) => store('salary', { gross_annual: v })} />
-        </dd>
-        <dt>Salary sacrifice (monthly)</dt>
-        <dd>
-          <EditableNumber label={`${person} salary sacrifice per month`} value={starting.sacrificeMonthly} onSave={(v) => store('salary', { salary_sacrifice_monthly: v })} />
-        </dd>
-        <dt>Gross bonus (annual)</dt>
-        <dd>
-          <EditableNumber label={`${person} gross bonus`} value={starting.bonus} onSave={(v) => store('bonus', { gross_annual: v })} />
-        </dd>
-        <dt>Bonus sacrifice (annual)</dt>
-        <dd>
-          <EditableNumber label={`${person} bonus sacrifice`} value={starting.bonusSacrifice} onSave={(v) => store('bonus', { bonus_sacrifice_annual: v })} />
-        </dd>
-        <dt>Bonus paid in</dt>
-        <dd>
-          <MonthSelect label={`${person} bonus month`} value={starting.bonusMonth} onChange={(m) => store('bonus', { pay_month: m })} />
-        </dd>
-      </dl>
+  const amountRow = (label: string, name: string, value: number, onSave: (v: number) => void) => (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <span className="text-slate-600">{label}</span>
+      <span className="inline-flex items-center gap-1.5">
+        <span className="text-slate-400">£</span>
+        <EditableNumber label={name} value={value} className="w-28 text-right" onSave={onSave} />
+      </span>
+    </div>
+  )
 
-      <div className="mt-4 border-t border-slate-100 pt-3">
-        <p className="font-medium">Pay changes</p>
+  return (
+    <section className="text-sm">
+      <ErrorNote error={update.error ?? create.error ?? set.error} />
+      <SectionTitle>{mine.length > 0 ? 'Starting pay, before the changes below' : 'Pay'}</SectionTitle>
+      <div className="grid gap-3 2xl:grid-cols-2">
+        <div className="flex flex-col gap-2 rounded-xl border border-slate-200 p-3">
+          <p className="font-semibold">Salary</p>
+          {amountRow('A year, before tax', `${person} gross salary`, starting.salary, (v) => store('salary', { gross_annual: v }))}
+          {amountRow('Sacrificed each month', `${person} salary sacrifice per month`, starting.sacrificeMonthly, (v) => store('salary', { salary_sacrifice_monthly: v }))}
+        </div>
+        <div className="flex flex-col gap-2 rounded-xl border border-slate-200 p-3">
+          <p className="font-semibold">Bonus</p>
+          {amountRow('A year, before tax', `${person} gross bonus`, starting.bonus, (v) => store('bonus', { gross_annual: v }))}
+          {amountRow('Sacrificed from it', `${person} bonus sacrifice`, starting.bonusSacrifice, (v) => store('bonus', { bonus_sacrifice_annual: v }))}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-slate-600">Paid in</span>
+            <MonthSelect label={`${person} bonus month`} value={starting.bonusMonth} onChange={(m) => store('bonus', { pay_month: m })} />
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-5">
+        <SectionTitle>Pay changes</SectionTitle>
         {mine.length === 0 ? (
           <p className="text-slate-500">None. Add one when salary or bonus changes, from the first month paid at the new figures.</p>
         ) : (
-          <ul aria-label={`${person} pay changes`}>
+          <ul aria-label={`${person} pay changes`} className="flex flex-col gap-2">
             {mine.map((c) => (
-              <li key={c.from} className="flex items-start justify-between gap-2 border-t border-slate-100 py-2 first:border-t-0">
-                <span>
-                  <strong>From {monthLabel(c.from)}</strong>: salary <Money value={c.salary} />
-                  {c.sacrificeMonthly > 0 && (
-                    <>
-                      , sacrificing <Money value={c.sacrificeMonthly} /> a month
-                    </>
-                  )}
-                  ; bonus <Money value={c.bonus} /> in {MONTHS[c.bonusMonth - 1]}
-                  {c.bonusSacrifice > 0 && (
-                    <>
-                      {' '}
-                      (<Money value={c.bonusSacrifice} /> sacrificed)
-                    </>
-                  )}
-                </span>
+              <li key={c.from} className="flex items-start justify-between gap-2 rounded-xl border border-slate-200 border-l-4 border-l-blue-500 p-3">
+                <div>
+                  <p className="font-semibold">From {monthLabel(c.from)}</p>
+                  <p>
+                    Salary <Money value={c.salary} />
+                    {c.sacrificeMonthly > 0 && (
+                      <>
+                        , sacrificing <Money value={c.sacrificeMonthly} /> a month
+                      </>
+                    )}
+                  </p>
+                  <p className="text-slate-600">
+                    Bonus <Money value={c.bonus} /> in {MONTHS[c.bonusMonth - 1]}
+                    {c.bonusSacrifice > 0 && (
+                      <>
+                        {' '}
+                        (<Money value={c.bonusSacrifice} /> sacrificed)
+                      </>
+                    )}
+                  </p>
+                </div>
                 <Button size="sm" variant="ghost" aria-label={`Remove the ${monthLabel(c.from)} change for ${person}`} disabled={set.isPending} onClick={() => save(changes.filter((x) => x !== c))}>
                   Remove
                 </Button>
@@ -136,7 +147,7 @@ export function PayPackageEditor({ person, rows, changes }: { person: 'Hope' | '
           </ul>
         )}
         {mine.length > 0 && (
-          <p className="mt-1 text-slate-500">
+          <p className="mt-2 text-slate-500">
             Salary now: <Money value={now.salary} />
           </p>
         )}
@@ -171,6 +182,6 @@ export function PayPackageEditor({ person, rows, changes }: { person: 'Hope' | '
           </form>
         )}
       </div>
-    </div>
+    </section>
   )
 }
