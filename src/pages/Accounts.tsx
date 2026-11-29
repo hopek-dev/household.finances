@@ -1,3 +1,4 @@
+import { DeleteAccount } from '@/components/DeleteAccount'
 import { Providers } from '@/components/Providers'
 import { Link } from 'react-router-dom'
 import { useState } from 'react'
@@ -119,7 +120,7 @@ function Row({ v, stale, fromLedger, potProvider }: { v: ValuedAccount; stale: b
         {fixed ? (
           <span title="The app finds this account by its name, so it cannot be renamed or retyped">{a.name}</span>
         ) : (
-          <EditableText label={`Name of ${a.name}`} value={a.name} className="w-44 text-xs" onSave={(v) => v !== '' && edit.mutate({ id: a.id, name: v })} />
+          <EditableText label={`Name of ${a.name}`} value={a.name} className="w-40 text-xs" onSave={(v) => v !== '' && edit.mutate({ id: a.id, name: v })} />
         )}
       </td>
       <td className="py-2 pr-2">
@@ -133,7 +134,7 @@ function Row({ v, stale, fromLedger, potProvider }: { v: ValuedAccount; stale: b
         {fixed || fromLedger || api ? (
           typeLabels[a.type]
         ) : (
-          <Select aria-label={`Type of ${a.name}`} className="w-32 text-xs" value={a.type} disabled={edit.isPending} onChange={(e) => edit.mutate({ id: a.id, type: e.target.value as 'cash' })}>
+          <Select aria-label={`Type of ${a.name}`} className="w-28 text-xs" value={a.type} disabled={edit.isPending} onChange={(e) => edit.mutate({ id: a.id, type: e.target.value as 'cash' })}>
             {Object.entries(typeLabels).map(([k, label]) => (
               <option key={k} value={k}>
                 {label}
@@ -143,7 +144,7 @@ function Row({ v, stale, fromLedger, potProvider }: { v: ValuedAccount; stale: b
         )}
       </td>
       <td className="py-2 pr-2">
-        <Select aria-label={`Provider of ${a.name}`} className="w-28 text-xs" value={a.provider ?? potProvider ?? ''} disabled={edit.isPending} onChange={(e) => edit.mutate({ id: a.id, provider: e.target.value || null })}>
+        <Select aria-label={`Provider of ${a.name}`} className="w-24 text-xs" value={a.provider ?? potProvider ?? ''} disabled={edit.isPending} onChange={(e) => edit.mutate({ id: a.id, provider: e.target.value || null })}>
           <option value="">—</option>
           {providers.names.map((p) => (
             <option key={p}>{p}</option>
@@ -179,7 +180,7 @@ function Row({ v, stale, fromLedger, potProvider }: { v: ValuedAccount; stale: b
           >
             <Input
               aria-label={`New balance for ${a.name}`}
-              className="h-8 w-24 text-xs"
+              className="h-8 w-20 text-xs"
               inputMode="decimal"
               placeholder={`New ${a.currency}`}
               value={value}
@@ -193,9 +194,18 @@ function Row({ v, stale, fromLedger, potProvider }: { v: ValuedAccount; stale: b
         {record.error && <ErrorNote error={record.error} />}
       </td>
       <td className="py-2 pl-2">
+        <div className="flex flex-col items-start">
         <Button size="sm" variant="ghost" onClick={() => setActive.mutate({ id: a.id, is_active: !a.is_active })}>
           {a.is_active ? 'Archive' : 'Restore'}
         </Button>
+        {fixed || fromLedger ? (
+          <span className="block px-3 text-xs text-slate-400" title="The app needs this account; archive it instead">
+            Required
+          </span>
+        ) : (
+          <DeleteAccount id={a.id} name={a.name} source={a.source} />
+        )}
+        </div>
       </td>
     </tr>
   )

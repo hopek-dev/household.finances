@@ -847,3 +847,30 @@ export function useRenameProvider() {
     await saveList.mutateAsync(list.map((x) => (x === from ? to : x)))
   })
 }
+
+/** How much hangs off an account, shown before deleting it. */
+export const useAccountContents = (id: string | null) =>
+  useQuery({
+    queryKey: ['account-contents', id],
+    enabled: id !== null,
+    staleTime: 0,
+    queryFn: async () => {
+      const [balances, transactions] = await Promise.all([
+        supabase.from('balance_snapshots').select('account_id', { count: 'exact', head: true }).eq('account_id', id!),
+        supabase.from('transactions').select('id', { count: 'exact', head: true }).eq('account_id', id!),
+      ])
+      const error = balances.error ?? transactions.error
+      if (error) throw new Error(error.message)
+      return { balances: balances.count ?? 0, transactions: transactions.count ?? 0 }
+    },
+  })
+
+/** Deletes an account. The database removes its balances, transactions, pension pot and statement history with it. */
+export const useDeleteAccount = () =>
+  useInvalidating<string>(['accounts', 'snapshots', 'transactions', 'budget-transactions', 'pensions', 'planned-sales', 'statement-imports', 'positions', 'connections'], async (id) => {
+    // A planned sale of the asset would otherwise stay behind without anything to take its value from.
+    unwrap(await supabase.from('planned_asset_sales').delete().eq('account_id', id).select('id'))
+    const deleted = unwrap(await supabase.from('accounts').delete().eq('id', id).select('id'))
+    if (deleted.length === 0) throw new Error('The account was not deleted.')
+    return deleted
+  })

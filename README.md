@@ -116,6 +116,8 @@ The page has clickable tabs (the tab is kept in the address, e.g. `/student-loan
 
 **Linked budget lines.** Salary and bonus budgets are take-home pay from Income & Tax; Student Loan Repayment is Hope's monthly payment plus the lumps (and Vanessa's payments once she has a start date). They show in black; type over one to override it (blue) and Reset to relink. The mortgage payment used by the Wealth model is the budget's Mortgage line.
 
+**Editing and deleting accounts.** Name, owner, type and provider are edited in the table. Delete asks first and says what goes with the account (balances, transactions, pension settings, planned sale, statements); Archive hides it and keeps everything. Mortgage and the student loan accounts cannot be deleted.
+
 **Providers.** Chosen from a dropdown; manage the list (add, rename everywhere, remove unused) at the foot of the Accounts page.
 
 **Accounts.** Name, owner, type and provider are editable on the Accounts page (Mortgage and the two student loan accounts keep their name and type). Trading 212 and Monzo accounts are valued only from their connections: typed or imported balances for them are ignored.
