@@ -211,11 +211,11 @@ export const useBudgetTransactions = (from: string, to: string) =>
   useQuery({
     queryKey: ['budget-transactions', from, to],
     queryFn: async () => {
-      const rows: { date: string; amount: number; category_id: string | null; is_transfer: boolean }[] = []
+      const rows: { date: string; amount: number; currency: string; category_id: string | null; is_transfer: boolean }[] = []
       // Pages of 1000 rows (the API's default cap) until exhausted.
       for (let offset = 0; ; offset += 1000) {
         const page = unwrap(
-          await supabase.from('transactions').select('date, amount, category_id, is_transfer').gte('date', from).lte('date', to).order('date').range(offset, offset + 999),
+          await supabase.from('transactions').select('date, amount, currency, category_id, is_transfer').gte('date', from).lte('date', to).order('date').range(offset, offset + 999),
         )
         rows.push(...page)
         if (page.length < 1000) break
@@ -251,6 +251,12 @@ export const useUpdateRule = () =>
 
 export const useDeleteRule = () =>
   useInvalidating<string>(['rules'], async (id) => unwrap(await supabase.from('category_rules').delete().eq('id', id).select().single()))
+
+/** A hand-typed actual for one category and month; it replaces the transaction total. */
+export const useSetOverride = () =>
+  useInvalidating<{ month: string; category_id: string; amount: number }>(['overrides'], async (v) =>
+    unwrap(await supabase.from('monthly_actual_overrides').upsert({ ...v, notes: 'Typed on the Budget page' }, { onConflict: 'household_id,month,category_id' }).select().single()),
+  )
 
 export const useDeleteOverride = () =>
   useInvalidating<string>(['overrides', 'budget-transactions'], async (id) => unwrap(await supabase.from('monthly_actual_overrides').delete().eq('id', id).select().single()))

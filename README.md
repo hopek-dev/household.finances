@@ -86,6 +86,8 @@ The page has clickable tabs (the tab is kept in the address, e.g. `/student-loan
 
 **Pensions.** "Add pension" creates the account, today's value and its contribution settings in one step. To change a pot's value, record a new balance on the Accounts page. To remove a pension from the list, Archive its account on the Accounts page.
 
+**Budget.** Finished months show actuals, taken automatically from categorised transactions (other currencies at today's rate); the rest of the year is a forecast, shaded and in italics. Forecasts come from the budget or recent actuals, with an income and a spending percentage change; bonuses fall in their pay month. Click any cell to type over it (an actual for a finished month, otherwise a forecast), and Reset to go back to the automatic figure. A typed actual, including those from the workbook import, takes the place of transactions for that month until reset.
+
 ### Student loan statements (CSV upload)
 
 Student loans > Upload loan statements takes one or several CSV files at once.

@@ -1,0 +1,81 @@
+import { useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Money } from '@/components/ui/money'
+import type { OutlookCell } from '@/lib/finance'
+
+/**
+ * One category-month. Click to type a value over it: an actual for a finished month, otherwise a forecast.
+ * `manual` marks a hand-typed figure, which can be reset to the automatic one.
+ */
+export function BudgetCell({
+  label,
+  cell,
+  empty,
+  manual,
+  soFar,
+  onSave,
+  onReset,
+}: {
+  label: string
+  cell: OutlookCell
+  /** A finished month with nothing recorded for this category. */
+  empty: boolean
+  manual: boolean
+  /** Actual so far in the month in progress. */
+  soFar?: string | undefined
+  onSave: (v: number) => void
+  onReset: () => void
+}) {
+  const [text, setText] = useState<string | null>(null)
+  const actual = cell.source === 'actual'
+
+  if (text === null) {
+    return (
+      <button
+        type="button"
+        aria-label={`${label}: edit`}
+        title={[manual ? 'Typed by hand' : actual ? 'From transactions' : 'Calculated forecast', soFar].filter(Boolean).join('. ')}
+        className={`w-full rounded px-1 py-0.5 text-right hover:ring-1 hover:ring-slate-400 ${actual ? 'text-slate-900' : 'italic text-slate-600'} ${manual ? 'bg-amber-100' : ''}`}
+        onClick={() => setText(empty ? '' : String(cell.value.toDecimalPlaces(2).toNumber()))}
+      >
+        {empty ? <span className="text-slate-400">–</span> : <Money value={cell.value.toDecimalPlaces(0)} compact />}
+      </button>
+    )
+  }
+
+  const commit = () => {
+    const v = Number(text)
+    if (text.trim() !== '' && Number.isFinite(v) && (empty || v !== cell.value.toDecimalPlaces(2).toNumber())) onSave(v)
+    setText(null)
+  }
+  return (
+    <span className="flex flex-col items-end gap-1">
+      <input
+        aria-label={label}
+        autoFocus
+        inputMode="decimal"
+        className="h-7 w-20 rounded border border-slate-400 px-1 text-right text-sm"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') commit()
+          if (e.key === 'Escape') setText(null)
+        }}
+      />
+      {manual && (
+        <Button
+          size="sm"
+          variant="ghost"
+          onMouseDown={(e) => e.preventDefault()} // keep the input focused so blur does not save first
+          onClick={() => {
+            onReset()
+            setText(null)
+          }}
+        >
+          Reset
+        </Button>
+      )}
+    </span>
+  )
+}
