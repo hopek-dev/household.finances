@@ -1,0 +1,10 @@
+# Not needed to build the web app, and some of it must never leave this computer.
+.env
+.env.*
+reference
+supabase/functions/.env
+supabase/.temp
+docs
+scripts
+test-results
+playwright-report
