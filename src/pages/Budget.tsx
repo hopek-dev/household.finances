@@ -178,10 +178,10 @@ export function Budget() {
         <h1 className="text-xl font-semibold">Budget</h1>
         <label className="flex items-center gap-2 text-sm">
           <span className="font-medium text-slate-700">Budget year</span>
-          <Select className="w-44" value={year} onChange={(e) => setYear(Number(e.target.value))}>
+          <Select className="w-60" value={year} onChange={(e) => setYear(Number(e.target.value))}>
             {[thisYear - 1, thisYear, thisYear + 1].map((y) => (
               <option key={y} value={y}>
-                May {y} – Apr {y + 1}
+                {format(parseISO(periodStart(`${y}-05`, monthConfig)), 'd MMM yy')} – {format(parseISO(periodEnd(`${y + 1}-04`, monthConfig)), 'd MMM yy')}
               </option>
             ))}
           </Select>
@@ -298,8 +298,9 @@ export function Budget() {
                 <th className="py-1 pr-1 text-right">Budget / month</th>
                 {months.map((m) => (
                   <th key={m} title={`${shortDay(periodStart(m, monthConfig))} to ${shortDay(periodEnd(m, monthConfig))}`} className={`px-0.5 py-1 text-right ${monthShade(m)}`}>
-                    {monthLabel(m)}
-                    <span className="block text-[9px] font-normal">to {shortDay(periodEnd(m, monthConfig))}</span>
+                    {monthLabel(m)} {m.slice(2, 4)}
+                    <span className="block whitespace-nowrap text-[9px] font-normal">{shortDay(periodStart(m, monthConfig))} –</span>
+                    <span className="block whitespace-nowrap text-[9px] font-normal">{shortDay(periodEnd(m, monthConfig))}</span>
                     <span className="block text-[9px] font-normal">{kindOfMonth(m)}</span>
                   </th>
                 ))}
