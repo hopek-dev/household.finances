@@ -124,3 +124,23 @@ describe('loanPlan', () => {
     expect(y[30]!.toNumber()).toBeGreaterThanOrEqual(0)
   })
 })
+
+describe('lump sums set for particular months', () => {
+  const run = (overrides: string) => {
+    const a = assumptions('stocks_shares')
+    a.set('hope_lump_overrides', overrides)
+    return loanPlan({ ...base, assumptions: a, today: '2026-05-20' })
+  }
+  it('replaces a May lump, adds one in another month, and ignores past months and bad entries', () => {
+    const usual = run('')
+    expect(usual.hope.months[11]!.lump.toNumber()).toBe(10000)
+    const skipped = run('{"2027-05":0}')
+    expect(skipped.hope.months[11]!.lump.toNumber()).toBe(0)
+    expect(skipped.hope.totalInterest.gt(usual.hope.totalInterest)).toBe(true)
+    const added = run('{"2027-01":5000}')
+    expect(added.hope.months[7]!.lump.toNumber()).toBe(5000)
+    expect(added.hope.months[11]!.lump.toNumber()).toBe(10000)
+    expect(added.hope.totalInterest.lt(usual.hope.totalInterest)).toBe(true)
+    for (const bad of ['{"2025-05":0}', '{"2027-05":-1}', 'not json']) expect(run(bad).hope.totalInterest.toNumber()).toBe(usual.hope.totalInterest.toNumber())
+  })
+})

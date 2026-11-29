@@ -3,6 +3,20 @@ import { money, type MoneyInput } from '@/lib/money'
 import { amortiseHopeLoan, amortiseVanessaLoan, type AssetSale, type ExtraPayment, type HopeLoanResult, type VanessaLoanResult } from './loans'
 import { numAssumption, scheduleMonthIndex, scheduleStartMonth } from './model'
 
+/** The `hope_lump_overrides` assumption: JSON of month (YYYY-MM) to that month's lump sum in pounds. Bad entries are ignored. */
+export function parseLumpOverrides(text: unknown): Record<string, number> {
+  if (typeof text !== 'string' || text === '') return {}
+  try {
+    const raw: unknown = JSON.parse(text)
+    if (!raw || typeof raw !== 'object') return {}
+    return Object.fromEntries(
+      Object.entries(raw).filter((e): e is [string, number] => /^\d{4}-(0[1-9]|1[0-2])$/.test(e[0]) && typeof e[1] === 'number' && Number.isFinite(e[1]) && e[1] >= 0),
+    )
+  } catch {
+    return {}
+  }
+}
+
 export interface LoanPlanInput {
   /** Hope's two UAS loans in pounds (USD balance x the USD rate). */
   hopeLoan1Gbp: MoneyInput
@@ -57,7 +71,15 @@ export function loanPlan(i: LoanPlanInput): LoanPlan {
   const annualLump = i.annualLump !== undefined ? money(i.annualLump) : numAssumption(a, 'hope_loan_annual_lump')
   const rate = i.hopeRate !== undefined ? money(i.hopeRate) : numAssumption(a, 'hope_loan_rate')
 
+  // Lumps set for particular months. Months already past are history, so they are left out.
+  const lumpOverrides: Record<number, number> = {}
+  for (const [month, amount] of Object.entries(parseLumpOverrides(a.get('hope_lump_overrides')))) {
+    const n = month >= start ? scheduleMonthIndex(start, month) : null
+    if (n !== null) lumpOverrides[n] = amount
+  }
+
   const hope = amortiseHopeLoan({
+    lumpOverrides,
     loan1: i.hopeLoan1Gbp,
     loan2: i.hopeLoan2Gbp,
     annualRate: rate,

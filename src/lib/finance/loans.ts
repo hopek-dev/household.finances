@@ -30,6 +30,8 @@ export interface HopeLoanInput {
   /** Schedule month of the first lump; the workbook's schedule starts in June, so its first May is month 12. Default 12. */
   firstLumpMonth?: number
   sales?: AssetSale[]
+  /** Lump sums set for particular schedule months: replaces the May lump in that month, or adds one in any other. */
+  lumpOverrides?: Record<number, MoneyInput>
   /** One-off extra payments on top of the schedule, in the given schedule month (1 = first month). */
   extraPayments?: ExtraPayment[]
   /** From `fromMonth` on, the monthly payment is `monthly` (the latest step that applies wins; before any step, `monthlyPayment`). */
@@ -47,6 +49,8 @@ export interface HopeLoanMonth {
   closing: Decimal
   loan1Closing: Decimal
   loan2Closing: Decimal
+  /** The scheduled lump sum for this month (May, or one set for the month). */
+  lump: Decimal
 }
 
 export interface HopeLoanResult {
@@ -92,11 +96,13 @@ export function amortiseHopeLoan(input: HopeLoanInput): HopeLoanResult {
   let loan1Interest = money(0)
   let loan2Interest = money(0)
 
+  const lumpIn = (t: number, isMay: boolean) => money(input.lumpOverrides?.[t] ?? (isMay ? input.annualLump : 0))
+
   for (let t = 1; t <= horizon; t++) {
     const isMay = t >= firstLump && (t - firstLump) % 12 === 0
     loans.forEach((l, idx) => {
       const o = l.closing
-      const lump = isMay ? l.share.times(input.annualLump) : money(0)
+      const lump = l.share.times(lumpIn(t, isMay))
       // Only loan 1 receives sale proceeds.
       const sale = idx === 0 ? sales.filter((s) => s.toLoan && s.month === t).reduce((a, s) => a.plus(s.proceeds), money(0)) : money(0)
       if (o.lte(0)) {
@@ -132,6 +138,7 @@ export function amortiseHopeLoan(input: HopeLoanInput): HopeLoanResult {
     const interest = loans[0]!.interest.plus(loans[1]!.interest)
     const principal = loans[0]!.principal.plus(loans[1]!.principal)
     out.push({
+      lump: lumpIn(t, isMay),
       month: t,
       interest,
       principal,

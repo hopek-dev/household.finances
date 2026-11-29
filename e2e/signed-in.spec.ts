@@ -410,3 +410,23 @@ test('statements: upload several card and Wise files at once, skip overlaps, rec
     await expect(page.getByRole('row', { name: new RegExp(n) }).getByRole('button', { name: 'Restore' })).toBeVisible()
   }
 })
+
+test('repayment schedule: a lump sum can be set for one month and reset', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/student-loans?tab=schedule')
+  await page.getByLabel('Only months with a lump sum').check()
+  const first = page.getByLabel(/^Lump sum in \d{4}-05$/).first()
+  const usual = await first.inputValue()
+  const label = (await first.getAttribute('aria-label'))!
+  const month = label.slice(-7)
+  await first.fill('1234')
+  await first.press('Enter')
+  const reset = page.getByRole('button', { name: `Reset the lump sum in ${month}` })
+  await expect(reset).toBeVisible()
+  await page.reload()
+  await page.getByLabel('Only months with a lump sum').check()
+  await expect(page.getByLabel(label)).toHaveValue('1234')
+  await reset.click()
+  await expect(page.getByLabel(label)).toHaveValue(usual)
+  await expect(reset).toHaveCount(0)
+})

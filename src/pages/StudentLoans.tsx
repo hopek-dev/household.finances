@@ -26,6 +26,7 @@ import {
   blendedLoanRate,
   currentAssumptions,
   loanPlan,
+  parseLumpOverrides,
   numAssumption,
   payoffScenarios,
   rollForwardLoan,
@@ -187,6 +188,7 @@ export function StudentLoans() {
       </div>
     )
   }
+  const lumpOverrides = parseLumpOverrides(view.a.get('hope_lump_overrides'))
   const { a, perLoan, l1, l2, suggested, modelRate, start, firstLumpMonth, scenario, monthlyPayment, annualLump, hope, hopeTotalGbp, vanessa, vanessaStartMonth, vanessaClearedAt, scenarios, chart, whatIfBase } = view
 
   return (
@@ -333,7 +335,18 @@ export function StudentLoans() {
           )}
           {tab === 'ledger' && <LoanLedger loans={tableLoans} txns={allTxns} />}
           {tab === 'monthly' && <LoanMonthly loans={tableLoans} txns={allTxns} />}
-          {tab === 'schedule' && <LoanSchedule hope={hope} vanessa={vanessa} start={start} vanessaStartMonth={vanessaStartMonth} loans={tableLoans} />}
+          {tab === 'schedule' && <LoanSchedule hope={hope} vanessa={vanessa} start={start} vanessaStartMonth={vanessaStartMonth} loans={tableLoans} lumps={{
+            overrides: lumpOverrides,
+            annualLump: annualLump.toNumber(),
+            saving: setAssumption.isPending,
+            error: setAssumption.error,
+            onSet: (month, amount) => {
+              const next = { ...lumpOverrides }
+              if (amount === null) delete next[month]
+              else next[month] = amount
+              setAssumption.mutate({ key: 'hope_lump_overrides', value_type: 'text', value_text: JSON.stringify(next), notes: 'Lump sums set for particular months' })
+            },
+          }} />}
           {tab === 'whatif' && <LoanWhatIf base={whatIfBase} start={start} currentMonthly={monthlyPayment.toNumber()} currentLump={annualLump.toNumber()} loanNames={[loanList[0] ? loanLabel(loanList[0]) : 'Loan 1', loanList[1] ? loanLabel(loanList[1]) : 'Loan 2']} />}
           {tab === 'upload' && upload}
         </TabPanel>

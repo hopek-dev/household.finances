@@ -1,11 +1,12 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Select } from '@/components/ui/field'
+import { ErrorNote, Select } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { rollForwardLoan, scheduleMonthLabel, type HopeLoanResult, type VanessaLoanResult } from '@/lib/finance'
 import { money } from '@/lib/money'
 import { Money } from '@/components/ui/money'
+import { EditableNumber } from '@/components/ui/editable'
 import { loanLabel } from '@/lib/loan-statement'
 
 /** "Loan 1 (…2374)": compact enough for a column heading. */
@@ -234,14 +235,53 @@ function Monthly({ loans, txns }: { loans: TableLoan[]; txns: TableTxn[] }) {
   )
 }
 
+/** One month's lump sum, editable; months set by hand are marked and can be reset. */
+function LumpCell({ month, amount, lumps }: { month: string; amount: number; lumps: LumpEditing }) {
+  const edited = month in lumps.overrides
+  return (
+    <span className="flex items-center gap-1">
+      <EditableNumber label={`Lump sum in ${month}`} value={amount} className="w-24" disabled={lumps.saving} onSave={(v) => lumps.onSet(month, Math.max(0, v))} />
+      {edited && (
+        <Button size="sm" variant="ghost" disabled={lumps.saving} aria-label={`Reset the lump sum in ${month}`} onClick={() => lumps.onSet(month, null)}>
+          Reset
+        </Button>
+      )}
+    </span>
+  )
+}
+
 /** The projected repayment schedule from the model: Hope's two loans together, and Vanessa's. */
-function Projection({ hope, vanessa, start, vanessaStartMonth, loans }: { hope: HopeLoanResult; vanessa: VanessaLoanResult | null; start: string; vanessaStartMonth: number | null; loans: TableLoan[] }) {
+export interface LumpEditing {
+  /** Months (YYYY-MM) whose lump sum has been set by hand. */
+  overrides: Record<string, number>
+  /** The usual May lump. */
+  annualLump: number
+  /** `null` puts the month back to the usual amount. */
+  onSet: (month: string, amount: number | null) => void
+  saving: boolean
+  error: unknown
+}
+
+interface ProjectionProps {
+  hope: HopeLoanResult
+  vanessa: VanessaLoanResult | null
+  start: string
+  vanessaStartMonth: number | null
+  loans: TableLoan[]
+  lumps: LumpEditing
+}
+
+function Projection({ hope, vanessa, start, vanessaStartMonth, loans, lumps }: ProjectionProps) {
   const [who, setWho] = useState<'hope' | 'vanessa'>('hope')
   const [all, setAll] = useState(false)
-  const hopeRows = hope.months.slice(0, hope.monthsToPayoff)
+  const [lumpOnly, setLumpOnly] = useState(false)
+  const payoffRows = hope.months.slice(0, hope.monthsToPayoff)
+  const hasLump = (m: (typeof payoffRows)[number]) => m.lump.gt(0) || scheduleMonthLabel(start, m.month) in lumps.overrides
+  const hopeRows = lumpOnly ? payoffRows.filter(hasLump) : payoffRows
   const vanessaEnd = vanessa ? Math.max(1, vanessa.months.findIndex((m) => m.closing.isZero()) + 1 || vanessa.months.length) : 0
   const vanessaRows = vanessa ? vanessa.months.slice(0, vanessaEnd) : []
   const total = who === 'hope' ? hopeRows.length : vanessaRows.length
+  const monthsToClear = who === 'hope' ? payoffRows.length : vanessaRows.length
   const limit = all ? total : Math.min(24, total)
 
   return (
@@ -254,8 +294,14 @@ function Projection({ hope, vanessa, start, vanessaStartMonth, loans }: { hope: 
           </option>
         </Select>
         <span className="text-slate-600">
-          {who === 'vanessa' && !vanessaStartMonth ? `No payments assumed yet; showing ${total} months of interest adding to her balance, starting ${start}.` : `${total} months to clear, starting ${start}.`}
+          {who === 'vanessa' && !vanessaStartMonth ? `No payments assumed yet; showing ${total} months of interest adding to her balance, starting ${start}.` : `${monthsToClear} months to clear, starting ${start}.`}
         </span>
+        {who === 'hope' && (
+          <label className="flex items-center gap-1">
+            <input type="checkbox" checked={lumpOnly} onChange={(e) => setLumpOnly(e.target.checked)} />
+            Only months with a lump sum
+          </label>
+        )}
       </div>
       <div className="overflow-x-auto">
         {who === 'hope' ? (
@@ -264,6 +310,7 @@ function Projection({ hope, vanessa, start, vanessaStartMonth, loans }: { hope: 
               <tr className="text-left text-slate-600">
                 <th className="py-1">#</th>
                 <th className="py-1">Month</th>
+                <th className="py-1 pl-3">Lump sum (£)</th>
                 <th className="py-1 text-right">Payment</th>
                 <th className="py-1 text-right">Interest</th>
                 <th className="py-1 text-right">Principal</th>
@@ -277,6 +324,9 @@ function Projection({ hope, vanessa, start, vanessaStartMonth, loans }: { hope: 
                 <tr key={m.month} className="border-t border-slate-100">
                   <td className="py-1">{m.month}</td>
                   <td className="py-1">{scheduleMonthLabel(start, m.month)}</td>
+                  <td className="py-1 pl-3">
+                    <LumpCell month={scheduleMonthLabel(start, m.month)} amount={m.lump.toNumber()} lumps={lumps} />
+                  </td>
                   <td className={num}><Money value={m.payment} /></td>
                   <td className={num}><Money value={m.interest} /></td>
                   <td className={num}><Money value={m.principal} /></td>
@@ -312,6 +362,15 @@ function Projection({ hope, vanessa, start, vanessaStartMonth, loans }: { hope: 
           </table>
         )}
       </div>
+      {who === 'hope' && (
+        <>
+          <ErrorNote error={lumps.error} />
+          <p className="mt-3 text-sm text-slate-600">
+            Type an amount in any month&apos;s lump sum and save it: 0 skips that month&apos;s lump, and Reset puts the usual <Money value={lumps.annualLump} /> May lump (or none) back. Changes are saved and feed
+            the overview, the what-if tab and the wealth model.
+          </p>
+        </>
+      )}
       {total > 24 && (
         <Button className="mt-3" size="sm" variant="outline" onClick={() => setAll(!all)}>
           {all ? 'Show the first 24 months' : `Show all ${total} months`}
@@ -333,5 +392,4 @@ const panel = (title: string, children: ReactNode) => (
 
 export const LoanLedger = ({ loans, txns }: { loans: TableLoan[]; txns: TableTxn[] }) => panel('Ledger', <Ledger loans={loans} txns={txns} />)
 export const LoanMonthly = ({ loans, txns }: { loans: TableLoan[]; txns: TableTxn[] }) => panel('Monthly summary', <Monthly loans={loans} txns={txns} />)
-export const LoanSchedule = ({ hope, vanessa, start, vanessaStartMonth, loans }: { hope: HopeLoanResult; vanessa: VanessaLoanResult | null; start: string; vanessaStartMonth: number | null; loans: TableLoan[] }) =>
-  panel('Repayment schedule', <Projection hope={hope} vanessa={vanessa} start={start} vanessaStartMonth={vanessaStartMonth} loans={loans} />)
+export const LoanSchedule = (props: ProjectionProps) => panel('Repayment schedule', <Projection {...props} />)
