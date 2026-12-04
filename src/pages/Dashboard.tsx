@@ -44,7 +44,8 @@ export function Dashboard() {
   }
 
   const s = summariseNetWorth(toBalances(valued), rateTable(rates))
-  const usd = rates.USD ? <Money value={gbpToUsd(s.netWorth, rates.USD.rate)} currency="USD" /> : undefined
+  // Each headline figure also in dollars, at the rate in force.
+  const inUsd = (gbp: typeof s.netWorth) => (rates.USD ? { sub: <Money value={gbpToUsd(gbp, rates.USD.rate)} currency="USD" /> } : {})
   const threshold = Number(assumptions.data?.get('stale_balance_days')?.value_numeric ?? 30)
   const staleAccounts = active.filter((v) => isStale(v.asOf, today(), threshold))
   const missingRates = [...new Set(active.filter((v) => !v.rate).map((v) => v.account.currency))]
@@ -79,11 +80,11 @@ export function Dashboard() {
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5">
-        <Stat className="col-span-2 border-0 bg-linear-to-br from-blue-700 to-slate-900 text-white lg:col-span-1 [&_p]:text-white/80 [&_p:nth-of-type(2)]:text-white" label="Net worth" value={<Money value={s.netWorth} className={s.netWorth.isNegative() ? 'text-red-300' : 'text-white'} />} {...(usd ? { sub: usd } : {})} />
-        <Stat label="Total assets" icon={Wallet} value={<Money value={s.assets} />} />
-        <Stat label="Total liabilities" icon={Landmark} value={<Money value={s.liabilities} />} />
-        <Stat label="Investable (cash + S&S)" icon={TrendingUp} value={<Money value={s.investable} />} />
-        <Stat label="Illiquid (pensions + property)" icon={PiggyBank} value={<Money value={s.illiquid} />} />
+        <Stat className="col-span-2 border-0 bg-linear-to-br from-blue-700 to-slate-900 text-white lg:col-span-1 [&_p]:text-white/80 [&_p:nth-of-type(2)]:text-white" label="Net worth" value={<Money value={s.netWorth} className={s.netWorth.isNegative() ? 'text-red-300' : 'text-white'} />} {...inUsd(s.netWorth)} />
+        <Stat label="Total assets" icon={Wallet} value={<Money value={s.assets} />} {...inUsd(s.assets)} />
+        <Stat label="Total liabilities" icon={Landmark} value={<Money value={s.liabilities} />} {...inUsd(s.liabilities)} />
+        <Stat label="Investable (cash + S&S)" icon={TrendingUp} value={<Money value={s.investable} />} {...inUsd(s.investable)} />
+        <Stat label="Illiquid (pensions + property)" icon={PiggyBank} value={<Money value={s.illiquid} />} {...inUsd(s.illiquid)} />
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
