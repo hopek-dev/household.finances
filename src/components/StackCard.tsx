@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { BigAmount } from '@/components/BigAmount'
 import type { Brand } from '@/lib/brand'
 import { cn } from '@/lib/utils'
@@ -47,8 +47,8 @@ export function StackCard({
   return (
     <li
       aria-label={title}
-      className={cn('stack-card relative rounded-[1.75rem] shadow-[0_-6px_18px_rgb(0_0_0/0.35)] first:mt-0', !last && 'pb-9', ink)}
-      style={{ background: brand.background, animationDelay: `${index * 70}ms`, zIndex: index + 1, marginTop: index === 0 ? 0 : '-2rem' }}
+      className={cn('stack-card rounded-[1.75rem] shadow-[0_-6px_18px_rgb(0_0_0/0.35)] first:mt-0', !last && 'pb-9', ink)}
+      style={{ background: brand.background, animationDelay: `${index * 70}ms`, zIndex: index + 1, marginTop: index === 0 ? 0 : '-2rem', '--i': index } as CSSProperties}
     >
       <button
         type="button"
@@ -82,12 +82,40 @@ export function StackCard({
   )
 }
 
-/** The cards of one stack. */
+/**
+ * The cards of one stack. As the page scrolls, each card sticks near the top once it gets there, so the cards pile up
+ * like a wallet; those already covered shrink and dim a little for each card on top of them.
+ */
 export function Stack({ label, children }: { label: string; children: ReactNode }) {
+  const list = useRef<HTMLUListElement>(null)
+  useEffect(() => {
+    const ul = list.current
+    if (!ul) return
+    let frame = 0
+    const update = () => {
+      frame = 0
+      const cards = [...ul.children] as HTMLElement[]
+      const stuck = cards.map((el) => {
+        const style = getComputedStyle(el)
+        return style.position === 'sticky' && el.getBoundingClientRect().top <= parseFloat(style.top) + 1
+      })
+      cards.forEach((el, i) => el.style.setProperty('--depth', String(Math.min(4, stuck.slice(i + 1).filter(Boolean).length))))
+    }
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update)
+    }
+    window.addEventListener('scroll', schedule, { passive: true })
+    window.addEventListener('resize', schedule)
+    update()
+    return () => {
+      window.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
+      cancelAnimationFrame(frame)
+    }
+  }, [])
   return (
-    <ul aria-label={label} className="flex flex-col">
+    <ul ref={list} aria-label={label} className="flex flex-col">
       {children}
     </ul>
   )
 }
-

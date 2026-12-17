@@ -259,9 +259,28 @@ main table[data-stacked] tbody td > form {
     opacity: 0;
   }
 }
+:root {
+  --stack-top: 0.75rem;
+}
+@media (max-width: 767px) {
+  /* Below the phone's title bar. */
+  :root {
+    --stack-top: 3.75rem;
+  }
+}
 .stack-card {
   animation: rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.25s;
+  transform-origin: 50% 0;
+  transform: scale(calc(1 - var(--depth, 0) * 0.04));
+  filter: brightness(calc(1 - var(--depth, 0) * 0.14));
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.3s;
+  /* Cards stick one band apart as they reach the top, the first four stepping down and the rest sharing the last step. */
+  position: sticky;
+  top: calc(var(--stack-top) + min(var(--i, 0), 3) * 3.5rem);
+}
+/* An open card scrolls normally: it can be taller than the screen. */
+.stack-card:has(> button[aria-expanded="true"]) {
+  position: relative;
 }
 .stack-card:has(> button:active) {
   transform: scale(0.985);
