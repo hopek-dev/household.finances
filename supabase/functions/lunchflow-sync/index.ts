@@ -1,5 +1,5 @@
-// Syncs Lunch Flow: lists the accounts and their balances, and for each card linked to an app account saves what is owed
-// and imports posted transactions. An account matched to a loan is only recorded for comparison: nothing is written to
+// Syncs Lunch Flow: lists the accounts and their balances, and for each card or cash account linked to an app account saves
+// the balance and imports posted transactions. An account matched to a loan is only recorded for comparison: nothing is written to
 // the loan ledger. READ-ONLY toward Lunch Flow. Callable by a signed-in member or the scheduler.
 // The key is the function secret LUNCHFLOW_API_KEY. It is one key for one Lunch Flow login, so the function only runs
 // when the project holds exactly one household.
@@ -7,7 +7,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { adminClient, authenticate, cors, json, rateToGbp } from '../_shared/auth.ts'
 import { alreadyStored, isCardPayment, MATCH_DAYS } from '../_shared/cardMatch.ts'
 import { categorise, type RuleRow } from '../_shared/categorise.ts'
-import { createLunchFlowClient, LunchFlowError, parseAccounts, parseBalance, parseTransactions, type LunchFlowTxn } from '../_shared/lunchflow.ts'
+import { createLunchFlowClient, LunchFlowError, parseAccounts, parseBalance, parseTransactions, storedBalance, type LunchFlowTxn } from '../_shared/lunchflow.ts'
 
 /** Nothing before 2026 is imported (the app ignores it). */
 const HISTORY_START = '2026-01-01'
@@ -25,6 +25,7 @@ interface Account {
   source: string
   external_account_id: string | null
   currency: string
+  type: string
 }
 type Client = ReturnType<typeof createLunchFlowClient>
 
@@ -48,7 +49,7 @@ async function markAccounts(admin: SupabaseClient, householdId: string, feeds: F
 
 async function syncCard(admin: SupabaseClient, client: Client, householdId: string, connectionId: string, feed: Feed, currency: string, rules: RuleRow[]): Promise<{ added: number; matched: number }> {
   const account = need(
-    await admin.from('accounts').select('id, source, external_account_id, currency').eq('household_id', householdId).eq('id', feed.account_id!).single(),
+    await admin.from('accounts').select('id, source, external_account_id, currency, type').eq('household_id', householdId).eq('id', feed.account_id!).single(),
     'Could not read the linked account',
   ) as Account
   if (account.source !== 'manual' && account.source !== 'lunchflow') throw new LunchFlowError('The linked account is fed by another connection: link this card to a different one')
@@ -58,7 +59,7 @@ async function syncCard(admin: SupabaseClient, client: Client, householdId: stri
     'Could not mark the account as synced',
   )
 
-  // ---- amount owed (the app stores a card's balance as a positive amount owed)
+  // ---- balance: the amount owed for a card or other liability, the amount held for cash
   const balance = parseBalance(await client.get(`/accounts/${feed.external_id}/balance`))
   need(
     await admin.from('balance_snapshots').upsert(
@@ -66,7 +67,7 @@ async function syncCard(admin: SupabaseClient, client: Client, householdId: stri
         household_id: householdId,
         account_id: account.id,
         as_of_date: new Date().toISOString().slice(0, 10),
-        native_value: balance.amount === 0 ? 0 : -balance.amount,
+        native_value: storedBalance(account.type, balance.amount),
         fx_rate_to_gbp: await rateToGbp(admin, householdId, balance.currency),
         source: 'lunchflow',
       },

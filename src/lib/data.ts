@@ -937,10 +937,14 @@ export interface CardLink {
   name: string
   currency: string
   owner: 'Hope' | 'Vanessa' | 'Joint'
+  /** For a new account: a credit card (a liability) or an account holding money. */
+  kind: 'card' | 'cash'
+  /** The bank or card issuer, kept on a new account. */
+  provider: string | null
 }
 
 /**
- * Chooses the account a card feeds, then syncs. The account is also set up for statement uploads, so that history
+ * Chooses the account a card or cash account feeds, then syncs. The account is also set up for statement uploads, so that history
  * from before the connection can be added by CSV.
  */
 export const useLinkCard = () => {
@@ -948,9 +952,11 @@ export const useLinkCard = () => {
   return useMutation({
     mutationFn: async (v: CardLink): Promise<CardSyncResult> => {
       let accountId = v.target
+      // Statements are read the same way for a card as for a bank account; Wise has its own layout.
+      const statementKind = v.kind === 'card' ? 'credit_card' : /wise/i.test(v.provider ?? '') ? 'wise' : 'bank'
       if (accountId === 'new') {
         const created = unwrap(
-          await supabase.from('accounts').insert({ name: v.name, owner: v.owner, type: 'liability', currency: v.currency, provider: 'American Express', source: 'manual' }).select('id'),
+          await supabase.from('accounts').insert({ name: v.name, owner: v.owner, type: v.kind === 'card' ? 'liability' : 'cash', currency: v.currency, provider: v.provider, source: 'manual' }).select('id'),
         )
         accountId = created[0]!.id
       } else if (accountId) {
@@ -958,7 +964,7 @@ export const useLinkCard = () => {
       }
       if (accountId) {
         const existing = unwrap(await supabase.from('statement_sources').select('id').eq('account_id', accountId))
-        if (existing.length === 0) unwrap(await supabase.from('statement_sources').insert({ account_id: accountId, name: v.name, kind: 'credit_card' }).select('id'))
+        if (existing.length === 0) unwrap(await supabase.from('statement_sources').insert({ account_id: accountId, name: v.name, kind: statementKind }).select('id'))
         // An account takes one card: any other card feeding it lets go first.
         unwrap(await supabase.from('card_feeds').update({ account_id: null }).eq('account_id', accountId).neq('id', v.feedId).select('id'))
       }

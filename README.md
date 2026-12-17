@@ -214,7 +214,7 @@ pay period).
 saved rules first, then from how the same payee was categorised before (at least four in five agreeing, money in and
 money out judged separately). Untick anything wrong, then apply. Categorised transactions are never changed.
 
-### Amex and other cards (Lunch Flow)
+### Amex, Wise and other accounts (Lunch Flow)
 
 Cards without a usable API of their own sync through [Lunch Flow](https://www.lunchflow.app), a paid service that reads
 them by open banking. It handles your card data, so read its terms first.
@@ -227,6 +227,7 @@ them by open banking. It handles your card data, so read its terms first.
 
 After that the cards sync every six hours (Lunch Flow itself refreshes daily).
 
+- A card is kept as what you owe; a **cash** account, such as Wise, as what you hold. Choose which when you link it.
 - Only posted transactions are imported; pending ones arrive once they post.
 - Categorisation rules apply as for Monzo. "Payment received - thank you" on a card is marked as a transfer.
 - A linked account's balance (the amount owed) comes only from Lunch Flow.

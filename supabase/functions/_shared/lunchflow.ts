@@ -107,3 +107,13 @@ export function parseBalance(body: unknown): { amount: number; currency: string 
   if (typeof b.amount !== 'number' || !Number.isFinite(b.amount) || !currency) throw new LunchFlowError('Lunch Flow returned no balance')
   return { amount: b.amount, currency }
 }
+
+/**
+ * The balance the app stores for an account fed by Lunch Flow. A card or other liability is kept as the amount owed
+ * (Lunch Flow reports it negative); anything else, such as a Wise balance, as the amount held (reported positive).
+ */
+export function storedBalance(accountType: string, reported: number): number {
+  const value = accountType === 'liability' ? -reported : reported
+  return value === 0 ? 0 : value
+}
+

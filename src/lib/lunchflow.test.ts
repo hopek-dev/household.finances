@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { alreadyStored, isCardPayment } from '../../supabase/functions/_shared/cardMatch'
-import { assertReadOnly, createLunchFlowClient, parseAccounts, parseBalance, parseTransactions } from '../../supabase/functions/_shared/lunchflow'
+import { assertReadOnly, createLunchFlowClient, parseAccounts, parseBalance, parseTransactions, storedBalance } from '../../supabase/functions/_shared/lunchflow'
 
 const txn = { id: 'abc', accountId: 1, amount: -4.5, currency: 'GBP', date: '2026-10-01', merchant: 'Coffee Shop', description: 'COFFEE SHOP LONDON', isPending: false }
 
@@ -55,3 +55,14 @@ describe('the same card transaction by two routes', () => {
     expect(isCardPayment({ date: '2026-09-03', amount: 20, description: 'SHOP REFUND' })).toBe(false)
   })
 })
+
+describe('the balance stored for a linked account', () => {
+  it('is what is owed for a card and what is held for cash', () => {
+    expect(storedBalance('liability', -1081.75)).toBe(1081.75)
+    expect(storedBalance('cash', 960.02)).toBe(960.02)
+    expect(storedBalance('cash', -12)).toBe(-12)
+    expect(storedBalance('liability', 0)).toBe(0)
+    expect(Object.is(storedBalance('liability', 0), 0)).toBe(true)
+  })
+})
+
