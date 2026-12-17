@@ -55,7 +55,8 @@ test('accounts: lists the register and records a balance', async ({ page }) => {
   await expect(page.getByLabel('New balance for Cash - Vanessa')).toHaveCount(0)
   await page.getByRole('listitem', { name: 'Vanessa Student Loan', exact: true }).getByRole('button').first().click()
   await page.getByLabel('New balance for Vanessa Student Loan').fill('14300')
-  await page.getByLabel('New balance for Vanessa Student Loan').press('Enter')
+  // A real click: it fails if another card is drawn over the button.
+  await page.getByRole('button', { name: 'Save balance' }).click()
   await expect(page.getByLabel('New balance for Vanessa Student Loan')).toHaveValue('')
 })
 

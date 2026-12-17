@@ -281,6 +281,8 @@ main table[data-stacked] tbody td > form {
 /* An open card scrolls normally: it can be taller than the screen. */
 .stack-card:has(> button[aria-expanded="true"]) {
   position: relative;
+  /* No sticky offset: on a relative card it would push the card down over the one after it. */
+  top: auto;
 }
 .stack-card:has(> button:active) {
   transform: scale(0.985);
