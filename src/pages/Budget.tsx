@@ -1,6 +1,7 @@
 import { TaxRatesWarning } from '@/components/TaxRatesWarning'
 import { PageHeader, PageTabs, usePageTab } from '@/components/page'
-import { Stat } from '@/components/ui/stat'
+import { ArrowDownLeft, ArrowUpRight, PiggyBank } from 'lucide-react'
+import { Hero, Stat, StatStrip } from '@/components/ui/stat'
 import { useState } from 'react'
 import { differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { BudgetCell, PlanCell } from '@/components/BudgetCell'
@@ -350,20 +351,23 @@ export function Budget() {
       <PageTabs tabs={TABS} active={tab} onChange={setTab} label="Budget views">
         {tab === 'overview' && (
           <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Stat label={showForecast ? 'Income outlook' : 'Income so far'} value={<Money value={showForecast ? inc.outlook : inc.actual} />} sub={<>budget <Money value={inc.budget} /></>} />
-            <Stat label={showForecast ? 'Spending outlook' : 'Spending so far'} value={<Money value={showForecast ? exp.outlook : exp.actual} />} sub={<>budget <Money value={exp.budget} /></>} />
+          <Hero
+            tone="amber"
+            label="Disposable income"
+            amount={showForecast ? inc.outlook.minus(exp.outlook) : inc.actual.minus(exp.actual)}
+            sub={<>budget <Money value={inc.budget.minus(exp.budget)} /></>}
+          />
+          <StatStrip columns={3}>
+            <Stat icon={ArrowDownLeft} tint="#4ade80" label={showForecast ? 'Income outlook' : 'Income so far'} value={<Money value={showForecast ? inc.outlook : inc.actual} />} sub={<>budget <Money value={inc.budget} /></>} />
+            <Stat icon={ArrowUpRight} tint="#fb8686" label={showForecast ? 'Spending outlook' : 'Spending so far'} value={<Money value={showForecast ? exp.outlook : exp.actual} />} sub={<>budget <Money value={exp.budget} /></>} />
             <Stat
-              label="Disposable income"
-              value={<Money value={showForecast ? inc.outlook.minus(exp.outlook) : inc.actual.minus(exp.actual)} />}
-              sub={<>budget <Money value={inc.budget.minus(exp.budget)} /></>}
-            />
-            <Stat
+              icon={PiggyBank}
+              tint="#7aa7ff"
               label="Savings rate"
-              value={(showForecast ? inc.outlook : inc.actual).isZero() ? '—' : <Percent value={savingsRate(showForecast ? inc.outlook : inc.actual, showForecast ? exp.outlook : exp.actual)} />}
+              value={(showForecast ? inc.outlook : inc.actual).isZero() ? 'â€”' : <Percent value={savingsRate(showForecast ? inc.outlook : inc.actual, showForecast ? exp.outlook : exp.actual)} />}
               sub={showForecast ? 'full-year outlook' : 'finished months'}
             />
-          </div>
+          </StatStrip>
           <div className="grid grid-cols-1 gap-4 2xl:grid-cols-2">
             <ChartCard title="Income and spending by month" subtitle={showForecast ? 'Finished months are actuals; later months are the forecast' : 'Actuals'}>
               <Columns

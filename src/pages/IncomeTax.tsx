@@ -4,6 +4,8 @@ import { useState } from 'react'
 import { TaxYears, taxYearLabel } from '@/components/TaxYears'
 import { PersonPay } from '@/components/PersonPay'
 import { Card } from '@/components/ui/card'
+import { Percent as PercentIcon, Receipt, Wallet } from 'lucide-react'
+import { Hero, Stat, StatStrip } from '@/components/ui/stat'
 import { ErrorNote, Select } from '@/components/ui/field'
 import { today, useAssumptionRows, useIncomeSources, useTaxYears } from '@/lib/data'
 import { currentAssumptions, effectiveRate, parsePayChanges, payForTaxYear, pickTaxYear, taxParams, taxYearOf } from '@/lib/finance'
@@ -68,19 +70,12 @@ export function IncomeTax() {
       <PageTabs tabs={TABS} active={tab} onChange={setTab} label="Income and tax views">
         {tab === 'overview' && (
           <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              ['Gross income', <Money key="g" value={gross} />],
-              ['Income tax + NI', <Money key="t" value={tax} />],
-              ['Net income', <Money key="n" value={net} />],
-              ['Effective rate', <Percent key="e" value={effectiveRate(tax, gross)} />],
-            ].map(([label, value]) => (
-              <Card key={String(label)} className="p-4">
-                <p className="text-sm text-slate-600">{label}</p>
-                <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
-              </Card>
-            ))}
-          </div>
+          <Hero tone="teal" label="Net income" amount={net} sub={<>{taxYearLabel(shown)}, after tax and National Insurance</>} />
+          <StatStrip columns={3}>
+            <Stat icon={Wallet} tint="#4ade80" label="Gross income" value={<Money value={gross} />} />
+            <Stat icon={Receipt} tint="#fb8686" label="Income tax + NI" value={<Money value={tax} />} />
+            <Stat icon={PercentIcon} tint="#fbbf24" label="Effective rate" value={<Percent value={effectiveRate(tax, gross)} />} sub="tax and NI over gross pay" />
+          </StatStrip>
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             {people
               .filter((x) => x.gross.gt(0))

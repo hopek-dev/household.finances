@@ -3,7 +3,7 @@ import { CardFeeds } from '@/components/CardFeeds'
 import { PERIODS, periodRange, type Period } from '@/lib/date-range'
 import { currentAssumptions, parseMonthConfig } from '@/lib/finance'
 import { PageHeader, PageTabs, usePageTab } from '@/components/page'
-import { Stat } from '@/components/ui/stat'
+import { Stat, StatStrip } from '@/components/ui/stat'
 import { ChartCard, RankedBars } from '@/components/charts'
 import { useState } from 'react'
 import { format, formatDistanceToNow, parseISO } from 'date-fns'
@@ -296,12 +296,12 @@ export function Transactions() {
           <ErrorNote error={error ?? setCat.error ?? addRule.error} />
           {(txns.data?.rows ?? []).length > 0 && (
             <>
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <StatStrip columns={4}>
                 <Stat label="Matching" value={txns.data!.rows.length} sub="transactions matching the filters" />
                 <Stat label="Money in" value={<Money value={txns.data!.rows.filter((t) => !t.is_transfer && t.amount > 0).reduce((a, t) => a + t.amount, 0)} />} sub="transfers left out" />
                 <Stat label="Money out" value={<Money value={-txns.data!.rows.filter((t) => !t.is_transfer && t.amount < 0).reduce((a, t) => a + t.amount, 0)} />} sub="transfers left out" />
                 <Stat label="Uncategorised" value={txns.data!.rows.filter((t) => !t.category_id && !t.is_transfer).length} sub="not yet in the budget" />
-              </div>
+              </StatStrip>
               <ChartCard title="Spending by category" subtitle="Money out among all matching transactions, in their own currency">
                 <RankedBars
                   data={[

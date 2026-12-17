@@ -13,7 +13,7 @@ import { EditableText } from '@/components/ui/editable'
 import { ErrorNote, Field, Select } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Money } from '@/components/ui/money'
-import { Stat } from '@/components/ui/stat'
+import { Hero, Stat, StatStrip } from '@/components/ui/stat'
 import {
   today,
   useAccounts,
@@ -350,11 +350,11 @@ export function Accounts() {
       {adding && <AddAccount knownCurrencies={Object.keys(rates)} onDone={() => setAdding(false)} />}
       {noRate.length > 0 && <ErrorNote error={new Error(`No FX rate for ${[...new Set(noRate)].join(', ')}. Add one on the FX page to value these accounts.`)} />}
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <Hero tone="blue" label="Net worth" amount={assets.minus(debts)} />
+      <StatStrip columns={2}>
         <Stat label="Assets" value={<Money value={assets} />} />
         <Stat label="Liabilities" value={<Money value={debts} />} />
-        <Stat className="col-span-2 sm:col-span-1" label="Net worth" value={<Money value={assets.minus(debts)} />} />
-      </div>
+      </StatStrip>
 
       {valued.length === 0 && <Card className="text-slate-600">No accounts yet.</Card>}
 

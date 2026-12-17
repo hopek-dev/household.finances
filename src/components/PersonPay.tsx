@@ -3,7 +3,7 @@ import { monthLabel, PayPackageEditor } from '@/components/PayPackage'
 import { taxYearLabel } from '@/components/TaxYears'
 import { Card } from '@/components/ui/card'
 import { Money, Percent } from '@/components/ui/money'
-import { Stat } from '@/components/ui/stat'
+import { Hero, Stat, StatStrip } from '@/components/ui/stat'
 import { today } from '@/lib/data'
 import { effectiveRate, type PayChange, type TaxYearPay } from '@/lib/finance'
 import { cn } from '@/lib/utils'
@@ -44,12 +44,12 @@ export function PersonPay({ person, year, pay, rows, changes }: { person: 'Hope'
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Take-home" value={<Money value={result.netAnnual} />} sub={`Tax year ${taxYearLabel(year)}`} />
+      <Hero tone="teal" label={`${person}: take-home`} amount={result.netAnnual} sub={`Tax year ${taxYearLabel(year)}`} />
+      <StatStrip columns={3}>
         <Stat label={monthLabel(month.month)} value={<Money value={month.netSalary.plus(month.netBonus)} />} sub={month.netBonus.isZero() ? 'Take-home that month' : 'Take-home, with bonus'} />
         <Stat label="Tax and NI" value={<Money value={result.totalTaxAndNi} />} sub={<>On <Money value={gross} /> gross</>} />
         <Stat label="Effective rate" value={<Percent value={effectiveRate(result.totalTaxAndNi, gross)} />} sub="Tax and NI over gross pay" />
-      </div>
+      </StatStrip>
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <Card>

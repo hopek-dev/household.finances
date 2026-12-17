@@ -1,6 +1,6 @@
 import { format, parseISO } from 'date-fns'
 import { PageHeader, PageTabs, usePageTab } from '@/components/page'
-import { Stat } from '@/components/ui/stat'
+import { Hero, Stat, StatStrip } from '@/components/ui/stat'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -85,12 +85,15 @@ export function Fx() {
       <PageTabs tabs={TABS} active={tab} onChange={setTab} label="FX views">
         {tab === 'rates' && (
           <>
+          {rates.USD && (
+            <Hero tone="teal" label="1 US dollar in pounds" value={`£${rates.USD.rate.toSignificantDigits(5).toString()}`} sub={`£1 = ${rates.USD.rate.pow(-1).toSignificantDigits(5).toString()} USD · ${rates.USD.asOf}`} />
+          )}
           {current.length > 0 && (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            <StatStrip columns={5}>
               {current.map(([c, r]) => (
                 <Stat key={c} label={`1 ${c} in pounds`} value={`£${r.rate.toSignificantDigits(5).toString()}`} sub={`£1 = ${r.rate.pow(-1).toSignificantDigits(5).toString()} ${c} · ${r.asOf}`} />
               ))}
-            </div>
+            </StatStrip>
           )}
           <Card className="overflow-x-auto">
             <h2 className="mb-2 font-semibold">In force</h2>

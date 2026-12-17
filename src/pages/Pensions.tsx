@@ -2,8 +2,9 @@ import { PageHeader, PageTabs, usePageTab } from '@/components/page'
 import { useState } from 'react'
 import { AddPension } from '@/components/AddPension'
 import { PensionPots } from '@/components/PensionPots'
+import { PiggyBank, TrendingUp } from 'lucide-react'
+import { Hero, Stat, StatStrip } from '@/components/ui/stat'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { ChartCard, Columns, Trend } from '@/components/charts'
 import { ErrorNote } from '@/components/ui/field'
 import {
@@ -81,18 +82,11 @@ export function Pensions() {
       <PageTabs tabs={TABS} active={tab} onChange={setTab} label="Pension views">
         {tab === 'overview' && (
           <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            {[
-              ['Current value', <Money key="c" value={current} />],
-              ['Projected at retirement', <Money key="p" value={total} />],
-              ['Growth / contribution growth', <span key="g"><Percent value={growth} /> / <Percent value={contributionGrowth} /></span>],
-            ].map(([label, value]) => (
-              <Card key={String(label)} className="p-4">
-                <p className="text-sm text-slate-600">{label}</p>
-                <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
-              </Card>
-            ))}
-          </div>
+          <Hero tone="violet" label="Projected at retirement" amount={total} sub={<>from <Money value={current} /> today</>} />
+          <StatStrip columns={2}>
+            <Stat icon={PiggyBank} tint="#b49cff" label="Current value" value={<Money value={current} />} sub={`${rows.length} pot${rows.length === 1 ? '' : 's'}`} />
+            <Stat icon={TrendingUp} tint="#4ade80" label="Growth / contribution growth" value={<span><Percent value={growth} /> / <Percent value={contributionGrowth} /></span>} sub="a year" />
+          </StatStrip>
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             <ChartCard title="How the pots could grow" subtitle="All pensions together, with contributions, year by year">
               <Trend

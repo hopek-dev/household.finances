@@ -5,7 +5,8 @@ import { ChartCard, RankedBars, Segmented, ShareBar } from '@/components/charts'
 import { Card } from '@/components/ui/card'
 import { ErrorNote } from '@/components/ui/field'
 import { Money, Percent } from '@/components/ui/money'
-import { Stat } from '@/components/ui/stat'
+import { Landmark, PieChart, TrendingUp } from 'lucide-react'
+import { Hero, Stat, StatStrip } from '@/components/ui/stat'
 import { useAccounts, useRates, useSnapshots } from '@/lib/data'
 import { exposures, totalBy, valueAccounts, type ExposureOptions } from '@/lib/finance'
 
@@ -42,12 +43,12 @@ export function InvestmentExposure({ unrealised, view: part }: { unrealised: num
     <>
       {part === 'overview' ? (
         <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Stat label="Total exposure" value={<Money value={total} />} sub={`${rows.length} account${rows.length === 1 ? '' : 's'}`} />
-            <Stat label="Trading 212" value={<Money value={sum((c) => c === 'Trading 212')} />} sub={unrealised === null ? 'no positions yet' : <>unrealised <Money value={unrealised} /></>} />
-            <Stat label="Held elsewhere" value={<Money value={sum((c) => c !== 'Trading 212')} />} sub="outside Trading 212" />
-            <Stat label="Largest single holding" value={biggest ? <Percent value={total === 0 ? 0 : biggest.value / total} /> : '—'} sub={biggest?.name} />
-          </div>
+          <Hero tone="green" label="Total exposure" amount={total} sub={`${rows.length} account${rows.length === 1 ? '' : 's'}`} />
+          <StatStrip columns={3}>
+            <Stat icon={TrendingUp} tint="#7aa7ff" label="Trading 212" value={<Money value={sum((c) => c === 'Trading 212')} />} sub={unrealised === null ? 'no positions yet' : <>unrealised <Money value={unrealised} /></>} />
+            <Stat icon={Landmark} tint="#b49cff" label="Held elsewhere" value={<Money value={sum((c) => c !== 'Trading 212')} />} sub="outside Trading 212" />
+            <Stat icon={PieChart} tint="#fbbf24" label="Largest single holding" value={biggest ? <Percent value={total === 0 ? 0 : biggest.value / total} /> : 'â€”'} sub={biggest?.name} />
+          </StatStrip>
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             <ChartCard title="Where it is held" subtitle="Share of the total in pounds at today's rates" actions={<Segmented label="Split exposure by" value={view} options={VIEWS} onChange={setView} />}>
               <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">

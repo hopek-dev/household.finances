@@ -52,6 +52,7 @@ import {
 } from '@/lib/finance'
 import { formatCompactGBP, money } from '@/lib/money'
 import { Money } from '@/components/ui/money'
+import { Hero, Stat, StatStrip } from '@/components/ui/stat'
 import { loanLabel } from '@/lib/loan-statement'
 
 const YEARS = 30
@@ -279,15 +280,12 @@ export function Wealth() {
       <PageTabs tabs={TABS} active={tab} onChange={setTab} label="Wealth model views">
         {tab === 'projection' && (
           <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {[5, 10, 20, 30].map((y) => (
-              <Card key={y} className="p-4">
-                <p className="text-sm text-slate-600">Net worth in {y} years</p>
-                <p className="mt-1 text-lg font-semibold tracking-tight tabular-nums break-words sm:text-2xl"><Money value={years[y]!.netWorth.toDecimalPlaces(0)} compact /></p>
-                <p className="text-xs text-slate-500"><Money value={years[y]!.realNetWorth} /> in today&apos;s money</p>
-              </Card>
+          <Hero tone="blue" label="Net worth in 10 years" amount={years[10]!.netWorth.toDecimalPlaces(0)} sub={<><Money value={years[10]!.realNetWorth} /> in today&apos;s money</>} />
+          <StatStrip columns={3}>
+            {[5, 20, 30].map((y) => (
+              <Stat key={y} label={`Net worth in ${y} years`} value={<Money value={years[y]!.netWorth.toDecimalPlaces(0)} compact />} sub={<><Money value={years[y]!.realNetWorth} /> in today&apos;s money</>} />
             ))}
-          </div>
+          </StatStrip>
           <Card>
             <h2 className="mb-2 font-semibold">Net worth over time</h2>
             <div className="h-72" role="img" aria-label="Line chart of projected net worth, nominal and in today's money, over 30 years">

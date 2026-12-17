@@ -1,5 +1,4 @@
 import { axisProps, axisTitle, gridProps, legendProps, tooltipProps } from '@/components/charts'
-import type { ReactNode } from 'react'
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
@@ -38,6 +37,8 @@ import {
 import type { PlanBase } from '@/lib/loan-whatif'
 import { formatCompactGBP, money } from '@/lib/money'
 import { Money, Percent } from '@/components/ui/money'
+import { CalendarCheck, Coins, Users } from 'lucide-react'
+import { Hero, Stat, StatStrip } from '@/components/ui/stat'
 
 const pct = (d: { toNumber(): number } | null) => (d ? <Percent value={d.toNumber()} decimals={3} /> : '—')
 
@@ -111,16 +112,6 @@ function computeLoanView({ loanList, allTxns, accounts, snapshots, rates, assump
   // Inputs the what-if tab re-runs the plan from
   const whatIfBase: PlanBase = { loan1Usd: l1.balanceUsd, loan2Usd: l2.balanceUsd, usdRate: usd.rate, vanessaGbp, assumptions: a, sales, today: today() }
   return { a, asOf, perLoan, l1, l2, suggested, modelRate, start, firstLumpMonth, scenario, monthlyPayment, annualLump, hope, hopeTotalGbp, vanessa, vanessaStartMonth, vanessaClearedAt, scenarios, chart, whatIfBase }
-}
-
-function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
-  return (
-    <Card className="p-4">
-      <p className="text-sm text-slate-600">{label}</p>
-      <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
-      {sub && <p className="mt-0.5 text-xs text-slate-500">{sub}</p>}
-    </Card>
-  )
 }
 
 export function StudentLoans() {
@@ -200,17 +191,18 @@ export function StudentLoans() {
         <TabPanel id={tab}>
           {tab === 'overview' && (
             <>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <Stat label="Hope: UAS balance" value={<Money value={l1.balanceUsd.plus(l2.balanceUsd)} currency="USD" />} sub={<Money value={hopeTotalGbp} />} />
-                <Stat label="Hope: cleared" value={scheduleMonthLabel(start, hope.monthsToPayoff)} sub={`${hope.monthsToPayoff} months from ${start}`} />
-                <Stat label="Hope: interest to clear" value={<Money value={hope.totalInterest} />} />
+              <Hero tone="violet" label="Hope: UAS balance" amount={l1.balanceUsd.plus(l2.balanceUsd)} currency="USD" sub={<Money value={hopeTotalGbp} />} />
+              <StatStrip columns={3}>
+                <Stat icon={CalendarCheck} tint="#4ade80" label="Hope: cleared" value={scheduleMonthLabel(start, hope.monthsToPayoff)} sub={`${hope.monthsToPayoff} months from ${start}`} />
+                <Stat icon={Coins} tint="#fbbf24" label="Hope: interest to clear" value={<Money value={hope.totalInterest} />} />
                 <Stat
+                  icon={Users}
+                  tint="#b49cff"
                   label="Vanessa: repayments"
                   value={!vanessa ? 'no balance' : !vanessaStartMonth ? 'Start date not set' : vanessaClearedAt > 0 ? `Cleared ${scheduleMonthLabel(start, vanessaClearedAt)}` : 'Not cleared in 20 years'}
                   sub={!vanessa ? undefined : vanessaStartMonth ? `paying from ${scheduleMonthLabel(start, vanessaStartMonth)}` : 'interest adds to her balance until a start is set'}
                 />
-              </div>
-
+              </StatStrip>
 
               <LoanFeedCheck loans={tableLoans} ledger={allTxns} />
 
