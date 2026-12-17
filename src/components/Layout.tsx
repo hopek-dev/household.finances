@@ -76,7 +76,7 @@ function Item({ to, rail, onClick }: { to: Path; rail?: boolean; onClick?: () =>
         cn(
           'flex min-h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors',
           rail && 'justify-center lg:justify-start',
-          isActive ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+          isActive ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/30' : 'text-slate-600 hover:bg-white/8 hover:text-slate-900',
         )
       }
     >
@@ -100,17 +100,20 @@ export function Layout() {
   const { pathname } = useLocation()
   const main = useRef<HTMLElement>(null)
   useEffect(() => (main.current ? fitTables(main.current) : undefined), [])
+  // Which item of the floating bar is lit: the page's own tab, or More while its sheet is open or the page is not a tab.
+  const tab = phoneTabs.indexOf(pathname as Path)
+  const highlight = more ? phoneTabs.length : tab >= 0 ? tab : -1
 
   return (
     <div className="min-h-screen md:flex">
       {/* Phone: title bar */}
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200 bg-white/90 px-4 py-2 backdrop-blur md:hidden">
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-white/8 bg-surface/70 px-4 py-2 backdrop-blur-xl md:hidden">
         <Brand />
         <span className="text-sm text-slate-500">{labels[pathname as Path]}</span>
       </header>
 
       {/* Tablet: icon rail. Desktop: full sidebar. */}
-      <nav aria-label="Main" className="sticky top-0 hidden h-screen w-16 shrink-0 flex-col gap-1 overflow-y-auto border-r border-slate-200 bg-white p-2 md:flex lg:w-56 lg:p-3">
+      <nav aria-label="Main" className="sticky top-0 hidden h-screen w-16 shrink-0 flex-col gap-1 overflow-y-auto border-r border-white/8 bg-surface/70 p-2 backdrop-blur-xl md:flex lg:w-56 lg:p-3">
         <div className="mb-3 flex justify-center px-1 pt-1 lg:justify-start">
           <Brand compact />
         </div>
@@ -122,21 +125,24 @@ export function Layout() {
             ))}
           </div>
         ))}
-        <button type="button" onClick={signOut} title="Sign out" className="mt-auto flex min-h-10 items-center justify-center gap-3 rounded-xl px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 lg:justify-start">
+        <button type="button" onClick={signOut} title="Sign out" className="mt-auto flex min-h-10 items-center justify-center gap-3 rounded-xl px-3 text-sm font-medium text-slate-600 hover:bg-white/8 lg:justify-start">
           <LogOut aria-hidden className="size-4.5" />
           <span className="sr-only lg:not-sr-only">Sign out</span>
         </button>
       </nav>
 
-      <main ref={main} className="mx-auto w-full max-w-[1600px] min-w-0 flex-1 px-3 pt-4 pb-24 sm:px-5 md:pb-8 lg:px-8 lg:pt-6">
-        <Outlet />
+      <main ref={main} className="mx-auto w-full max-w-[1600px] min-w-0 flex-1 px-3 pt-4 pb-32 sm:px-5 md:pb-8 lg:px-8 lg:pt-6">
+        <div key={pathname} className="page-in">
+          <Outlet />
+        </div>
       </main>
 
-      {/* Phone: bottom tabs and a "More" sheet */}
+      {/* Phone: a "More" sheet that slides up, and a floating bar with a highlight that slides between items */}
       {more && (
         <div className="fixed inset-0 z-40 md:hidden">
-          <button type="button" aria-label="Close menu" className="absolute inset-0 bg-slate-900/40" onClick={() => setMore(false)} />
-          <div className="absolute inset-x-0 bottom-0 max-h-[80vh] overflow-y-auto rounded-t-3xl bg-white p-4 pb-24 shadow-2xl">
+          <button type="button" aria-label="Close menu" className="fade-in absolute inset-0 bg-black/60" onClick={() => setMore(false)} />
+          <div className="sheet-up absolute inset-x-0 bottom-0 max-h-[80vh] overflow-y-auto rounded-t-3xl border-t border-white/10 bg-surface p-4 pb-28 shadow-2xl">
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20" />
             <div className="grid grid-cols-2 gap-1">
               {navItems
                 .filter(([to]) => !phoneTabs.includes(to))
@@ -151,26 +157,43 @@ export function Layout() {
           </div>
         </div>
       )}
-      <nav aria-label="Quick" className="fixed inset-x-0 bottom-0 z-50 grid grid-cols-5 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
-        {phoneTabs.map((to) => {
-          const Icon = icons[to]
-          return (
-            <NavLink
-              key={to}
-              to={to}
-              end={to === '/'}
-              onClick={() => setMore(false)}
-              className={({ isActive }) => cn('flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium', isActive ? 'text-blue-600' : 'text-slate-500')}
-            >
-              <Icon aria-hidden className="size-5" />
-              {labels[to]}
-            </NavLink>
-          )
-        })}
-        <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className={cn('flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium', more ? 'text-blue-600' : 'text-slate-500')}>
-          {more ? <X aria-hidden className="size-5" /> : <Menu aria-hidden className="size-5" />}
-          More
-        </button>
+      <nav
+        aria-label="Quick"
+        className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 rounded-full border border-white/12 bg-surface/80 p-1.5 shadow-2xl shadow-black/60 backdrop-blur-xl md:hidden"
+      >
+        <div className="relative grid grid-cols-5">
+          <span
+            aria-hidden
+            className="absolute inset-y-0 left-0 w-1/5 rounded-full bg-white/12 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]"
+            style={{ transform: `translateX(${Math.max(0, highlight) * 100}%)`, opacity: highlight < 0 ? 0 : 1 }}
+          />
+          {phoneTabs.map((to) => {
+            const Icon = icons[to]
+            return (
+              <NavLink
+                key={to}
+                to={to}
+                end={to === '/'}
+                onClick={() => setMore(false)}
+                className={({ isActive }) =>
+                  cn('relative flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-medium transition-colors', isActive && !more ? 'text-white' : 'text-slate-500')
+                }
+              >
+                <Icon aria-hidden className="size-5" />
+                {labels[to]}
+              </NavLink>
+            )
+          })}
+          <button
+            type="button"
+            aria-expanded={more}
+            onClick={() => setMore(!more)}
+            className={cn('relative flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-medium transition-colors', more ? 'text-white' : 'text-slate-500')}
+          >
+            {more ? <X aria-hidden className="size-5" /> : <Menu aria-hidden className="size-5" />}
+            More
+          </button>
+        </div>
       </nav>
     </div>
   )

@@ -1,20 +1,83 @@
 @import "tailwindcss";
 
+/*
+ * Dark only. The app's classes are written against Tailwind's light scales (slate-900 is the text colour, slate-100 a
+ * soft fill, bg-surface a card), so the dark look is made by redefining those scales here, once, rather than in every
+ * component: slate runs from the deepest fills (50) to the lightest ink (950), and the status colours (green, red,
+ * amber, sky, blue-50/100) become dark washes with light text.
+ */
+@theme {
+  --color-slate-50: #182139;
+  --color-slate-100: #1d2842;
+  --color-slate-200: #2b3856;
+  --color-slate-300: #3c4a6b;
+  --color-slate-400: #7a89a8;
+  --color-slate-500: #98a6c0;
+  --color-slate-600: #b0bcd2;
+  --color-slate-700: #c9d2e3;
+  --color-slate-800: #dde3ef;
+  --color-slate-900: #f2f5fb;
+  --color-slate-950: #ffffff;
+
+  --color-surface: #131a2c;
+  --color-surface-2: #1b2540;
+
+  --color-blue-50: #11224a;
+  --color-blue-100: #15295a;
+  --color-blue-400: #7aa7ff;
+  --color-blue-500: #4d86f2;
+  --color-blue-600: #2f6fe4;
+  --color-blue-700: #2860cc;
+
+  --color-green-50: #0e2a1d;
+  --color-green-100: #123824;
+  --color-green-200: #1c5236;
+  --color-green-300: #2f7a50;
+  --color-green-700: #54d083;
+  --color-green-800: #6fdc98;
+  --color-green-900: #9be8b8;
+
+  --color-red-50: #2d1417;
+  --color-red-100: #3d181c;
+  --color-red-200: #5a2227;
+  --color-red-300: #8a3038;
+  --color-red-600: #f26b6b;
+  --color-red-700: #fb8686;
+  --color-red-800: #fda4a4;
+  --color-red-900: #fecaca;
+
+  --color-amber-50: #2a2008;
+  --color-amber-100: #382a0a;
+  --color-amber-200: #5a430f;
+  --color-amber-300: #8a6712;
+  --color-amber-800: #fbbf24;
+  --color-amber-900: #fcd34d;
+
+  --color-sky-50: #0c2236;
+  --color-sky-100: #0f2c47;
+}
+
 :root {
-  /* Chart colours: validated categorical order (colour-blind safe on white). Assigned in order, never cycled. */
-  --series-1: #257de0;
-  --series-2: #f47230;
-  --series-3: #00b894;
-  --series-4: #f2a600;
-  --series-5: #ee7fac;
-  --series-6: #008a17;
-  --chart-grid: #e7e7e7;
-  --chart-axis: #c2c2c2;
-  --chart-ink: #666666;
+  color-scheme: dark;
+  /* Chart colours: the validated dark steps (colour-blind safe on the card colour), assigned in order, never cycled. */
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --series-6: #0aac23;
+  --chart-grid: #303030;
+  --chart-axis: #474747;
+  --chart-ink: #9c9c9c;
+  --chart-text: #efefef;
+  --ring: rgb(255 255 255 / 0.1);
 }
 
 body {
-  @apply bg-slate-100/70 text-slate-900 antialiased;
+  @apply text-slate-900 antialiased;
+  background-color: #070b18;
+  background-image: radial-gradient(60rem 40rem at 85% -10%, rgb(47 111 228 / 0.22), transparent 60%), radial-gradient(50rem 36rem at -10% 20%, rgb(124 58 237 / 0.14), transparent 60%);
+  background-attachment: fixed;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
@@ -34,7 +97,7 @@ body {
     @apply transition-colors;
   }
   main tbody tr:hover {
-    background-color: rgb(241 245 249 / 0.6);
+    background-color: rgb(255 255 255 / 0.04);
   }
   input[type="checkbox"] {
     @apply size-4 accent-blue-600;
@@ -83,7 +146,7 @@ main table button {
     z-index: 1;
     white-space: normal;
     min-width: 6.5rem;
-    background: #fff;
+    background: var(--color-surface);
   }
 }
 
@@ -111,7 +174,7 @@ main table[data-stacked] tbody {
 main table[data-stacked] tbody tr {
   display: block;
   min-width: 0;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--ring);
   border-radius: 0.75rem;
   padding: 0.5rem 0.75rem;
 }
@@ -171,6 +234,65 @@ main table[data-stacked] tbody td > form {
   align-items: center;
   gap: 0.5rem;
   padding-top: 0.25rem;
+}
+
+/* Motion. Cards rise into place one after another; a card opens by growing, which slides the cards below it down. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem) scale(0.97);
+  }
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+.stack-card {
+  animation: rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.25s;
+}
+.stack-card:has(> button:active) {
+  transform: scale(0.985);
+}
+.stack-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.stack-body[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+.stack-body-inner {
+  min-height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  transition: visibility 0s 0.4s;
+}
+.stack-body[data-open="true"] > .stack-body-inner {
+  visibility: visible;
+  overflow: visible;
+  transition: visibility 0s;
+}
+.page-in {
+  animation: page-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.sheet-up {
+  animation: sheet-up 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.fade-in {
+  animation: fade-in 0.25s both;
 }
 
 @media (prefers-reduced-motion: reduce) {

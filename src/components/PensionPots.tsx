@@ -106,7 +106,7 @@ export function PensionPots({ rows, onChange }: { rows: PotRow[]; onChange: (cha
               return (
                 <Fragment key={owner}>
                   <tr data-group>
-                    <td colSpan={7} className="pt-5 pb-1 text-xs font-semibold uppercase tracking-wide text-blue-700">
+                    <td colSpan={7} className="pt-5 pb-1 text-xs font-semibold uppercase tracking-wide text-blue-400">
                       {owner}
                     </td>
                   </tr>

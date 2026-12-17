@@ -443,7 +443,7 @@ export function Budget() {
             {showForecast && <span className="rounded border border-slate-200 bg-sky-50 px-2 py-0.5 italic">Forecast</span>}
             <span className="rounded border border-slate-200 bg-amber-50 px-2 py-0.5">{showForecast ? 'In progress: so far, of the month’s forecast' : 'In progress: so far'}</span>
             <span>
-              Black figures are automatic (pay from Income &amp; tax, loan repayments from the loan settings); <span className="font-semibold text-blue-700">blue</span> ones are typed by hand.
+              Black figures are automatic (pay from Income &amp; tax, loan repayments from the loan settings); <span className="font-semibold text-blue-400">blue</span> ones are typed by hand.
             </span>
             <span>
               {manualOn ? 'Click any figure to change it, including the budget.' : 'Click a budget figure to change it.'} Transfers and uncategorised transactions do not count; <a className="underline" href="/transactions">categorise them</a>.

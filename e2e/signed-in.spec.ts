@@ -53,6 +53,7 @@ test('accounts: lists the register and records a balance', async ({ page }) => {
   await expect(page.getByRole('listitem', { name: 'Mortgage', exact: true })).toBeVisible()
   // Monzo accounts take balances from Monzo only, so record one on a hand-kept account.
   await expect(page.getByLabel('New balance for Cash - Vanessa')).toHaveCount(0)
+  await page.getByRole('listitem', { name: 'Vanessa Student Loan', exact: true }).getByRole('button').first().click()
   await page.getByLabel('New balance for Vanessa Student Loan').fill('14300')
   await page.getByLabel('New balance for Vanessa Student Loan').press('Enter')
   await expect(page.getByLabel('New balance for Vanessa Student Loan')).toHaveValue('')
@@ -412,11 +413,13 @@ test('statements: upload several card and Wise files at once, skip overlaps, rec
 
   // The card shows as a liability with the balance owed; then tidy up so test data does not stay in net worth.
   await page.getByRole('link', { name: 'Accounts' }).click()
-  const acct = page.getByRole('row', { name: new RegExp(names.a) })
-  await expect(acct.getByText('£1,043.64').first()).toBeVisible()
+  await expect(page.getByRole('listitem', { name: names.a })).toContainText('£1,043.64')
   for (const n of Object.values(names)) {
-    await page.getByRole('row', { name: new RegExp(n) }).getByRole('button', { name: 'Archive' }).click()
-    await expect(page.getByRole('row', { name: new RegExp(n) }).getByRole('button', { name: 'Restore' })).toBeVisible()
+    const card = page.getByRole('listitem', { name: n })
+    await card.getByRole('button').first().click()
+    await card.getByRole('button', { name: `Edit ${n}` }).click()
+    await card.getByRole('button', { name: 'Archive' }).click()
+    await expect(card.getByRole('button', { name: 'Restore' })).toBeVisible()
   }
 })
 
@@ -453,6 +456,7 @@ test('pensions: add one, change its value on Accounts', async ({ page }) => {
   await expect(page.getByRole('row', { name: new RegExp(name.replace('Pension - ', '')) })).toContainText('£1,000.00')
   // Values are changed on the Accounts page and flow through to here.
   await page.goto('/accounts')
+  await page.getByRole('listitem', { name, exact: true }).getByRole('button').first().click()
   const balance = page.getByLabel(`New balance for ${name}`)
   await balance.fill('2500')
   await balance.press('Enter')
@@ -462,8 +466,9 @@ test('pensions: add one, change its value on Accounts', async ({ page }) => {
   await expect(page.getByRole('row', { name: new RegExp(name.replace('Pension - ', '')) })).toContainText('£2,500.00')
   // Tidy up: archiving the account takes it off the pensions list.
   await page.goto('/accounts')
+  await page.getByRole('listitem', { name, exact: true }).getByRole('button').first().click()
   await page.getByRole('button', { name: `Edit ${name}` }).click()
-  await page.getByRole('listitem', { name }).getByRole('button', { name: 'Archive' }).click()
+  await page.getByRole('listitem', { name, exact: true }).getByRole('button', { name: 'Archive' }).click()
 })
 
 test('budget: actuals and forecast are labelled, and a forecast can be typed over and reset', async ({ page }) => {

@@ -7,19 +7,19 @@ import { formatCompactGBP, formatMoney } from '@/lib/money'
 export const SERIES = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)', 'var(--series-5)', 'var(--series-6)']
 
 /** Shared axis, grid, tooltip and legend settings, so every chart reads the same. */
-export const axisProps = { tick: { fontSize: 12, fill: '#52525b' }, stroke: 'var(--chart-axis)', tickLine: false } as const
+export const axisProps = { tick: { fontSize: 12, fill: 'var(--chart-ink)' }, stroke: 'var(--chart-axis)', tickLine: false } as const
 export const gridProps = { stroke: 'var(--chart-grid)', vertical: false } as const
 export const tooltipProps = {
-  contentStyle: { borderRadius: 10, border: '1px solid #e2e8f0', boxShadow: '0 8px 24px rgb(15 23 42 / 0.10)', fontSize: 13, padding: '8px 12px' },
-  labelStyle: { fontWeight: 600, marginBottom: 4 },
-  itemStyle: { color: '#191919', padding: 0 },
+  contentStyle: { borderRadius: 12, border: '1px solid var(--ring)', background: 'var(--color-surface-2)', color: 'var(--chart-text)', boxShadow: '0 12px 32px rgb(0 0 0 / 0.5)', fontSize: 13, padding: '8px 12px' },
+  labelStyle: { fontWeight: 600, marginBottom: 4, color: 'var(--chart-text)' },
+  itemStyle: { color: 'var(--chart-text)', padding: 0 },
   formatter: (v: unknown) => formatMoney(Number(v), 'GBP'),
 } as const
-export const legendProps = { verticalAlign: 'top', align: 'right', height: 28, iconType: 'circle', iconSize: 8, wrapperStyle: { fontSize: 13 }, formatter: (value: string) => <span style={{ color: '#475569' }}>{value}</span> } as const
+export const legendProps = { verticalAlign: 'top', align: 'right', height: 28, iconType: 'circle', iconSize: 8, wrapperStyle: { fontSize: 13 }, formatter: (value: string) => <span style={{ color: 'var(--chart-ink)' }}>{value}</span> } as const
 export const axisTitle = (value: string, side: 'x' | 'y') =>
   side === 'x'
-    ? { value, position: 'insideBottom' as const, offset: 4, style: { fontSize: 12, fill: '#52525b' } }
-    : { value, angle: -90, position: 'insideLeft' as const, style: { fontSize: 12, fill: '#52525b', textAnchor: 'middle' as const } }
+    ? { value, position: 'insideBottom' as const, offset: 4, style: { fontSize: 12, fill: 'var(--chart-ink)' } }
+    : { value, angle: -90, position: 'insideLeft' as const, style: { fontSize: 12, fill: 'var(--chart-ink)', textAnchor: 'middle' as const } }
 
 export function ChartCard({ title, subtitle, actions, children, className }: { title: string; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
@@ -39,14 +39,14 @@ export function ChartCard({ title, subtitle, actions, children, className }: { t
 /** A row of choices, one active: used to change what a chart shows. */
 export function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
   return (
-    <div role="group" aria-label={label} className="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1">
+    <div role="group" aria-label={label} className="flex flex-wrap gap-1 rounded-xl bg-black/30 p-1">
       {options.map(([key, text]) => (
         <button
           key={key}
           type="button"
           aria-pressed={value === key}
           onClick={() => onChange(key)}
-          className={`min-h-8 rounded-lg px-3 text-xs font-medium transition-colors ${value === key ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+          className={`min-h-8 rounded-lg px-3 text-xs font-medium transition-colors ${value === key ? 'bg-slate-200 text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
         >
           {text}
         </button>
@@ -128,12 +128,12 @@ export function RankedBars({ data, label, limit = 10, valueLabel = 'Value' }: { 
         <BarChart data={shown} layout="vertical" margin={{ left: 0, right: 80, top: 0, bottom: 0 }}>
           <XAxis type="number" hide domain={[(min: number) => Math.min(0, min), 'dataMax']} />
           <YAxis type="category" dataKey="name" width={176} tickFormatter={short} {...axisProps} axisLine={false} interval={0} />
-          <Tooltip cursor={{ fill: 'rgb(15 23 42 / 0.04)' }} {...tooltipProps} />
+          <Tooltip cursor={{ fill: 'rgb(255 255 255 / 0.05)' }} {...tooltipProps} />
           <Bar dataKey="value" name={valueLabel} fill="var(--series-1)" radius={[0, 4, 4, 0]} barSize={22} isAnimationActive={false}>
             {shown.map((d) => (
-              <Cell key={d.name} fill={d.value < 0 ? '#ec4647' : 'var(--series-1)'} />
+              <Cell key={d.name} fill={d.value < 0 ? '#eb6263' : 'var(--series-1)'} />
             ))}
-            <LabelList dataKey="value" position="right" formatter={(v) => formatCompactGBP(Number(v))} style={{ fontSize: 12, fontWeight: 600, fill: '#334155' }} />
+            <LabelList dataKey="value" position="right" formatter={(v) => formatCompactGBP(Number(v))} style={{ fontSize: 12, fontWeight: 600, fill: 'var(--chart-text)' }} />
           </Bar>
         </BarChart>
       </ResponsiveContainer>
@@ -150,7 +150,7 @@ export function Columns({ data, x, series, label, yTitle = 'Pounds', height = 26
           <CartesianGrid {...gridProps} />
           <XAxis dataKey={x} {...axisProps} />
           <YAxis tickFormatter={formatCompactGBP} width={80} {...axisProps} axisLine={false} label={axisTitle(yTitle, 'y')} />
-          <Tooltip cursor={{ fill: 'rgb(15 23 42 / 0.04)' }} {...tooltipProps} />
+          <Tooltip cursor={{ fill: 'rgb(255 255 255 / 0.05)' }} {...tooltipProps} />
           <Legend {...legendProps} />
           {series.map((s, i) => (
             <Bar key={s.key} dataKey={s.key} name={s.name} fill={SERIES[i]} radius={[4, 4, 0, 0]} maxBarSize={32} isAnimationActive={false} />

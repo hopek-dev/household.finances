@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { Banknote, Home, Landmark, PiggyBank, TrendingUp, type LucideIcon } from 'lucide-react'
 import { DeleteAccount } from '@/components/DeleteAccount'
 import { Providers } from '@/components/Providers'
+import { Stack, StackCard } from '@/components/StackCard'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { EditableText } from '@/components/ui/editable'
@@ -27,6 +28,7 @@ import {
   useUpdateAccount,
 } from '@/lib/data'
 import { API_SOURCES, isStale, valueAccounts, type AccountType, type ValuedAccount } from '@/lib/finance'
+import { brandFor } from '@/lib/brand'
 import { money } from '@/lib/money'
 
 const typeLabels = {
@@ -129,10 +131,28 @@ function AddAccount({ onDone, knownCurrencies }: { onDone: () => void; knownCurr
 }
 
 /**
- * One account: its name and who holds it on the left, what it is worth on the right, and the one routine action
- * (recording a new balance). Changing or removing it sits behind "Edit".
+ * One account as a card in its group's stack. The card shows what it is worth; opened, it offers the one routine action
+ * (recording a new balance), and changing or removing it sits behind "Edit".
  */
-function AccountItem({ v, stale, fromLedger, potProvider }: { v: ValuedAccount; stale: boolean; fromLedger: boolean; potProvider: string | null }) {
+function AccountCard({
+  v,
+  index,
+  last,
+  open,
+  onToggle,
+  stale,
+  fromLedger,
+  potProvider,
+}: {
+  v: ValuedAccount
+  index: number
+  last: boolean
+  open: boolean
+  onToggle: () => void
+  stale: boolean
+  fromLedger: boolean
+  potProvider: string | null
+}) {
   const [value, setValue] = useState('')
   const [editing, setEditing] = useState(false)
   const record = useRecordBalance()
@@ -148,128 +168,131 @@ function AccountItem({ v, stale, fromLedger, potProvider }: { v: ValuedAccount; 
   const valid = value.trim() !== '' && Number.isFinite(parsed)
 
   return (
-    <li aria-label={a.name} className="py-3">
-      <div className="grid items-center gap-x-4 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_11rem_16rem_auto]">
-        <div className="min-w-0">
-          <p className="truncate font-semibold text-slate-900">{a.name}</p>
-          <p className="truncate text-xs text-slate-500">{[a.owner, typeLabels[a.type], provider].filter(Boolean).join(' · ')}</p>
-        </div>
-
-        <div className="sm:text-right">
-          <p className="text-base font-semibold tabular-nums">{v.gbp ? <Money value={v.gbp} /> : '—'}</p>
-          <p className="text-xs text-slate-500">
-            {foreign && v.native && (
-              <>
-                <Money value={v.native} currency={a.currency.trim()} /> ·{' '}
-              </>
-            )}
-            {v.asOf ?? 'no balance yet'}
-            {a.is_active && stale && <span className="ml-1 rounded bg-amber-100 px-1 text-amber-900">stale</span>}
+    <StackCard
+      id={a.id}
+      index={index}
+      last={last}
+      brand={brandFor({ name: a.name, type: a.type, provider })}
+      title={a.name}
+      subtitle={[a.owner, typeLabels[a.type], provider].filter(Boolean).join(' · ')}
+      amount={v.gbp}
+      note={
+        <>
+          {foreign && v.native && (
+            <>
+              <Money value={v.native} currency={a.currency.trim()} className="text-inherit" /> ·{' '}
+            </>
+          )}
+          {v.asOf ?? 'no balance yet'}
+          {a.is_active && stale && <span className="ml-1 rounded-full bg-black/25 px-1.5 py-0.5 text-[10px] font-semibold text-white">stale</span>}
+        </>
+      }
+      open={open}
+      onToggle={onToggle}
+    >
+      <div className="flex flex-col gap-3 text-sm">
+        {fromLedger ? (
+          <p className="text-slate-500">
+            From the loan ledger:{' '}
+            <Link className="underline" to="/student-loans?tab=upload">
+              upload statements
+            </Link>
           </p>
-        </div>
+        ) : api ? (
+          <p className="text-slate-500">
+            From {api.name} only:{' '}
+            <Link className="underline" to={api.page}>
+              {v.native ? 'sync' : 'connect and sync'}
+            </Link>
+          </p>
+        ) : a.is_active ? (
+          <form
+            className="flex flex-wrap items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!v.rate || !valid) return
+              record.mutate({ account_id: a.id, native_value: parsed, fx_rate_to_gbp: v.rate.rate.toNumber() }, { onSuccess: () => setValue('') })
+            }}
+          >
+            <Input
+              aria-label={`New balance for ${a.name}`}
+              className="h-10 w-full sm:w-56"
+              inputMode="decimal"
+              placeholder={`New balance (${a.currency.trim()})`}
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+            />
+            <Button size="sm" type="submit" disabled={!valid || !v.rate || record.isPending}>
+              Save balance
+            </Button>
+          </form>
+        ) : null}
+        <ErrorNote error={record.error} />
 
-        <div className="min-w-0 text-xs text-slate-500 lg:text-right">
-          {fromLedger ? (
-            <>
-              From the loan ledger:{' '}
-              <Link className="underline" to="/student-loans?tab=upload">
-                upload statements
-              </Link>
-            </>
-          ) : api ? (
-            <>
-              From {api.name} only:{' '}
-              <Link className="underline" to={api.page}>
-                {v.native ? 'sync' : 'connect and sync'}
-              </Link>
-            </>
-          ) : a.is_active ? (
-            <form
-              className="flex items-center gap-2 lg:justify-end"
-              onSubmit={(e) => {
-                e.preventDefault()
-                if (!v.rate || !valid) return
-                record.mutate({ account_id: a.id, native_value: parsed, fx_rate_to_gbp: v.rate.rate.toNumber() }, { onSuccess: () => setValue('') })
-              }}
-            >
-              <Input
-                aria-label={`New balance for ${a.name}`}
-                className="h-9 w-40"
-                inputMode="decimal"
-                placeholder={`New balance (${a.currency.trim()})`}
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-              />
-              <Button size="sm" variant="outline" type="submit" disabled={!valid || !v.rate || record.isPending}>
-                Save
-              </Button>
-            </form>
-          ) : null}
-          <ErrorNote error={record.error} />
-        </div>
-
-        <div className="sm:justify-self-end">
+        <div>
           <Button size="sm" variant="ghost" aria-expanded={editing} aria-label={`Edit ${a.name}`} onClick={() => setEditing(!editing)}>
-            {editing ? 'Done' : 'Edit'}
+            {editing ? 'Done editing' : 'Edit details'}
           </Button>
         </div>
-      </div>
 
-      {editing && (
-        <div className="mt-3 rounded-xl bg-slate-50 p-3">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="Name">
-              {fixed ? (
-                <p className="py-2 text-slate-600">{a.name} (the app finds it by this name)</p>
-              ) : (
-                <EditableText label={`Name of ${a.name}`} value={a.name} className="w-full" onSave={(n) => n !== '' && edit.mutate({ id: a.id, name: n })} />
-              )}
-            </Field>
-            <Field label="Owner">
-              <Select aria-label={`Owner of ${a.name}`} value={a.owner} disabled={edit.isPending} onChange={(e) => edit.mutate({ id: a.id, owner: e.target.value as 'Hope' })}>
-                {['Hope', 'Vanessa', 'Joint'].map((o) => (
-                  <option key={o}>{o}</option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Type">
-              {fixed || fromLedger || api ? (
-                <p className="py-2 text-slate-600">{typeLabels[a.type]}</p>
-              ) : (
-                <Select aria-label={`Type of ${a.name}`} value={a.type} disabled={edit.isPending} onChange={(e) => edit.mutate({ id: a.id, type: e.target.value as 'cash' })}>
-                  {Object.entries(typeLabels).map(([k, label]) => (
-                    <option key={k} value={k}>
-                      {label}
-                    </option>
+        {editing && (
+          <div className="rounded-xl bg-slate-50 p-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Name">
+                {fixed ? (
+                  <p className="py-2 text-slate-600">{a.name} (the app finds it by this name)</p>
+                ) : (
+                  <EditableText label={`Name of ${a.name}`} value={a.name} className="w-full" onSave={(n) => n !== '' && edit.mutate({ id: a.id, name: n })} />
+                )}
+              </Field>
+              <Field label="Owner">
+                <Select aria-label={`Owner of ${a.name}`} value={a.owner} disabled={edit.isPending} onChange={(e) => edit.mutate({ id: a.id, owner: e.target.value as 'Hope' })}>
+                  {['Hope', 'Vanessa', 'Joint'].map((o) => (
+                    <option key={o}>{o}</option>
                   ))}
                 </Select>
-              )}
-            </Field>
-            <Field label="Provider">
-              <Select aria-label={`Provider of ${a.name}`} value={provider ?? ''} disabled={edit.isPending} onChange={(e) => edit.mutate({ id: a.id, provider: e.target.value || null })}>
-                <option value="">—</option>
-                {providers.names.map((p) => (
-                  <option key={p}>{p}</option>
-                ))}
-              </Select>
-            </Field>
+              </Field>
+              <Field label="Type">
+                {fixed || fromLedger || api ? (
+                  <p className="py-2 text-slate-600">{typeLabels[a.type]}</p>
+                ) : (
+                  <Select aria-label={`Type of ${a.name}`} value={a.type} disabled={edit.isPending} onChange={(e) => edit.mutate({ id: a.id, type: e.target.value as 'cash' })}>
+                    {Object.entries(typeLabels).map(([k, label]) => (
+                      <option key={k} value={k}>
+                        {label}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+              <Field label="Provider">
+                <Select aria-label={`Provider of ${a.name}`} value={provider ?? ''} disabled={edit.isPending} onChange={(e) => edit.mutate({ id: a.id, provider: e.target.value || null })}>
+                  <option value="">—</option>
+                  {providers.names.map((p) => (
+                    <option key={p}>{p}</option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+            <ErrorNote error={edit.error ?? setActive.error} />
+            <div className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 pt-3">
+              {(fixed || fromLedger) && <span className="mr-auto text-xs text-slate-500">The app needs this account, so it cannot be deleted.</span>}
+              <Button size="sm" variant="outline" onClick={() => setActive.mutate({ id: a.id, is_active: !a.is_active })}>
+                {a.is_active ? 'Archive' : 'Restore'}
+              </Button>
+              {!fixed && !fromLedger && <DeleteAccount id={a.id} name={a.name} source={a.source} />}
+            </div>
           </div>
-          <ErrorNote error={edit.error ?? setActive.error} />
-          <div className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 pt-3">
-            {(fixed || fromLedger) && <span className="mr-auto text-xs text-slate-500">The app needs this account, so it cannot be deleted.</span>}
-            <Button size="sm" variant="outline" onClick={() => setActive.mutate({ id: a.id, is_active: !a.is_active })}>
-              {a.is_active ? 'Archive' : 'Restore'}
-            </Button>
-            {!fixed && !fromLedger && <DeleteAccount id={a.id} name={a.name} source={a.source} />}
-          </div>
-        </div>
-      )}
-    </li>
+        )}
+      </div>
+    </StackCard>
   )
 }
 
 export function Accounts() {
   const [adding, setAdding] = useState(false)
+  // One card open at a time: opening another closes it, and the cards below slide.
+  const [openId, setOpenId] = useState<string | null>(null)
   const accounts = useAccounts()
   const snapshots = useSnapshots()
   const pots = usePensionPots()
@@ -294,14 +317,22 @@ export function Accounts() {
   const assets = sum(live.filter((v) => v.account.type !== 'liability'))
   const debts = sum(live.filter((v) => v.account.type === 'liability'))
 
-  const item = (v: ValuedAccount) => (
-    <AccountItem
-      key={v.account.id}
-      v={v}
-      stale={isStale(v.asOf, today(), threshold)}
-      fromLedger={snapshots.fromLedger.has(v.account.id)}
-      potProvider={pots.data?.find((p) => p.account_id === v.account.id)?.provider ?? null}
-    />
+  const cards = (list: ValuedAccount[]) => (
+    <Stack label="Accounts">
+      {list.map((v, i) => (
+        <AccountCard
+          key={v.account.id}
+          v={v}
+          index={i}
+          last={i === list.length - 1}
+          open={openId === v.account.id}
+          onToggle={() => setOpenId(openId === v.account.id ? null : v.account.id)}
+          stale={isStale(v.asOf, today(), threshold)}
+          fromLedger={snapshots.fromLedger.has(v.account.id)}
+          potProvider={pots.data?.find((p) => p.account_id === v.account.id)?.provider ?? null}
+        />
+      ))}
+    </Stack>
   )
 
   return (
@@ -331,19 +362,19 @@ export function Accounts() {
         const list = live.filter((v) => types.includes(v.account.type)).sort((x, y) => (y.gbp?.toNumber() ?? 0) - (x.gbp?.toNumber() ?? 0))
         if (list.length === 0) return null
         return (
-          <Card key={title} className="p-0 sm:p-0">
-            <header className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3 sm:px-6">
-              <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide">
-                <Icon aria-hidden className="size-4 text-blue-600" />
+          <section key={title} aria-label={title} className="flex flex-col gap-3">
+            <header className="flex items-center justify-between gap-3 px-1">
+              <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-slate-600">
+                <Icon aria-hidden className="size-4 text-blue-400" />
                 {title}
-                <span className="rounded-full bg-slate-200 px-2 text-xs font-medium text-slate-600">{list.length}</span>
+                <span className="rounded-full bg-white/10 px-2 text-xs font-medium text-slate-600">{list.length}</span>
               </h2>
               <p className="text-base font-semibold tabular-nums">
                 <Money value={sum(list)} />
               </p>
             </header>
-            <ul className="divide-y divide-slate-100 px-4 text-sm sm:px-6">{list.map(item)}</ul>
-          </Card>
+            {cards(list)}
+          </section>
         )
       })}
 
@@ -351,7 +382,7 @@ export function Accounts() {
         <Card>
           <details>
             <summary className="cursor-pointer text-sm font-semibold text-slate-600">Archived accounts ({archived.length})</summary>
-            <ul className="mt-2 divide-y divide-slate-100 text-sm">{archived.map(item)}</ul>
+            <div className="mt-3">{cards(archived)}</div>
           </details>
         </Card>
       )}

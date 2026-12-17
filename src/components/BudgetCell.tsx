@@ -35,7 +35,7 @@ export function BudgetCell({
 }) {
   const [text, setText] = useState<string | null>(null)
   const actual = cell.source === 'actual'
-  const colour = manual ? 'text-blue-700' : 'text-slate-900'
+  const colour = manual ? 'text-blue-400' : 'text-slate-900'
 
   if (text === null) {
     return (
@@ -131,7 +131,7 @@ export function PlanCell({
         aria-label={`${label}: edit`}
         title={manual ? 'Budget typed by hand' : 'Budget worked out from the Income & tax page or the loan settings'}
         disabled={disabled}
-        className={`w-full rounded px-0.5 py-0.5 text-right hover:ring-1 hover:ring-slate-400 ${manual ? 'text-blue-700' : 'text-slate-900'}`}
+        className={`w-full rounded px-0.5 py-0.5 text-right hover:ring-1 hover:ring-slate-400 ${manual ? 'text-blue-400' : 'text-slate-900'}`}
         onClick={() => setText(String(shown))}
       >
         <Whole value={value} />

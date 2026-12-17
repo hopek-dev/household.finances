@@ -20,8 +20,8 @@ export function DeleteAccount({ id, name, source }: { id: string; name: string; 
   return (
     <>
       {open}
-      <div className="fixed inset-0 z-[60] grid place-items-center bg-slate-900/40 p-4" onKeyDown={(e) => e.key === 'Escape' && setAsking(false)}>
-        <div role="alertdialog" aria-modal="true" aria-label={`Delete ${name}?`} className="w-full max-w-sm rounded-2xl bg-white p-5 text-left text-sm whitespace-normal text-slate-800 shadow-2xl">
+      <div className="fixed inset-0 z-[60] grid place-items-center bg-black/60 p-4" onKeyDown={(e) => e.key === 'Escape' && setAsking(false)}>
+        <div role="alertdialog" aria-modal="true" aria-label={`Delete ${name}?`} className="w-full max-w-sm rounded-2xl bg-surface p-5 text-left text-sm whitespace-normal text-slate-800 shadow-2xl">
           <p className="text-base font-semibold">Delete “{name}” for good?</p>
           <p className="mt-1">
             {contents.data
