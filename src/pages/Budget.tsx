@@ -1,6 +1,6 @@
 import { TaxRatesWarning } from '@/components/TaxRatesWarning'
 import { PageHeader, PageTabs, usePageTab } from '@/components/page'
-import { ArrowDownLeft, ArrowUpRight, PiggyBank } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, PiggyBank, TrendingUp } from 'lucide-react'
 import { Hero, Stat, StatStrip } from '@/components/ui/stat'
 import { useState } from 'react'
 import { differenceInCalendarDays, format, parseISO } from 'date-fns'
@@ -23,7 +23,9 @@ import {
   useLoanTransactions,
   useCategories,
   useDeleteOverride,
+  useAccounts,
   useIncomeSources,
+  usePensionPots,
   useOverrides,
   useRates,
   useSaveBudgetPlans,
@@ -35,6 +37,9 @@ import {
   budgetYearOf,
   categoryOutlook,
   currentAssumptions,
+  parsePayChanges,
+  pensionContributions,
+  shareOf,
   effectiveBudget,
   HISTORY_START,
   isSetAside,
@@ -105,6 +110,8 @@ export function Budget() {
   // Typed actuals are stored against the month's name (its first calendar day), not its dates.
   const overrides = useOverrides(`${months[0]}-01`, `${months[11]}-01`)
   const income = useIncomeSources()
+  const pots = usePensionPots()
+  const accountList = useAccounts()
   const ledger = useLoanTransactions()
   const fxRows = useFxRows()
   const { rates, isLoading: ratesLoading, error: ratesError } = useRates()
@@ -114,7 +121,7 @@ export function Budget() {
   const links = useBudgetLinks(year)
   const setAssumption = useSetAssumption()
 
-  const queries = [categories, plans, txns, overrides, assumptionRows, income, ledger, fxRows]
+  const queries = [categories, plans, txns, overrides, assumptionRows, income, pots, accountList, ledger, fxRows]
   const error = queries.find((q) => q.error)?.error ?? ratesError ?? links.error
   if (ratesLoading || links.isLoading || queries.some((q) => q.isLoading)) return <p>Loading…</p>
   if (error) return <ErrorNote error={error} />
@@ -242,6 +249,24 @@ export function Budget() {
   }
   const saved = aside('savings')
   const capital = aside('capital')
+
+  // The four rates share one period: the full year when forecasts are shown, otherwise the finished months with figures.
+  const periodMonths = showForecast ? months : dataMonths
+  const livePots = (pots.data ?? []).filter((p) => accountList.data?.find((a) => a.id === p.account_id)?.is_active !== false)
+  const payChanges = parsePayChanges(assumptions.get('pay_changes'))
+  const pensions = pensionContributions(livePots, income.data ?? [], payChanges, periodMonths)
+  const periodIncome = showForecast ? inc.outlook : inc.actual
+  const periodSpending = showForecast ? exp.outlook : exp.actual
+  const periodSaved = showForecast ? saved.outlook : saved.actual
+  const rates4 = {
+    // What is left of income after spending (which already holds what was saved, invested or set aside).
+    saving: shareOf(periodIncome.minus(periodSpending), periodIncome),
+    // What went into savings and investments, as a share of income.
+    investing: shareOf(periodSaved, periodIncome),
+    // The same with pensions added to both sides: they are paid on top of take-home pay, so they count as pay too.
+    effectiveSaving: shareOf(periodIncome.minus(periodSpending).plus(pensions), periodIncome.plus(pensions)),
+    effectiveInvesting: shareOf(periodSaved.plus(pensions), periodIncome.plus(pensions)),
+  }
   const columns = [
     ['Complete months', 'actual'],
     ['This month so far (incomplete)', 'soFar'],
@@ -360,12 +385,21 @@ export function Budget() {
           <StatStrip columns={3}>
             <Stat icon={ArrowDownLeft} tint="#4ade80" label={showForecast ? 'Income outlook' : 'Income so far'} value={<Money value={showForecast ? inc.outlook : inc.actual} />} sub={<>budget <Money value={inc.budget} /></>} />
             <Stat icon={ArrowUpRight} tint="#fb8686" label={showForecast ? 'Spending outlook' : 'Spending so far'} value={<Money value={showForecast ? exp.outlook : exp.actual} />} sub={<>budget <Money value={exp.budget} /></>} />
+            <Stat icon={PiggyBank} tint="#7aa7ff" label="Savings rate" value={periodIncome.isZero() ? '—' : <Percent value={rates4.saving} />} sub={showForecast ? 'income left after spending, full-year outlook' : 'income left after spending, finished months'} />
+            <Stat icon={TrendingUp} tint="#4ade80" label="Investment rate" value={periodIncome.isZero() ? '—' : <Percent value={rates4.investing} />} sub={<>saved and invested <Money value={periodSaved} /> of income</>} />
             <Stat
               icon={PiggyBank}
-              tint="#7aa7ff"
-              label="Savings rate"
-              value={(showForecast ? inc.outlook : inc.actual).isZero() ? 'â€”' : <Percent value={savingsRate(showForecast ? inc.outlook : inc.actual, showForecast ? exp.outlook : exp.actual)} />}
-              sub={showForecast ? 'full-year outlook' : 'finished months'}
+              tint="#b49cff"
+              label="Effective savings rate"
+              value={periodIncome.isZero() ? '—' : <Percent value={rates4.effectiveSaving} />}
+              sub={<>with <Money value={pensions} /> into pensions</>}
+            />
+            <Stat
+              icon={TrendingUp}
+              tint="#fbbf24"
+              label="Effective investment rate"
+              value={periodIncome.isZero() ? '—' : <Percent value={rates4.effectiveInvesting} />}
+              sub={<>with <Money value={pensions} /> into pensions</>}
             />
           </StatStrip>
           <div className="grid grid-cols-1 gap-4 2xl:grid-cols-2">
