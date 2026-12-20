@@ -5,7 +5,7 @@ import { format } from 'date-fns'
 import { supabase } from '@/lib/supabase/client'
 import type { Database, Json } from '@/types/database'
 import { storedKey } from '@/lib/loan-statement'
-import { HISTORY_START, type HistoryTxn, categorise, currentRates, type AccountRow, type RateRow, type RuleRow, type SnapshotRow, valueAccounts, valuePlannedSales, withLedgerBalances, apiOnlyBalances, currentAssumptions, linkedBudget, parseBudgetOverrides, type MonthlyAmounts } from '@/lib/finance'
+import { HISTORY_START, type HistoryTxn, categorise, currentRates, type AccountRow, type RateRow, type RuleRow, type SnapshotRow, valueAccounts, valuePlannedSales, withLedgerBalances, apiOnlyBalances, currentAssumptions, linkedBudget, parseBudgetOverrides, parseFrozen, thawLinked, type FrozenYear, type MonthlyAmounts } from '@/lib/finance'
 
 type Tables = Database['public']['Tables']
 export type AccountInsert = Tables['accounts']['Insert']
@@ -808,8 +808,15 @@ export function useBudgetLinks(year: number) {
   const queries = [categories, income, taxYears, assumptionRows]
   const ready = queries.every((q) => q.data)
   const assumptions = currentAssumptions(assumptionRows.data ?? [], today())
+  const live = ready ? linkedBudget({ year, categories: categories.data!, income: income.data!, taxYears: taxYears.data!, assumptions }) : new Map<string, MonthlyAmounts>()
+  // A frozen year keeps the lines it was frozen with, whatever the settings say now.
+  const allFrozen = parseFrozen(assumptions.get('budget_frozen'))
+  const frozen: FrozenYear | null = allFrozen[String(year)] ?? null
   return {
-    linked: ready ? linkedBudget({ year, categories: categories.data!, income: income.data!, taxYears: taxYears.data!, assumptions }) : new Map<string, MonthlyAmounts>(),
+    linked: frozen ? thawLinked(frozen) : live,
+    live,
+    frozen,
+    allFrozen,
     // Until hand-typed figures are switched on, the budget shows only what is worked out and what the transactions say.
     manualOn: assumptions.get('budget_manual_enabled') === 'yes',
     overrides: assumptions.get('budget_manual_enabled') === 'yes' ? parseBudgetOverrides(assumptions.get('budget_overrides')) : new Set<string>(),

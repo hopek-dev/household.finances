@@ -97,3 +97,42 @@ export function effectiveBudget(
   }
   return out
 }
+
+/** A year's linked lines (pay, bonus, loan repayments) saved month by month, so they stop following the settings. */
+export interface FrozenYear {
+  /** The day it was frozen, YYYY-MM-DD. */
+  at: string
+  /** Category id to month (YYYY-MM) to amount. */
+  lines: Record<string, Record<string, number>>
+}
+
+/** The `budget_frozen` assumption: frozen years by year. Anything unreadable is left out rather than guessed. */
+export function parseFrozen(text: unknown): Record<string, FrozenYear> {
+  try {
+    const v: unknown = JSON.parse(typeof text === 'string' && text !== '' ? text : '{}')
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return {}
+    const out: Record<string, FrozenYear> = {}
+    for (const [year, raw] of Object.entries(v as Record<string, unknown>)) {
+      const y = raw as Partial<FrozenYear> | null
+      if (!/^\d{4}$/.test(year) || !y || typeof y.at !== 'string' || !y.lines || typeof y.lines !== 'object') continue
+      const lines: FrozenYear['lines'] = {}
+      for (const [id, months] of Object.entries(y.lines)) {
+        const row: Record<string, number> = {}
+        for (const [month, amount] of Object.entries(months ?? {})) if (/^\d{4}-\d{2}$/.test(month) && typeof amount === 'number' && Number.isFinite(amount)) row[month] = amount
+        lines[id] = row
+      }
+      out[year] = { at: y.at, lines }
+    }
+    return out
+  } catch {
+    return {}
+  }
+}
+
+export function freezeLinked(linked: Map<string, MonthlyAmounts>, at: string): FrozenYear {
+  return { at, lines: Object.fromEntries([...linked].map(([id, months]) => [id, Object.fromEntries([...months].map(([month, v]) => [month, v.toDecimalPlaces(4).toNumber()]))])) }
+}
+
+export const thawLinked = (year: FrozenYear): Map<string, MonthlyAmounts> =>
+  new Map(Object.entries(year.lines).map(([id, months]) => [id, new Map(Object.entries(months).map(([month, v]) => [month, money(v)]))]))
+

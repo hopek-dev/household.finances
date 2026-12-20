@@ -198,6 +198,10 @@ which still comes from statement uploads (the feed gives no principal and intere
 
 Budget categories sit in income, required, discretionary, **cash savings**, **investments** or capital. Run `supabase/migrations/20260101000017_investments_group.sql`, then (as a separate run) `20260101000018_move_investments.sql`, which moves the category named Investments out of cash savings; move any others in **Budget > Settings**. **Savings are whatever is left of income** after spending, investments and capital purchases, in any period: money moved into a savings account is part of it, not taken off it. The Budget overview shows the savings rate, the investment rate, both together, and the two effective rates, which add pension contributions (yours and your employers') to the saving and to pay.
 
+### Frozen budget years
+
+The pay, bonus and student loan repayment lines of a budget are worked out from Income & Tax and the loan settings. **Freeze** a year (Budget, top of the page) to keep those lines, month by month, exactly as they are: later changes to pay or loan settings then leave that year alone. Freezing also saves the budget the year was carrying forward as its own, so editing an earlier year never changes it. A year that has ended is frozen the first time it is opened. **Update from settings** refreezes it with today's figures; **Follow settings again** undoes it. Typing over any line, in any year, works whether or not it is frozen.
+
 ### Income, pay changes and the UK tax year
 
 **Income & Tax** shows one UK tax year (April to March, chosen at the top). Each person has starting pay, the month the

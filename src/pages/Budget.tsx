@@ -2,7 +2,7 @@ import { TaxRatesWarning } from '@/components/TaxRatesWarning'
 import { PageHeader, PageTabs, usePageTab } from '@/components/page'
 import { ArrowDownLeft, ArrowUpRight, Layers, PiggyBank, TrendingUp } from 'lucide-react'
 import { Hero, Stat, StatStrip } from '@/components/ui/stat'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { BudgetCell, PlanCell } from '@/components/BudgetCell'
 import { Button } from '@/components/ui/button'
@@ -37,6 +37,7 @@ import {
   budgetYearOf,
   categoryOutlook,
   currentAssumptions,
+  freezeLinked,
   parsePayChanges,
   pensionContributions,
   shareOf,
@@ -119,6 +120,29 @@ export function Budget() {
   const savePlans = useSaveBudgetPlans()
   const links = useBudgetLinks(year)
   const setAssumption = useSetAssumption()
+
+  // Freezing saves the year's pay and loan lines as they are now, and the budget it was carrying forward as its own.
+  const saveFrozen = (next: typeof links.allFrozen) => setAssumption.mutate({ key: 'budget_frozen', value_type: 'text', value_text: JSON.stringify(next), notes: 'Budget lines frozen per year' })
+  const freezeYear = () => {
+    saveFrozen({ ...links.allFrozen, [String(year)]: freezeLinked(links.live, today()) })
+    const inherited = (plans.data ?? []).filter((p) => p.budget_year !== year)
+    if (inherited.length > 0 && !(plans.data ?? []).some((p) => p.budget_year === year)) {
+      savePlans.mutate(inherited.map((p) => ({ budget_year: year, category_id: p.category_id, plan_annual: p.plan_annual })))
+    }
+  }
+  const unfreezeYear = () => {
+    const rest = { ...links.allFrozen }
+    delete rest[String(year)]
+    saveFrozen(rest)
+  }
+  // A year that has ended is frozen the first time it is opened: its budget should never move again.
+  const autoFrozen = useRef<number | null>(null)
+  useEffect(() => {
+    if (autoFrozen.current === year || year >= thisYear || links.isLoading || plans.isLoading || categories.isLoading || income.isLoading || links.frozen || links.live.size === 0) return
+    autoFrozen.current = year
+    freezeYear()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [year, thisYear, links.isLoading, plans.isLoading, categories.isLoading, income.isLoading, links.frozen, links.live.size])
 
   const queries = [categories, plans, txns, overrides, assumptionRows, income, pots, accountList, ledger, fxRows]
   const error = queries.find((q) => q.error)?.error ?? ratesError ?? links.error
@@ -335,6 +359,35 @@ export function Budget() {
       />
 
       <TaxRatesWarning year={year} />
+      <Card className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm" aria-label="Frozen budget">
+        <p className="text-slate-600">
+          {links.frozen ? (
+            <>
+              <strong className="text-slate-900">{year} is frozen</strong> since {format(parseISO(links.frozen.at), 'd MMM yyyy')}: its pay, bonus and loan repayment lines no longer change when settings do. Type over any line to change it.
+            </>
+          ) : (
+            <>
+              <strong className="text-slate-900">{year} follows your settings:</strong> its pay, bonus and loan repayment lines move when pay changes or loan settings do. Freeze it to keep them as they are.
+            </>
+          )}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {links.frozen ? (
+            <>
+              <Button size="sm" variant="outline" disabled={setAssumption.isPending} onClick={freezeYear}>
+                Update from settings
+              </Button>
+              <Button size="sm" variant="ghost" disabled={setAssumption.isPending} onClick={unfreezeYear}>
+                Follow settings again
+              </Button>
+            </>
+          ) : (
+            <Button size="sm" disabled={setAssumption.isPending || links.live.size === 0} onClick={freezeYear}>
+              Freeze {year}
+            </Button>
+          )}
+        </div>
+      </Card>
 
       {(plans.data ?? []).length === 0 && <Card className="text-sm text-slate-600">No budget plan for this year yet. Import the workbook (README) or add plan lines.</Card>}
       <RefreshBudget

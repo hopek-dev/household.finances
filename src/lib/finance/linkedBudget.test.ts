@@ -1,6 +1,6 @@
 import Decimal from 'decimal.js'
 import { describe, expect, it } from 'vitest'
-import { effectiveBudget, linkedBudget, parseBudgetOverrides, type BudgetLinkInput } from './linkedBudget'
+import { effectiveBudget, freezeLinked, linkedBudget, parseBudgetOverrides, parseFrozen, thawLinked, type BudgetLinkInput } from './linkedBudget'
 
 const taxYear = { start_year: 2025, personal_allowance: 12570, pa_taper_threshold: 100000, basic_limit: 37700, higher_limit: 125140, basic_rate: 0.2, higher_rate: 0.4, additional_rate: 0.45, ni_primary_threshold: 12570, ni_upper_earnings: 50270, ni_main_rate: 0.08, ni_upper_rate: 0.02 }
 const input: BudgetLinkInput = {
@@ -45,3 +45,28 @@ describe('linked budget lines', () => {
     expect(parseBudgetOverrides('x').size).toBe(0)
   })
 })
+
+describe('a frozen year', () => {
+  it('keeps the lines month by month and gives them back as they were', () => {
+    const linked = linkedBudget(input)
+    const text = JSON.stringify({ 2027: freezeLinked(linked, '2026-12-20') })
+    const back = thawLinked(parseFrozen(text)['2027']!)
+    expect([...back.keys()].sort()).toEqual([...linked.keys()].sort())
+    for (const [id, months] of linked) for (const [month, v] of months) expect(back.get(id)!.get(month)!.toNumber()).toBeCloseTo(v.toNumber(), 3)
+  })
+
+  it('does not follow the settings once frozen', () => {
+    const frozen = thawLinked(freezeLinked(linkedBudget(input), '2026-12-20'))
+    const raised = linkedBudget({ ...input, assumptions: new Map([...input.assumptions, ['hope_loan_monthly_payment', new Decimal(2500)]]) })
+    expect(raised.get('Student Loan Repayment')!.get('2027-02')!.toNumber()).toBe(2500)
+    expect(frozen.get('Student Loan Repayment')!.get('2027-02')!.toNumber()).toBe(1500)
+  })
+
+  it('ignores what it cannot read', () => {
+    expect(parseFrozen('x')).toEqual({})
+    expect(parseFrozen('{"2027":{"at":1}}')).toEqual({})
+    expect(parseFrozen('{"20x":{"at":"d","lines":{}}}')).toEqual({})
+    expect(parseFrozen('{"2027":{"at":"d","lines":{"a":{"2027-01":1,"bad":2,"2027-02":"x"}}}}')['2027']!.lines).toEqual({ a: { '2027-01': 1 } })
+  })
+})
+
