@@ -196,7 +196,7 @@ which still comes from statement uploads (the feed gives no principal and intere
 
 ### Budget groups and the savings rates
 
-Budget categories sit in income, required, discretionary, **cash savings**, **investments** or capital. Run `supabase/migrations/20260101000017_investments_group.sql`, then (as a separate run) `20260101000018_move_investments.sql`, which moves the category named Investments out of cash savings; move any others in **Budget > Settings**. The Budget overview shows the savings rate (cash savings), the investment rate, both together, and the two effective rates, which add pension contributions (yours and your employers') to the saving and to pay.
+Budget categories sit in income, required, discretionary, **cash savings**, **investments** or capital. Run `supabase/migrations/20260101000017_investments_group.sql`, then (as a separate run) `20260101000018_move_investments.sql`, which moves the category named Investments out of cash savings; move any others in **Budget > Settings**. **Savings are whatever is left of income** after spending, investments and capital purchases, in any period: money moved into a savings account is part of it, not taken off it. The Budget overview shows the savings rate, the investment rate, both together, and the two effective rates, which add pension contributions (yours and your employers') to the saving and to pay.
 
 ### Income, pay changes and the UK tax year
 
