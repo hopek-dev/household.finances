@@ -1,6 +1,6 @@
 import { TaxRatesWarning } from '@/components/TaxRatesWarning'
 import { PageHeader, PageTabs, usePageTab } from '@/components/page'
-import { ArrowDownLeft, ArrowUpRight, PiggyBank, TrendingUp } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, Layers, PiggyBank, TrendingUp } from 'lucide-react'
 import { Hero, Stat, StatStrip } from '@/components/ui/stat'
 import { useState } from 'react'
 import { differenceInCalendarDays, format, parseISO } from 'date-fns'
@@ -237,8 +237,8 @@ export function Budget() {
   }
   const inc = totals('income')
   const exp = totals('expense')
-  const aside = (group: 'savings' | 'capital') => {
-    const r = rows.filter((x) => x.c.group === group)
+  const aside = (...groups: ('savings' | 'investments' | 'capital')[]) => {
+    const r = rows.filter((x) => groups.includes(x.c.group as 'savings'))
     return {
       actual: sum(r.map((x) => x.ytdActual)),
       soFar: sum(r.map((x) => x.soFar)),
@@ -247,25 +247,27 @@ export function Budget() {
       budget: sum(r.map((x) => x.planAnnual)),
     }
   }
-  const saved = aside('savings')
+  const cashSaved = aside('savings')
+  const invested = aside('investments')
+  const saved = aside('savings', 'investments')
   const capital = aside('capital')
 
-  // The four rates share one period: the full year when forecasts are shown, otherwise the finished months with figures.
+  // The rates share one period: the full year when forecasts are shown, otherwise the finished months with figures.
   const periodMonths = showForecast ? months : dataMonths
   const livePots = (pots.data ?? []).filter((p) => accountList.data?.find((a) => a.id === p.account_id)?.is_active !== false)
   const payChanges = parsePayChanges(assumptions.get('pay_changes'))
   const pensions = pensionContributions(livePots, income.data ?? [], payChanges, periodMonths)
   const periodIncome = showForecast ? inc.outlook : inc.actual
-  const periodSpending = showForecast ? exp.outlook : exp.actual
-  const periodSaved = showForecast ? saved.outlook : saved.actual
+  const periodCash = showForecast ? cashSaved.outlook : cashSaved.actual
+  const periodInvested = showForecast ? invested.outlook : invested.actual
+  // Pensions are paid on top of take-home pay, so the "effective" rates count them as pay as well as saving.
+  const withPensions = periodIncome.plus(pensions)
   const rates4 = {
-    // What is left of income after spending (which already holds what was saved, invested or set aside).
-    saving: shareOf(periodIncome.minus(periodSpending), periodIncome),
-    // What went into savings and investments, as a share of income.
-    investing: shareOf(periodSaved, periodIncome),
-    // The same with pensions added to both sides: they are paid on top of take-home pay, so they count as pay too.
-    effectiveSaving: shareOf(periodIncome.minus(periodSpending).plus(pensions), periodIncome.plus(pensions)),
-    effectiveInvesting: shareOf(periodSaved.plus(pensions), periodIncome.plus(pensions)),
+    saving: shareOf(periodCash, periodIncome),
+    investing: shareOf(periodInvested, periodIncome),
+    both: shareOf(periodCash.plus(periodInvested), periodIncome),
+    effectiveInvesting: shareOf(periodInvested.plus(pensions), withPensions),
+    effectiveBoth: shareOf(periodCash.plus(periodInvested).plus(pensions), withPensions),
   }
   const columns = [
     ['Complete months', 'actual'],
@@ -285,7 +287,8 @@ export function Budget() {
     { title: 'Required spending', rows: rows.filter((r) => r.c.kind === 'expense' && r.c.group === 'required') },
     { title: 'Discretionary spending', rows: rows.filter((r) => r.c.kind === 'expense' && (r.c.group === 'discretionary' || r.c.group === null)) },
     ...[
-      { title: 'Savings and investments (paid in less taken out)', rows: rows.filter((r) => r.c.group === 'savings') },
+      { title: 'Cash savings (paid in less taken out)', rows: rows.filter((r) => r.c.group === 'savings') },
+      { title: 'Investments (paid in less taken out)', rows: rows.filter((r) => r.c.group === 'investments') },
       { title: 'Capital purchases', rows: rows.filter((r) => r.c.group === 'capital') },
     ].filter((x) => x.rows.length > 0),
   ]
@@ -385,22 +388,11 @@ export function Budget() {
           <StatStrip columns={3}>
             <Stat icon={ArrowDownLeft} tint="#4ade80" label={showForecast ? 'Income outlook' : 'Income so far'} value={<Money value={showForecast ? inc.outlook : inc.actual} />} sub={<>budget <Money value={inc.budget} /></>} />
             <Stat icon={ArrowUpRight} tint="#fb8686" label={showForecast ? 'Spending outlook' : 'Spending so far'} value={<Money value={showForecast ? exp.outlook : exp.actual} />} sub={<>budget <Money value={exp.budget} /></>} />
-            <Stat icon={PiggyBank} tint="#7aa7ff" label="Savings rate" value={periodIncome.isZero() ? '—' : <Percent value={rates4.saving} />} sub={showForecast ? 'income left after spending, full-year outlook' : 'income left after spending, finished months'} />
-            <Stat icon={TrendingUp} tint="#4ade80" label="Investment rate" value={periodIncome.isZero() ? '—' : <Percent value={rates4.investing} />} sub={<>saved and invested <Money value={periodSaved} /> of income</>} />
-            <Stat
-              icon={PiggyBank}
-              tint="#b49cff"
-              label="Effective savings rate"
-              value={periodIncome.isZero() ? '—' : <Percent value={rates4.effectiveSaving} />}
-              sub={<>with <Money value={pensions} /> into pensions</>}
-            />
-            <Stat
-              icon={TrendingUp}
-              tint="#fbbf24"
-              label="Effective investment rate"
-              value={periodIncome.isZero() ? '—' : <Percent value={rates4.effectiveInvesting} />}
-              sub={<>with <Money value={pensions} /> into pensions</>}
-            />
+            <Stat icon={PiggyBank} tint="#7aa7ff" label="Savings rate" value={periodIncome.isZero() ? '—' : <Percent value={rates4.saving} />} sub={<>cash saved <Money value={periodCash} /></>} />
+            <Stat icon={TrendingUp} tint="#4ade80" label="Investment rate" value={periodIncome.isZero() ? '—' : <Percent value={rates4.investing} />} sub={<>invested <Money value={periodInvested} /></>} />
+            <Stat icon={Layers} tint="#7aa7ff" label="Savings and investment rate" value={periodIncome.isZero() ? '—' : <Percent value={rates4.both} />} sub={<>cash saved and invested <Money value={periodCash.plus(periodInvested)} /></>} />
+            <Stat icon={TrendingUp} tint="#fbbf24" label="Effective investment rate" value={periodIncome.isZero() ? '—' : <Percent value={rates4.effectiveInvesting} />} sub={<>invested and <Money value={pensions} /> into pensions</>} />
+            <Stat icon={Layers} tint="#b49cff" label="Effective savings and investment rate" value={periodIncome.isZero() ? '—' : <Percent value={rates4.effectiveBoth} />} sub={<>cash saved, invested and <Money value={pensions} /> into pensions</>} />
           </StatStrip>
           <div className="grid grid-cols-1 gap-4 2xl:grid-cols-2">
             <ChartCard title="Income and spending by month" subtitle={showForecast ? 'Finished months are actuals; later months are the forecast' : 'Actuals'}>
@@ -613,7 +605,8 @@ export function Budget() {
               <tbody>
                 {[
                   { label: 'Disposable income', parts: [{ rows: incomeRows, sign: 1 }, { rows: expenseRows, sign: -1 }], bold: true },
-                  { label: 'less net saved and invested', parts: [{ rows: rows.filter((r) => r.c.group === 'savings'), sign: 1 }], bold: false },
+                  { label: 'less cash saved', parts: [{ rows: rows.filter((r) => r.c.group === 'savings'), sign: 1 }], bold: false },
+                  { label: 'less invested', parts: [{ rows: rows.filter((r) => r.c.group === 'investments'), sign: 1 }], bold: false },
                   { label: 'less capital purchases', parts: [{ rows: rows.filter((r) => r.c.group === 'capital'), sign: 1 }], bold: false },
                   {
                     label: 'Cash left over',

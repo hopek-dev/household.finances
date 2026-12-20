@@ -111,6 +111,7 @@ describe('actuals', () => {
 describe('money set aside', () => {
   it('is not spending, and is netted: paid in less taken out', () => {
     expect([isSpending({ kind: 'expense', group: 'required' }), isSpending({ kind: 'expense', group: 'savings' }), isSetAside({ group: 'capital' })]).toEqual([true, false, true])
+    expect([isSpending({ kind: 'expense', group: 'investments' }), isSetAside({ group: 'investments' })]).toEqual([false, true])
     const actuals = monthlyActuals(
       [
         { date: '2026-05-02', amount: -500, category_id: 'inv', is_transfer: false },

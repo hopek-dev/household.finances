@@ -205,7 +205,7 @@ export const useCategories = () =>
 
 const CATEGORY_DEPENDENTS = ['categories', 'rules', 'transactions', 'budget-transactions', 'budget-plans', 'budget-plan-lines']
 
-export type CategoryGroup = 'required' | 'discretionary' | 'savings' | 'capital'
+export type CategoryGroup = 'required' | 'discretionary' | 'savings' | 'investments' | 'capital'
 type CategoryColumns = { name?: string; kind?: 'income' | 'expense'; group?: CategoryGroup | null; sort_order?: number; is_active?: boolean }
 
 export const useAddCategory = () =>

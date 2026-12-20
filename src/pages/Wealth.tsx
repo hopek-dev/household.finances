@@ -225,7 +225,7 @@ export function Wealth() {
   const lines = [...effective.values()]
     .filter((l) => kindOf.has(l.category_id) && !setAside.has(l.category_id))
     .map((l) => ({ kind: kindOf.get(l.category_id)!, plan_annual: l.plan_annual }))
-  const investmentBudget = [...effective.values()].filter((l) => setAside.get(l.category_id) === 'savings').reduce((a, l) => a + l.plan_annual, 0)
+  const investmentBudget = [...effective.values()].filter((l) => setAside.get(l.category_id) === 'investments').reduce((a, l) => a + l.plan_annual, 0)
   const useBudget = currentAssumptions(assumptionRows.data ?? [], today()).get('wealth_investments_from_budget') === 'yes'
   const mortgageId = links.categories.find((c) => c.name === 'Mortgage')?.id
   let view: ReturnType<typeof computeWealth> | null = null
@@ -396,7 +396,7 @@ export function Wealth() {
                 disabled={setAssumption.isPending || (!useBudget && investmentBudget <= 0)}
                 onChange={(e) => setAssumption.mutate({ key: 'wealth_investments_from_budget', value_type: 'text', value_text: e.target.checked ? 'yes' : 'no', notes: 'Planned investments come from the budget' })}
               />
-              Take planned investments from the budget’s savings and investments section (<Money value={investmentBudget} /> a year)
+              Take planned investments from the budget’s Investments section (<Money value={investmentBudget} /> a year)
             </label>
             <ErrorNote error={save.error ?? del.error ?? setAssumption.error} />
           </Card>

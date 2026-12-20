@@ -7,12 +7,12 @@ import { Input } from '@/components/ui/input'
 import { useAddCategory, useAllCategories, useRemoveCategory, useUpdateCategory } from '@/lib/data'
 import { isLinkedCategory } from '@/lib/finance'
 
-type Section = 'income' | 'required' | 'discretionary' | 'savings' | 'capital'
-const SECTIONS: Record<Section, string> = { income: 'Income', required: 'Required spending', discretionary: 'Discretionary spending', savings: 'Savings and investments', capital: 'Capital purchases' }
+type Section = 'income' | 'required' | 'discretionary' | 'savings' | 'investments' | 'capital'
+const SECTIONS: Record<Section, string> = { income: 'Income', required: 'Required spending', discretionary: 'Discretionary spending', savings: 'Cash savings', investments: 'Investments', capital: 'Capital purchases' }
 const sectionOf = (c: { kind: string; group: string | null }): Section => (c.kind === 'income' ? 'income' : ((c.group as Section | null) ?? 'discretionary'))
 /** The usual categories for money that is set aside rather than spent. */
 const USUAL: { name: string; section: Section }[] = [
-  { name: 'Investments', section: 'savings' },
+  { name: 'Investments', section: 'investments' },
   { name: 'Savings', section: 'savings' },
   { name: 'Property deposit', section: 'capital' },
   { name: 'Home buying costs', section: 'capital' },
@@ -75,10 +75,10 @@ export function CategoryManager() {
               for (const [i, u] of missingUsual.entries()) await add.mutateAsync({ name: u.name, ...columnsFor(u.section), sort_order: 500 + i }).catch(() => {})
             }}
           >
-            Add the usual savings and capital categories
+            Add the usual savings, investment and capital categories
           </Button>
         )}
-        {add.error && /enum/i.test(add.error.message) && <p className="text-amber-900">Run migration 20260101000013_savings_capital.sql in Supabase first.</p>}
+        {add.error && /enum/i.test(add.error.message) && <p className="text-amber-900">Run migrations 20260101000013_savings_capital.sql and 20260101000017_investments_group.sql in Supabase first.</p>}
 
         {(Object.keys(SECTIONS) as Section[]).map((s) => (
           <div key={s} className="mb-3">

@@ -98,8 +98,8 @@ export function budgetRows(lines: BudgetLine[], actuals: Map<string, Map<string,
   })
 }
 
-/** Money saved, invested or put into a capital purchase: it leaves the bank but is not spending. */
-export const isSetAside = (c: { group?: string | null }): boolean => c.group === 'savings' || c.group === 'capital'
+/** Money saved (in cash), invested or put into a capital purchase: it leaves the bank but is not spending. */
+export const isSetAside = (c: { group?: string | null }): boolean => c.group === 'savings' || c.group === 'investments' || c.group === 'capital'
 export const isSpending = (c: { kind: string; group?: string | null }): boolean => c.kind === 'expense' && !isSetAside(c)
 
 /**
