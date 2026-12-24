@@ -14,6 +14,7 @@ import { LoanWhatIf } from '@/components/LoanWhatIf'
 import {
   today,
   useAccounts,
+  useCardFeeds,
   useAssumptionRows,
   useLoans,
   useLoanTransactions,
@@ -125,8 +126,12 @@ export function StudentLoans() {
   const sales = usePlannedSales()
   const setAssumption = useSetAssumption()
 
+  // With a servicer feed for every loan, statements are not needed: the feed adds the lines.
+  const feeds = useCardFeeds()
+  const fed = (loans.data ?? []).length > 0 && (loans.data ?? []).every((l) => (feeds.data ?? []).some((f) => f.loan_id === l.id))
+  const tabs = fed ? TABS.filter((t) => t.key !== 'upload') : TABS
   const tabParam = params.get('tab')
-  const tab: TabKey = TABS.some((t) => t.key === tabParam) ? (tabParam as TabKey) : 'overview'
+  const tab: TabKey = tabs.some((t) => t.key === tabParam) ? (tabParam as TabKey) : 'overview'
   const setTab = (k: TabKey) => setParams(k === 'overview' ? {} : { tab: k }, { replace: true })
 
   const error = loans.error ?? txns.error ?? accounts.error ?? snapshots.error ?? ratesError ?? assumptionRows.error ?? sales.error
@@ -187,7 +192,7 @@ export function StudentLoans() {
   return (
     <div className="flex flex-col gap-4">
       {header}
-      <Tabs tabs={TABS} active={tab} onChange={setTab} label="Student loan sections">
+      <Tabs tabs={tabs} active={tab} onChange={setTab} label="Student loan sections">
         <TabPanel id={tab}>
           {tab === 'overview' && (
             <>

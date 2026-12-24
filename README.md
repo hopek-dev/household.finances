@@ -186,13 +186,18 @@ reference rates, so not any one bank's rate). Run `supabase/migrations/202601010
 `npm run connect`. Rates update every six hours and on **FX > Update now**. The newest rate is the one in force; a rate
 typed or imported for a day is never replaced for that day. The GBP to USD forwards tool is not fed by this.
 
-### Student loan check through Lunch Flow
+### Student loans through Lunch Flow
 
-If the loan servicer is connected in Lunch Flow, **Student Loans > Overview > Check against the servicer** compares each
-loan's ledger with the balance the servicer reports. Run `supabase/migrations/20260101000015_loan_feed_check.sql`, then
-`npm run connect`, and choose the Lunch Flow account for each loan once. Balances are read at every sync, and a feed
-whose lines have stopped for more than 40 days is flagged. It is a check only: nothing is written to the loan ledger,
-which still comes from statement uploads (the feed gives no principal and interest split for payments).
+If the loan servicer is connected in Lunch Flow, match each loan to its Lunch Flow account once (**Student Loans > Overview > Check against the servicer**).
+After running `supabase/migrations/20260101000019_loan_feed_lines.sql` and `npm run connect`, every sync adds the feed's
+interest accruals and payments to the loan ledger, **only lines dated after the ledger's latest line**, so nothing
+uploaded earlier is repeated. The balance the servicer reports is shown beside the ledger's, with the difference.
+When every loan is matched the **Upload statements** tab is hidden.
+
+A payment arrives as one amount, so its split is estimated (interest first, then principal) and marked "split
+estimated"; balances are unaffected. The feed is used as Lunch Flow reports it. Its lines for the two UAS loans were
+seen to repeat each other (same dates and amounts on both accounts), so keep an eye on the difference shown against the
+servicer's balance.
 
 ### Budget groups and the savings rates
 

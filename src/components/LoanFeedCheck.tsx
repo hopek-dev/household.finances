@@ -16,7 +16,7 @@ interface Props {
   ledger: { loan_id: string; date: string; principal: number; interest: number; fees: number }[]
 }
 
-/** Each loan's ledger set beside the servicer's balance, read through Lunch Flow. A check only: the ledger is not changed. */
+/** Each loan's ledger set beside the servicer's balance, read through Lunch Flow. Matching a loan also lets its feed add lines to the ledger. */
 export function LoanFeedCheck({ loans, ledger }: Props) {
   const feeds = useCardFeeds()
   const sync = useSyncCards()
@@ -30,7 +30,7 @@ export function LoanFeedCheck({ loans, ledger }: Props) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold">Check against the servicer</h2>
-          <p className="text-xs text-slate-500">Balances read through Lunch Flow at each sync. The ledger is not changed: upload a statement to close a gap.</p>
+          <p className="text-xs text-slate-500">At each sync the feed adds interest and payments dated after the ledger's latest line, then the servicer's balance is read for comparison. A payment's split into interest and principal is estimated.</p>
         </div>
         {!missing && (
           <Button size="sm" variant="outline" disabled={sync.isPending || link.isPending} onClick={() => sync.mutate()}>

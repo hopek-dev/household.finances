@@ -921,7 +921,7 @@ export interface CardSyncResult {
   message?: string
 }
 
-const CARD_QUERIES = ['card-feeds', 'connections', 'accounts', 'snapshots', 'transactions', 'budget-transactions', 'statement-sources']
+const CARD_QUERIES = ['card-feeds', 'connections', 'accounts', 'snapshots', 'transactions', 'budget-transactions', 'statement-sources', 'loan-transactions', 'loans']
 
 async function syncCards(): Promise<CardSyncResult> {
   const { data, error } = await supabase.functions.invoke<CardSyncResult>('lunchflow-sync', { body: {} })

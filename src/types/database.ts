@@ -361,14 +361,14 @@ isOneToOne: false
                   ]
                 },"loan_transactions": {
                   Row: {
-                    "date": string,"description": string,"fees": number,"household_id": string,"id": string,"interest": number,"loan_id": string,"occurrence": number,"principal": number,"total": number | null
+                    "date": string,"description": string,"estimated": boolean,"external_id": string | null,"fees": number,"household_id": string,"id": string,"interest": number,"loan_id": string,"occurrence": number,"principal": number,"total": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "date": string,"description": string,"fees"?: number,"household_id"?: string,"id"?: string,"interest"?: number,"loan_id": string,"occurrence"?: number,"principal"?: number,"total"?: never
+                    "date": string,"description": string,"estimated"?: boolean,"external_id"?: string | null,"fees"?: number,"household_id"?: string,"id"?: string,"interest"?: number,"loan_id": string,"occurrence"?: number,"principal"?: number,"total"?: never
                   }
                   Update: {
-                    "date"?: string,"description"?: string,"fees"?: number,"household_id"?: string,"id"?: string,"interest"?: number,"loan_id"?: string,"occurrence"?: number,"principal"?: number,"total"?: never
+                    "date"?: string,"description"?: string,"estimated"?: boolean,"external_id"?: string | null,"fees"?: number,"household_id"?: string,"id"?: string,"interest"?: number,"loan_id"?: string,"occurrence"?: number,"principal"?: number,"total"?: never
                   }
                   Relationships: [
                     {

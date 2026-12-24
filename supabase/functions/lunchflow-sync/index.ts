@@ -7,6 +7,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { adminClient, authenticate, cors, json, rateToGbp } from '../_shared/auth.ts'
 import { alreadyStored, isCardPayment, MATCH_DAYS } from '../_shared/cardMatch.ts'
 import { categorise, type RuleRow } from '../_shared/categorise.ts'
+import { ledgerLinesFromFeed } from '../_shared/loanFeed.ts'
 import { createLunchFlowClient, LunchFlowError, parseAccounts, parseBalance, parseTransactions, storedBalance, type LunchFlowTxn } from '../_shared/lunchflow.ts'
 
 /** Nothing before 2026 is imported (the app ignores it). */
@@ -196,9 +197,23 @@ async function sync(admin: SupabaseClient, apiKey: string, householdId: string) 
       const a = accounts.find((x) => x.id === f.external_id)!
       if (a.status && a.status !== 'ACTIVE') issues.push(`${a.name}: Lunch Flow reports ${a.status}. Renew the connection in Lunch Flow.`)
       if (f.loan_id) {
-        // A loan: note how recent the feed's lines are, so a feed that has stopped is not trusted.
+        // A loan: its feed adds lines to the loan ledger, and notes how recent the lines are so a feed that has stopped is not trusted.
         try {
-          const latest = parseTransactions(await client.get(`/accounts/${f.external_id}/transactions`)).reduce((m, t) => (t.date > m ? t.date : m), '')
+          const lines = parseTransactions(await client.get(`/accounts/${f.external_id}/transactions`))
+          const latest = lines.reduce((m, t) => (t.date > m ? t.date : m), '')
+          const loan = need(await admin.from('loans').select('id, currency').eq('household_id', householdId).eq('id', f.loan_id).single(), 'Could not read the loan') as { id: string; currency: string }
+          if (loan.currency.trim() !== (currencies.get(f.external_id) ?? loan.currency.trim())) throw new LunchFlowError(`The loan is in ${loan.currency.trim()} but the account is in another currency`)
+          const ledger = need(await admin.from('loan_transactions').select('date, interest').eq('loan_id', loan.id).limit(20000), 'Could not read the loan ledger') as { date: string; interest: number }[]
+          const fresh = ledgerLinesFromFeed(
+            lines.map((t) => ({ id: t.id, date: t.date, amount: t.amount, description: t.description, merchant: t.merchant })),
+            ledger.map((l) => ({ date: l.date, interest: Number(l.interest) })),
+            f.external_id,
+          )
+          for (let i = 0; i < fresh.length; i += 200) {
+            need(await admin.from('loan_transactions').upsert(fresh.slice(i, i + 200).map((l) => ({ ...l, household_id: householdId, loan_id: loan.id })), { onConflict: 'loan_id,external_id', ignoreDuplicates: true }), 'Could not add loan lines (run migration 20260101000019_loan_feed_lines.sql)')
+          }
+          rows += fresh.length
+          cards.push({ name: a.name, linked: true, added: fresh.length, matched: 0 })
           need(await admin.from('card_feeds').update({ feed_latest: latest || null, last_synced_at: new Date().toISOString() }).eq('id', f.id), 'Could not update the loan check')
         } catch (e) {
           issues.push(`${a.name}: ${e instanceof Error ? e.message : 'failed'}`)
