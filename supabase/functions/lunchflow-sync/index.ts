@@ -1,13 +1,13 @@
 // Syncs Lunch Flow: lists the accounts and their balances, and for each card or cash account linked to an app account saves
-// the balance and imports posted transactions. An account matched to a loan is only recorded for comparison: nothing is written to
-// the loan ledger. READ-ONLY toward Lunch Flow. Callable by a signed-in member or the scheduler.
+// the balance and imports posted transactions. An account matched to a loan adds its newer lines to the loan ledger, plus one
+// replaceable "accrued, not yet posted" line that meets the servicer's balance. READ-ONLY toward Lunch Flow. Callable by a signed-in member or the scheduler.
 // The key is the function secret LUNCHFLOW_API_KEY. It is one key for one Lunch Flow login, so the function only runs
 // when the project holds exactly one household.
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { adminClient, authenticate, cors, json, rateToGbp } from '../_shared/auth.ts'
 import { alreadyStored, isCardPayment, MATCH_DAYS } from '../_shared/cardMatch.ts'
 import { categorise, type RuleRow } from '../_shared/categorise.ts'
-import { ledgerLinesFromFeed } from '../_shared/loanFeed.ts'
+import { ACCRUED_DESCRIPTION, accruedGap, ledgerLinesFromFeed } from '../_shared/loanFeed.ts'
 import { createLunchFlowClient, LunchFlowError, parseAccounts, parseBalance, parseTransactions, storedBalance, type LunchFlowTxn } from '../_shared/lunchflow.ts'
 
 /** Nothing before 2026 is imported (the app ignores it). */
@@ -201,7 +201,7 @@ async function sync(admin: SupabaseClient, apiKey: string, householdId: string) 
         try {
           const lines = parseTransactions(await client.get(`/accounts/${f.external_id}/transactions`))
           const latest = lines.reduce((m, t) => (t.date > m ? t.date : m), '')
-          const loan = need(await admin.from('loans').select('id, currency').eq('household_id', householdId).eq('id', f.loan_id).single(), 'Could not read the loan') as { id: string; currency: string }
+          const loan = need(await admin.from('loans').select('id, currency, opening_balance').eq('household_id', householdId).eq('id', f.loan_id).single(), 'Could not read the loan') as { id: string; currency: string; opening_balance: number }
           if (loan.currency.trim() !== (currencies.get(f.external_id) ?? loan.currency.trim())) throw new LunchFlowError(`The loan is in ${loan.currency.trim()} but the account is in another currency`)
           const ledger = need(await admin.from('loan_transactions').select('date, description, principal, interest, fees').eq('loan_id', loan.id).limit(20000), 'Could not read the loan ledger') as { date: string; description: string; principal: number; interest: number; fees: number }[]
           const fresh = ledgerLinesFromFeed(
@@ -211,6 +211,24 @@ async function sync(admin: SupabaseClient, apiKey: string, householdId: string) 
           )
           for (let i = 0; i < fresh.length; i += 200) {
             need(await admin.from('loan_transactions').upsert(fresh.slice(i, i + 200).map((l) => ({ ...l, household_id: householdId, loan_id: loan.id })), { onConflict: 'loan_id,external_id', ignoreDuplicates: true }), 'Could not add loan lines (run migration 20260101000019_loan_feed_lines.sql)')
+          }
+          // One stand-in line for interest accrued since the last posting, so the ledger meets the servicer's balance. It is
+          // replaced at every sync and never counts as a posting.
+          const accruedId = `${f.external_id}:accrued`
+          need(await admin.from('loan_transactions').delete().eq('loan_id', loan.id).eq('external_id', accruedId), 'Could not refresh the accrued interest line')
+          const reported = balances.get(f.external_id)
+          if (reported !== undefined) {
+            const gap = accruedGap(
+              [...ledger.map((l) => ({ date: l.date, description: l.description, principal: Number(l.principal), interest: Number(l.interest), fees: Number(l.fees) })), ...fresh],
+              Number(loan.opening_balance),
+              -reported,
+            )
+            if (gap !== null) {
+              need(
+                await admin.from('loan_transactions').insert({ household_id: householdId, loan_id: loan.id, external_id: accruedId, date: new Date().toISOString().slice(0, 10), description: ACCRUED_DESCRIPTION, principal: 0, interest: gap, fees: 0, occurrence: 1, estimated: true }),
+                'Could not add the accrued interest line',
+              )
+            }
           }
           rows += fresh.length
           cards.push({ name: a.name, linked: true, added: fresh.length, matched: 0 })

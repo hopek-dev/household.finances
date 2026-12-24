@@ -43,6 +43,21 @@ export interface NewLedgerLine {
 }
 
 const cents = (v: number) => Math.round(v * 100) / 100
+
+/** The one stand-in line each loan carries for interest that has accrued since the servicer's last posting. */
+export const ACCRUED_DESCRIPTION = 'Interest accrued, not yet posted'
+
+/**
+ * What the servicer's balance exceeds the posted ledger by, when it does: interest accrued since the last posted line.
+ * `owed` is what the feed says is owed (positive). Returns null when the ledger already matches or exceeds the balance,
+ * which is left for the difference check to show rather than hidden.
+ */
+export function accruedGap(lines: LedgerLine[], opening: number, owed: number): number | null {
+  const posted = lines.filter((l) => l.description !== ACCRUED_DESCRIPTION)
+  const balance = posted.reduce((s, l) => s + (l.principal ?? 0) + l.interest + (l.fees ?? 0), opening)
+  const gap = cents(owed - balance)
+  return gap > 0 ? gap : null
+}
 const isPayment = (l: LedgerLine) => /payment/i.test(l.description ?? '') && (l.principal ?? 0) + l.interest + (l.fees ?? 0) < 0
 
 /**
@@ -73,7 +88,9 @@ const minus = (v: number) => (v === 0 ? 0 : -v)
  * The ledger lines to add for a loan: lines dated after the ledger's latest, so nothing already uploaded is repeated,
  * in date order. `idPrefix` keeps ids from two loans apart.
  */
-export function ledgerLinesFromFeed(feed: FeedLine[], ledger: LedgerLine[], idPrefix: string): NewLedgerLine[] {
+export function ledgerLinesFromFeed(feed: FeedLine[], allLines: LedgerLine[], idPrefix: string): NewLedgerLine[] {
+  // The accrued line is a stand-in for interest the servicer has not posted: it is not a posting, so it sets no "latest" date.
+  const ledger = allLines.filter((l) => l.description !== ACCRUED_DESCRIPTION)
   // Marked as estimated unless the ledger's own history shows the servicer pays interest first.
   const confirmed = splitEvidence(ledger).confirmed
   const latest = ledger.reduce((m, l) => (l.date > m ? l.date : m), '')

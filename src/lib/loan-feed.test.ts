@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ledgerLinesFromFeed, splitEvidence, type FeedLine, type LedgerLine } from '../../supabase/functions/_shared/loanFeed'
+import { ACCRUED_DESCRIPTION, accruedGap, ledgerLinesFromFeed, splitEvidence, type FeedLine, type LedgerLine } from '../../supabase/functions/_shared/loanFeed'
 
 const line = (id: string, date: string, amount: number, merchant = 'Interest Accrual'): FeedLine => ({ id, date, amount, description: null, merchant })
 
@@ -60,5 +60,35 @@ describe('checking how earlier payments were split', () => {
     const feed = [line('p', '2026-04-26', 1000, 'Loan Payment'), line('a', '2026-04-24', -180)]
     expect(ledgerLinesFromFeed(feed, interestFirst, 'l').map((l) => [l.description, l.estimated])).toEqual([['Interest Accrual', false], ['Loan Payment', false]])
     expect(ledgerLinesFromFeed(feed, [{ date: '2026-03-01', interest: 0 }], 'l').map((l) => l.estimated)).toEqual([false, true])
+  })
+})
+
+describe('interest accrued since the last posting', () => {
+  it('is the amount the servicer owes beyond the posted ledger', () => {
+    const lines = [{ date: '2026-11-30', description: 'Interest Accrual', principal: 0, interest: 100, fees: 0 }]
+    expect(accruedGap(lines, 1000, 1269.15)).toBe(169.15)
+  })
+
+  it('ignores an earlier accrued line, so it is replaced and never counted twice', () => {
+    const lines = [
+      { date: '2026-11-30', description: 'Interest Accrual', principal: 0, interest: 100, fees: 0 },
+      { date: '2026-12-20', description: ACCRUED_DESCRIPTION, principal: 0, interest: 150, fees: 0 },
+    ]
+    expect(accruedGap(lines, 1000, 1269.15)).toBe(169.15)
+  })
+
+  it('is left out when the ledger already meets or exceeds the balance', () => {
+    expect(accruedGap([], 1000, 1000)).toBeNull()
+    expect(accruedGap([], 1000, 990)).toBeNull()
+  })
+
+  it('does not stop later postings: the accrued line sets no latest date', () => {
+    const ledger = [
+      { date: '2026-11-30', description: 'Interest Accrual', interest: 100 },
+      { date: '2026-12-24', description: ACCRUED_DESCRIPTION, interest: 169.15 },
+    ]
+    const added = ledgerLinesFromFeed([line('c', '2026-12-31', -190)], ledger, 'loan1')
+    expect(added).toHaveLength(1)
+    expect(added[0]).toMatchObject({ date: '2026-12-31', interest: 190 })
   })
 })
