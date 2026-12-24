@@ -121,8 +121,9 @@ function Ledger({ loans, txns }: { loans: TableLoan[]; txns: TableTxn[] }) {
               <th className="py-1">Date</th>
               {loanId === ALL && <th className="py-1">Loan</th>}
               <th className="py-1">Description</th>
-              <th className="py-1 text-right">Principal</th>
-              <th className="py-1 text-right">Interest</th>
+              <th className="py-1 text-right">Interest charged</th>
+              <th className="py-1 text-right">Interest paid</th>
+              <th className="py-1 text-right">Principal paid</th>
               <th className="py-1 text-right">Fees</th>
               <th className="py-1 text-right">Total</th>
               <th className="py-1 text-right">Balance after</th>
@@ -175,11 +176,11 @@ function Monthly({ loans, txns }: { loans: TableLoan[]; txns: TableTxn[] }) {
   )
   const rows = useMemo(() => {
     if (loanId !== ALL) return (perLoan.find((p) => p.l.id === loanId)?.months ?? []).map((m) => ({ ...m, apr: m.impliedApr }))
-    const by = new Map<string, { monthEnd: string; opening: ReturnType<typeof money>; principal: ReturnType<typeof money>; interest: ReturnType<typeof money>; fees: ReturnType<typeof money>; closing: ReturnType<typeof money> }>()
+    const by = new Map<string, { monthEnd: string; opening: ReturnType<typeof money>; principal: ReturnType<typeof money>; interest: ReturnType<typeof money>; interestCharged: ReturnType<typeof money>; interestPaid: ReturnType<typeof money>; fees: ReturnType<typeof money>; closing: ReturnType<typeof money> }>()
     for (const { months } of perLoan) {
       for (const m of months) {
-        const cur = by.get(m.monthEnd) ?? { monthEnd: m.monthEnd, opening: money(0), principal: money(0), interest: money(0), fees: money(0), closing: money(0) }
-        by.set(m.monthEnd, { ...cur, opening: cur.opening.plus(m.opening), principal: cur.principal.plus(m.principal), interest: cur.interest.plus(m.interest), fees: cur.fees.plus(m.fees), closing: cur.closing.plus(m.closing) })
+        const cur = by.get(m.monthEnd) ?? { monthEnd: m.monthEnd, opening: money(0), principal: money(0), interest: money(0), interestCharged: money(0), interestPaid: money(0), fees: money(0), closing: money(0) }
+        by.set(m.monthEnd, { ...cur, opening: cur.opening.plus(m.opening), principal: cur.principal.plus(m.principal), interest: cur.interest.plus(m.interest), interestCharged: cur.interestCharged.plus(m.interestCharged), interestPaid: cur.interestPaid.plus(m.interestPaid), fees: cur.fees.plus(m.fees), closing: cur.closing.plus(m.closing) })
       }
     }
     return [...by.values()].sort((a, b) => (a.monthEnd < b.monthEnd ? -1 : 1)).map((m) => ({ ...m, apr: null }))
@@ -205,8 +206,9 @@ function Monthly({ loans, txns }: { loans: TableLoan[]; txns: TableTxn[] }) {
             <tr className="text-left text-slate-600">
               <th className="py-1">Month end</th>
               <th className="py-1 text-right">Opening</th>
-              <th className="py-1 text-right">Principal</th>
-              <th className="py-1 text-right">Interest</th>
+              <th className="py-1 text-right">Interest charged</th>
+              <th className="py-1 text-right">Interest paid</th>
+              <th className="py-1 text-right">Principal paid</th>
               <th className="py-1 text-right">Fees</th>
               <th className="py-1 text-right">Closing</th>
               <th className="py-1 text-right">Implied APR</th>
@@ -217,8 +219,9 @@ function Monthly({ loans, txns }: { loans: TableLoan[]; txns: TableTxn[] }) {
               <tr key={m.monthEnd} className="border-t border-slate-100">
                 <td className="py-1">{m.monthEnd.slice(0, 7)}</td>
                 <td className={num}>{fmt(m.opening, ccy)}</td>
+                <td className={num}>{m.interestCharged.isZero() ? '' : fmt(m.interestCharged, ccy)}</td>
+                <td className={num}>{m.interestPaid.isZero() ? '' : fmt(m.interestPaid.negated(), ccy)}</td>
                 <td className={num}>{m.principal.isZero() ? '' : fmt(m.principal, ccy)}</td>
-                <td className={num}>{m.interest.isZero() ? '' : fmt(m.interest, ccy)}</td>
                 <td className={num}>{m.fees.isZero() ? '' : fmt(m.fees, ccy)}</td>
                 <td className={num}>{fmt(m.closing, ccy)}</td>
                 <td className={num}>{m.apr ? `${m.apr.times(100).toFixed(2)}%` : ''}</td>
@@ -228,7 +231,7 @@ function Monthly({ loans, txns }: { loans: TableLoan[]; txns: TableTxn[] }) {
         </table>
       </div>
       <p className="mt-2 text-xs text-slate-500">
-        Opening plus principal, interest and fees gives closing. Implied APR is that month&apos;s interest accrual (including reversals) over the opening balance, times 12, shown per loan. Interest that
+        Opening plus interest charged, less interest paid and principal paid, plus fees, gives closing. Interest charged includes the latest "accrued, not yet posted" line, which is replaced as the servicer posts the real interest. Implied APR is that month&apos;s interest accrual (including reversals) over the opening balance, times 12, shown per loan. Interest that
         is capitalised moves between interest and principal, so it nets to zero in the closing balance.
       </p>
     </>

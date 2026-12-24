@@ -18,7 +18,12 @@ export interface LoanMonth {
   monthEnd: string
   opening: Decimal
   principal: Decimal
+  /** Net: interest charged less interest paid. */
   interest: Decimal
+  /** Interest added to the loan in the month (lines that raise the balance). */
+  interestCharged: Decimal
+  /** Interest paid off in the month, as a positive amount. */
+  interestPaid: Decimal
   fees: Decimal
   closing: Decimal
   /** Interest Accrual plus Reversal: Interest Accrual rows only. */
@@ -51,6 +56,8 @@ export function rollForwardLoan(txns: LoanTxn[], loanId: string, openDate: strin
     const principal = sum((t) => t.principal)
     const interest = sum((t) => t.interest)
     const fees = sum((t) => t.fees)
+    const interestCharged = inMonth.reduce((a, t) => (money(t.interest).gt(0) ? a.plus(t.interest) : a), money(0))
+    const interestPaid = inMonth.reduce((a, t) => (money(t.interest).lt(0) ? a.minus(t.interest) : a), money(0))
     const accrual = inMonth.filter((t) => isAccrual(t.description)).reduce((a, t) => a.plus(t.interest), money(0))
     const closing = prev.plus(principal).plus(interest).plus(fees)
     out.push({
@@ -58,6 +65,8 @@ export function rollForwardLoan(txns: LoanTxn[], loanId: string, openDate: strin
       opening: prev,
       principal,
       interest,
+      interestCharged,
+      interestPaid,
       fees,
       closing,
       accrual,
