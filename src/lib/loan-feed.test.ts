@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ledgerLinesFromFeed, type FeedLine } from '../../supabase/functions/_shared/loanFeed'
+import { ledgerLinesFromFeed, splitEvidence, type FeedLine, type LedgerLine } from '../../supabase/functions/_shared/loanFeed'
 
 const line = (id: string, date: string, amount: number, merchant = 'Interest Accrual'): FeedLine => ({ id, date, amount, description: null, merchant })
 
@@ -36,5 +36,29 @@ describe('loan ledger lines from the servicer feed', () => {
 
   it('records another charge as a fee', () => {
     expect(ledgerLinesFromFeed([line('f', '2026-10-24', -25, 'Late fee')], [], 'l')[0]).toMatchObject({ fees: 25, interest: 0, description: 'Charge' })
+  })
+})
+
+
+describe('checking how earlier payments were split', () => {
+  const accrual = (date: string, interest: number): LedgerLine => ({ date, description: 'Interest Accrual', principal: 0, interest, fees: 0 })
+  const payment = (date: string, principal: number, interest: number): LedgerLine => ({ date, description: 'Loan Payment', principal, interest, fees: 0 })
+  const interestFirst = [accrual('2026-01-24', 200), accrual('2026-01-26', 10), payment('2026-01-26', -840, -210), accrual('2026-02-24', 195), payment('2026-02-26', -855, -195), accrual('2026-03-24', 190), payment('2026-03-26', -860, -190)]
+
+  it('confirms interest first from the servicer’s own earlier splits', () => {
+    expect(splitEvidence(interestFirst)).toEqual({ checked: 3, interestFirst: 3, confirmed: true })
+  })
+
+  it('does not confirm another rule, or too little history', () => {
+    const allPrincipal = interestFirst.map((l) => (/payment/i.test(l.description!) ? { ...l, principal: l.principal! + l.interest, interest: 0 } : l))
+    expect(splitEvidence(allPrincipal).confirmed).toBe(false)
+    expect(splitEvidence(interestFirst.slice(0, 5))).toMatchObject({ checked: 2, confirmed: false })
+    expect(splitEvidence([])).toEqual({ checked: 0, interestFirst: 0, confirmed: false })
+  })
+
+  it('then adds payments plainly, and as estimates when it could not confirm', () => {
+    const feed = [line('p', '2026-04-26', 1000, 'Loan Payment'), line('a', '2026-04-24', -180)]
+    expect(ledgerLinesFromFeed(feed, interestFirst, 'l').map((l) => [l.description, l.estimated])).toEqual([['Interest Accrual', false], ['Loan Payment', false]])
+    expect(ledgerLinesFromFeed(feed, [{ date: '2026-03-01', interest: 0 }], 'l').map((l) => l.estimated)).toEqual([false, true])
   })
 })

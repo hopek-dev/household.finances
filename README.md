@@ -194,8 +194,9 @@ interest accruals and payments to the loan ledger, **only lines dated after the 
 uploaded earlier is repeated. The balance the servicer reports is shown beside the ledger's, with the difference.
 When every loan is matched the **Upload statements** tab is hidden.
 
-A payment arrives as one amount, so its split is estimated (interest first, then principal) and marked "split
-estimated"; balances are unaffected. The feed is used as Lunch Flow reports it. Its lines for the two UAS loans were
+A payment arrives as one amount with no split, and the servicer's balance (the total owed, growing daily with interest) cannot
+show one. The sync checks the earlier payments in the ledger: when they were all paid interest first (at least three, 90%),
+new payments are split the same way and added plainly; otherwise they are marked "split estimated". Balances are unaffected either way. The feed is used as Lunch Flow reports it. Its lines for the two UAS loans were
 seen to repeat each other (same dates and amounts on both accounts), so keep an eye on the difference shown against the
 servicer's balance.
 

@@ -16,6 +16,19 @@ export interface FeedLine {
 export interface LedgerLine {
   date: string
   interest: number
+  /** The rest are used to check how earlier payments were split; leave them out when only the interest is known. */
+  description?: string
+  principal?: number
+  fees?: number
+}
+
+export interface SplitEvidence {
+  /** Earlier payments that could be checked. */
+  checked: number
+  /** How many of them paid accrued interest first. */
+  interestFirst: number
+  /** At least three payments checked and nearly all of them interest first. */
+  confirmed: boolean
 }
 
 export interface NewLedgerLine {
@@ -30,6 +43,29 @@ export interface NewLedgerLine {
 }
 
 const cents = (v: number) => Math.round(v * 100) / 100
+const isPayment = (l: LedgerLine) => /payment/i.test(l.description ?? '') && (l.principal ?? 0) + l.interest + (l.fees ?? 0) < 0
+
+/**
+ * How the servicer split earlier payments, from the ledger. A payment is "interest first" when the interest it paid is
+ * the smaller of the payment and the interest accrued and unpaid before it (accruals count before a payment on the same
+ * day). Nothing is assumed when there are too few payments to judge.
+ */
+export function splitEvidence(ledger: LedgerLine[]): SplitEvidence {
+  const ordered = [...ledger].sort((a, b) => a.date.localeCompare(b.date) || Number(isPayment(a)) - Number(isPayment(b)))
+  let unpaid = 0
+  let checked = 0
+  let interestFirst = 0
+  for (const l of ordered) {
+    if (isPayment(l)) {
+      const paid = -((l.principal ?? 0) + l.interest + (l.fees ?? 0))
+      const paidInterest = -l.interest
+      checked++
+      if (Math.abs(paidInterest - Math.min(paid, Math.max(0, unpaid))) <= 0.02) interestFirst++
+    }
+    unpaid = cents(unpaid + l.interest)
+  }
+  return { checked, interestFirst, confirmed: checked >= 3 && interestFirst / checked >= 0.9 }
+}
 /** Minus, without a negative zero. */
 const minus = (v: number) => (v === 0 ? 0 : -v)
 
@@ -38,6 +74,8 @@ const minus = (v: number) => (v === 0 ? 0 : -v)
  * in date order. `idPrefix` keeps ids from two loans apart.
  */
 export function ledgerLinesFromFeed(feed: FeedLine[], ledger: LedgerLine[], idPrefix: string): NewLedgerLine[] {
+  // Marked as estimated unless the ledger's own history shows the servicer pays interest first.
+  const confirmed = splitEvidence(ledger).confirmed
   const latest = ledger.reduce((m, l) => (l.date > m ? l.date : m), '')
   // Interest accrued and not yet paid, as the ledger stands.
   let unpaid = Math.max(0, cents(ledger.reduce((s, l) => s + l.interest, 0)))
@@ -55,7 +93,7 @@ export function ledgerLinesFromFeed(feed: FeedLine[], ledger: LedgerLine[], idPr
       const paid = cents(t.amount)
       const toInterest = Math.min(paid, unpaid)
       unpaid = cents(unpaid - toInterest)
-      line = { date: t.date, description: 'Loan Payment (split estimated)', principal: minus(cents(paid - toInterest)), interest: minus(toInterest), fees: 0, estimated: true }
+      line = { date: t.date, description: confirmed ? 'Loan Payment' : 'Loan Payment (split estimated)', principal: minus(cents(paid - toInterest)), interest: minus(toInterest), fees: 0, estimated: !confirmed }
     } else {
       line = { date: t.date, description: 'Charge', principal: 0, interest: 0, fees: minus(cents(t.amount)), estimated: false }
     }

@@ -203,10 +203,10 @@ async function sync(admin: SupabaseClient, apiKey: string, householdId: string) 
           const latest = lines.reduce((m, t) => (t.date > m ? t.date : m), '')
           const loan = need(await admin.from('loans').select('id, currency').eq('household_id', householdId).eq('id', f.loan_id).single(), 'Could not read the loan') as { id: string; currency: string }
           if (loan.currency.trim() !== (currencies.get(f.external_id) ?? loan.currency.trim())) throw new LunchFlowError(`The loan is in ${loan.currency.trim()} but the account is in another currency`)
-          const ledger = need(await admin.from('loan_transactions').select('date, interest').eq('loan_id', loan.id).limit(20000), 'Could not read the loan ledger') as { date: string; interest: number }[]
+          const ledger = need(await admin.from('loan_transactions').select('date, description, principal, interest, fees').eq('loan_id', loan.id).limit(20000), 'Could not read the loan ledger') as { date: string; description: string; principal: number; interest: number; fees: number }[]
           const fresh = ledgerLinesFromFeed(
             lines.map((t) => ({ id: t.id, date: t.date, amount: t.amount, description: t.description, merchant: t.merchant })),
-            ledger.map((l) => ({ date: l.date, interest: Number(l.interest) })),
+            ledger.map((l) => ({ date: l.date, description: l.description, principal: Number(l.principal), interest: Number(l.interest), fees: Number(l.fees) })),
             f.external_id,
           )
           for (let i = 0; i < fresh.length; i += 200) {
